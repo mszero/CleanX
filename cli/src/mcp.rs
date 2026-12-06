@@ -1,0 +1,470 @@
+use std::io::{self, BufRead, Write};
+
+use anyhow::Result;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+
+use cleaner_core::{
+    audit, human_size, move_to_trash_in, paths, run_full_scan, validate_target, Ruleset,
+    ScanSession, Scope,
+};
+
+const PROTOCOL_VERSION: &str = "2025-06-18";
+const SERVER_NAME: &str = "mac-dev-cleaner";
+const SERVER_VERSION: &str = "0.1.0";
+
+#[derive(Debug, Deserialize)]
+struct Request {
+    #[serde(default)]
+    jsonrpc: Option<String>,
+    id: Option<Value>,
+    method: String,
+    #[serde(default)]
+    params: Option<Value>,
+}
+
+#[derive(Debug, Serialize)]
+struct ErrorBody {
+    code: i64,
+    message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    data: Option<Value>,
+}
+
+struct Server {
+    initialized: bool,
+    session: Option<ScanSession>,
+}
+
+pub fn serve() -> Result<()> {
+    let stdin = io::stdin();
+    let mut stdout = io::BufWriter::new(io::stdout());
+    let mut server = Server {
+        initialized: false,
+        session: None,
+    };
+
+    for line in stdin.lock().lines() {
+        let line = line?;
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let response = match serde_json::from_str::<Request>(trimmed) {
+            Ok(request) => server.handle(request),
+            Err(error) => Some((
+                Value::Null,
+                Err(response_error(
+                    -32700,
+                    format!("无法解析请求: {error}"),
+                    None,
+                )),
+            )),
+        };
+        if let Some((id, payload)) = response {
+            let envelope = match payload {
+                Ok(result) => json!({"jsonrpc": "2.0", "id": id, "result": result}),
+                Err(error) => json!({"jsonrpc": "2.0", "id": id, "error": error}),
+            };
+            let serialized = serde_json::to_string(&envelope)?;
+            stdout.write_all(serialized.as_bytes())?;
+            stdout.write_all(b"\n")?;
+            stdout.flush()?;
+        }
+    }
+    Ok(())
+}
+
+fn response_error(code: i64, message: String, data: Option<Value>) -> ErrorBody {
+    ErrorBody {
+        code,
+        message,
+        data,
+    }
+}
+
+impl Server {
+    fn handle(&mut self, request: Request) -> Option<(Value, Result<Value, ErrorBody>)> {
+        let id = request.id.clone().unwrap_or(Value::Null);
+        let params = request.params.unwrap_or(Value::Null);
+
+        if request.jsonrpc.as_deref() != Some("2.0") {
+            return Some((
+                id,
+                Err(response_error(
+                    -32600,
+                    "仅支持 JSON-RPC 2.0".to_string(),
+                    None,
+                )),
+            ));
+        }
+
+        match request.method.as_str() {
+            "initialize" => {
+                self.initialized = true;
+                if let Ok(home) = home() {
+                    self.session = ScanSession::load(&home).ok().flatten();
+                }
+                Some((
+                    id,
+                    Ok(json!({
+                        "protocolVersion": PROTOCOL_VERSION,
+                        "capabilities": { "tools": { "listChanged": false } },
+                        "serverInfo": { "name": SERVER_NAME, "version": SERVER_VERSION },
+                        "instructions": "本工具只能将文件移至 macOS 废纸篓。调用 move_items_to_trash 前必须先调用 scan_dev_storage，并且只允许传入本次扫描返回的 item_id。"
+                    })),
+                ))
+            }
+            "notifications/initialized" | "initialized" | "notifications/cancelled" => None,
+            "ping" => Some((id, Ok(json!({})))),
+            "tools/list" => Some((id, Ok(json!({ "tools": tool_definitions() })))),
+            "tools/call" => Some((id, self.call_tool(&params))),
+            "shutdown" => Some((id, Ok(Value::Null))),
+            other => Some((
+                id,
+                Err(response_error(-32601, format!("未知方法: {other}"), None)),
+            )),
+        }
+    }
+
+    fn call_tool(&mut self, params: &Value) -> Result<Value, ErrorBody> {
+        let name = params
+            .get("name")
+            .and_then(Value::as_str)
+            .ok_or_else(|| response_error(-32602, "缺少工具名称".to_string(), None))?;
+        let arguments = params.get("arguments").cloned().unwrap_or(json!({}));
+
+        let outcome = match name {
+            "scan_dev_storage" => self.scan_dev_storage(&arguments),
+            "analyze_project_bloat" => self.analyze_project_bloat(&arguments),
+            "move_items_to_trash" => self.move_items_to_trash(&arguments),
+            "deduplicate_ai_models" => self.deduplicate_ai_models(&arguments),
+            "get_audit_log" => self.get_audit_log(&arguments),
+            other => Err(response_error(-32602, format!("未知工具: {other}"), None)),
+        };
+
+        outcome.map(|result| {
+            json!({
+                "content": [ { "type": "text", "text": serde_json::to_string_pretty(&result).unwrap_or_default() } ],
+                "structuredContent": result,
+                "isError": false
+            })
+        })
+    }
+
+    fn scan_dev_storage(&mut self, arguments: &Value) -> Result<Value, ErrorBody> {
+        let scope_raw = arguments
+            .get("scope")
+            .and_then(Value::as_str)
+            .unwrap_or("all");
+        let scope = Scope::parse(scope_raw).ok_or_else(|| {
+            response_error(
+                -32602,
+                "scope 仅支持 all / global / projects".to_string(),
+                None,
+            )
+        })?;
+        let roots = arguments
+            .get("roots")
+            .and_then(Value::as_array)
+            .map(|values| {
+                values
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(std::path::PathBuf::from)
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        match run_full_scan(scope, &roots) {
+            Ok(report) => {
+                self.session = Some(ScanSession::from_report(&report));
+                Ok(json!({
+                    "session_id": report.session_id,
+                    "total_mb": report.total_mb,
+                    "total_human": human_size(report.total_bytes),
+                    "default_selected_human": human_size(report.default_selected_bytes),
+                    "items": report.items.iter().map(|item| json!({
+                        "id": item.id,
+                        "rule_id": item.rule_id,
+                        "name": item.name,
+                        "path": item.path,
+                        "size_mb": item.size_mb,
+                        "size_human": human_size(item.size_bytes),
+                        "risk_level": item.risk_level.label(),
+                        "description": item.description,
+                        "rebuild_hint": item.rebuild_hint,
+                        "age_days": item.age_days,
+                        "default_selected": item.default_selected,
+                        "category": item.category.label(),
+                    })).collect::<Vec<_>>(),
+                    "warnings": report.warnings,
+                }))
+            }
+            Err(error) => Err(response_error(-32603, format!("扫描失败: {error}"), None)),
+        }
+    }
+
+    fn analyze_project_bloat(&mut self, arguments: &Value) -> Result<Value, ErrorBody> {
+        let raw = arguments
+            .get("directory")
+            .and_then(Value::as_str)
+            .ok_or_else(|| response_error(-32602, "缺少 directory 参数".to_string(), None))?;
+        let home = home().map_err(internal)?;
+        let directory = if raw == "~" {
+            home.clone()
+        } else if let Some(rest) = raw.strip_prefix("~/") {
+            home.join(rest)
+        } else {
+            std::path::PathBuf::from(raw)
+        };
+        let canonical = directory
+            .canonicalize()
+            .map_err(|error| response_error(-32602, format!("目录不可访问: {error}"), None))?;
+        let real_home = home.canonicalize().unwrap_or(home.clone());
+        if !cleaner_core::paths::is_within(&canonical, &real_home) {
+            return Err(response_error(
+                -32602,
+                "仅允许分析用户主目录内的项目".to_string(),
+                None,
+            ));
+        }
+        match run_full_scan(Scope::Projects, std::slice::from_ref(&canonical)) {
+            Ok(report) => {
+                self.session = Some(ScanSession::from_report(&report));
+                Ok(json!({
+                    "session_id": report.session_id,
+                    "directory": canonical.display().to_string(),
+                    "total_mb": report.total_mb,
+                    "items": report.items.iter().map(|item| json!({
+                        "id": item.id,
+                        "path": item.path,
+                        "size_mb": item.size_mb,
+                        "age_days": item.age_days,
+                        "risk_level": item.risk_level.label(),
+                        "rebuild_hint": item.rebuild_hint,
+                        "default_selected": item.default_selected,
+                    })).collect::<Vec<_>>(),
+                }))
+            }
+            Err(error) => Err(internal(error)),
+        }
+    }
+
+    fn move_items_to_trash(&mut self, arguments: &Value) -> Result<Value, ErrorBody> {
+        let session_id = arguments
+            .get("session_id")
+            .and_then(Value::as_str)
+            .ok_or_else(|| {
+                response_error(
+                    -32602,
+                    "缺少 session_id，请先调用 scan_dev_storage".to_string(),
+                    None,
+                )
+            })?;
+        let ids: Vec<String> = arguments
+            .get("item_ids")
+            .and_then(Value::as_array)
+            .map(|values| {
+                values
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(|value| value.to_string())
+                    .collect()
+            })
+            .unwrap_or_default();
+        if ids.is_empty() {
+            return Err(response_error(
+                -32602,
+                "item_ids 不能为空".to_string(),
+                None,
+            ));
+        }
+
+        let home = home().map_err(internal)?;
+        if !session_matches(&self.session, session_id) {
+            let session = ScanSession::require(&home, Some(session_id)).map_err(|error| {
+                response_error(-32602, format!("扫描会话无效或已过期: {error}"), None)
+            })?;
+            self.session = Some(session);
+        }
+        let session = self
+            .session
+            .as_ref()
+            .ok_or_else(|| response_error(-32602, "扫描会话不可用".to_string(), None))?;
+        let ruleset = Ruleset::embedded().map_err(internal)?;
+        let mut rejected = Vec::new();
+        for id in &ids {
+            let Some(item) = session.item(id) else {
+                rejected.push(json!({ "id": id, "reason": "该标识不在本次扫描结果中" }));
+                continue;
+            };
+            if let Err(error) = validate_target(item, session, &home, &ruleset) {
+                rejected.push(json!({ "id": id, "reason": error.to_string() }));
+            }
+        }
+        if !rejected.is_empty() && rejected.len() == ids.len() {
+            return Err(response_error(
+                -32602,
+                "所有项目均未通过安全校验，未执行任何操作".to_string(),
+                Some(json!({ "rejected": rejected })),
+            ));
+        }
+
+        let source = "MCP_AGENT";
+        match move_to_trash_in(&home, session_id, &ids, source) {
+            Ok(result) => {
+                let moved_ids: std::collections::HashSet<&str> =
+                    result.moved.iter().map(|item| item.id.as_str()).collect();
+                if let Some(session) = self.session.as_mut() {
+                    session
+                        .items
+                        .retain(|item| !moved_ids.contains(item.id.as_str()));
+                    let _ = session.save(&home);
+                }
+                Ok(json!({
+                    "moved": result.moved.iter().map(|item| json!({
+                        "id": item.id,
+                        "path": item.path,
+                        "size_human": human_size(item.size_bytes),
+                    })).collect::<Vec<_>>(),
+                    "failed": result.failed.iter().map(|item| json!({
+                        "id": item.id,
+                        "path": item.path,
+                        "reason": item.reason,
+                    })).collect::<Vec<_>>(),
+                    "reclaimed_mb": result.reclaimed_mb,
+                    "undo_hint": result.undo_hint,
+                    "audit_log": audit::audit_path(&home).display().to_string(),
+                }))
+            }
+            Err(error) => Err(internal(error)),
+        }
+    }
+
+    fn deduplicate_ai_models(&mut self, arguments: &Value) -> Result<Value, ErrorBody> {
+        let home = home().map_err(internal)?;
+        let ruleset = Ruleset::embedded().map_err(internal)?;
+        let dirs: Vec<std::path::PathBuf> = match arguments.get("dirs") {
+            Some(Value::Array(values)) => values
+                .iter()
+                .filter_map(Value::as_str)
+                .map(std::path::PathBuf::from)
+                .collect(),
+            _ => ruleset.model_paths(&home),
+        };
+        let dry_run = arguments
+            .get("dry_run")
+            .and_then(Value::as_bool)
+            .unwrap_or(true);
+        let min_bytes = arguments
+            .get("min_mb")
+            .and_then(Value::as_u64)
+            .unwrap_or(500)
+            .saturating_mul(1_048_576)
+            .max(1);
+        match cleaner_core::deduplicate_models_apfs_with_threshold(
+            &dirs,
+            dry_run,
+            "MCP_AGENT",
+            min_bytes,
+        ) {
+            Ok(report) => Ok(json!({
+                "dry_run": report.dry_run,
+                "scanned_files": report.scanned_files,
+                "candidate_groups": report.candidate_groups,
+                "duplicate_files": report.duplicate_files,
+                "reclaimed_mb": report.reclaimed_mb,
+                "actions": report.actions.iter().map(|action| json!({
+                    "master": action.master_path,
+                    "target": action.target_path,
+                    "size_mb": action.size_bytes / 1_048_576,
+                })).collect::<Vec<_>>(),
+                "failed": report.failed,
+            })),
+            Err(error) => Err(internal(error)),
+        }
+    }
+
+    fn get_audit_log(&mut self, arguments: &Value) -> Result<Value, ErrorBody> {
+        let home = home().map_err(internal)?;
+        let limit = arguments.get("limit").and_then(Value::as_u64).unwrap_or(20) as usize;
+        match audit::read_audit(&home, limit) {
+            Ok(entries) => Ok(json!({ "entries": entries })),
+            Err(error) => Err(internal(error)),
+        }
+    }
+}
+
+fn session_matches(session: &Option<ScanSession>, session_id: &str) -> bool {
+    session
+        .as_ref()
+        .map(|session| session.session_id == session_id)
+        .unwrap_or(false)
+}
+
+fn home() -> Result<std::path::PathBuf> {
+    paths::home_dir()
+}
+
+fn internal(error: anyhow::Error) -> ErrorBody {
+    response_error(-32603, error.to_string(), None)
+}
+
+fn tool_definitions() -> Vec<Value> {
+    vec![
+        json!({
+            "name": "scan_dev_storage",
+            "description": "只读扫描开发缓存、AI 模型残留与陈旧项目构建产物，返回可清理项及其 item_id、体积与风险等级。",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "scope": { "type": "string", "enum": ["all", "global", "projects"], "default": "all" },
+                    "roots": { "type": "array", "items": { "type": "string" } }
+                }
+            }
+        }),
+        json!({
+            "name": "analyze_project_bloat",
+            "description": "只读分析指定代码目录下的陈旧构建产物，返回占用的空间与闲置天数。",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "directory": { "type": "string", "description": "项目目录绝对路径或 ~/ 展开路径" }
+                },
+                "required": ["directory"]
+            }
+        }),
+        json!({
+            "name": "move_items_to_trash",
+            "description": "将指定 item_id 移至 macOS 废纸篓。仅接受本次扫描返回的 item_id，拒绝任意外部路径。",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "session_id": { "type": "string", "description": "scan_dev_storage 返回的会话 ID" },
+                    "item_ids": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["session_id", "item_ids"]
+            }
+        }),
+        json!({
+            "name": "deduplicate_ai_models",
+            "description": "通过 APFS clonefile 对重复的大模型权重做无损合并，默认仅预览。",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "dirs": { "type": "array", "items": { "type": "string" } },
+                    "dry_run": { "type": "boolean", "default": true },
+                    "min_mb": { "type": "integer", "default": 500 }
+                }
+            }
+        }),
+        json!({
+            "name": "get_audit_log",
+            "description": "读取本地审计日志，查看历史清理操作。",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "limit": { "type": "integer", "default": 20 } }
+            }
+        }),
+    ]
+}

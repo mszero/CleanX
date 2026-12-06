@@ -1,0 +1,25 @@
+pub mod audit;
+pub mod dedup;
+pub mod estimator;
+pub mod model;
+pub mod paths;
+pub mod rules;
+pub mod safety;
+pub mod scanner;
+pub mod session;
+pub mod size;
+pub mod trash_ops;
+
+pub use dedup::{deduplicate_models_apfs, deduplicate_models_apfs_with_threshold, MIN_MODEL_BYTES};
+pub use estimator::{
+    estimate_ecosystem_rebuild, estimate_rule_rebuild, human_size, RebuildEstimate,
+};
+pub use model::{
+    AuditEntry, Category, CleanableItem, DedupAction, DedupReport, FailedItem, MovedItem,
+    RiskLevel, ScanReport, Scope, TrashResult,
+};
+pub use rules::{Ruleset, RULES_JSON};
+pub use safety::validate_target;
+pub use scanner::{run_full_scan, run_scan};
+pub use session::{now_rfc3339, ScanSession};
+pub use trash_ops::{move_to_trash, move_to_trash_in, UNDO_HINT};

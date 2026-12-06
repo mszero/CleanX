@@ -1,0 +1,205 @@
+{
+  "version": "1.0.0",
+  "rules": [
+    {
+      "id": "xcode-derived-data",
+      "category": "dev_tools",
+      "name": "Xcode DerivedData",
+      "paths": ["~/Library/Developer/Xcode/DerivedData"],
+      "risk_level": "safe",
+      "default_selected": true,
+      "rebuild_cost_hint": "下次打开项目需重新索引并全量编译",
+      "description": "Xcode 临时编译产物与索引缓存，删除后不影响项目源码。"
+    },
+    {
+      "id": "xcode-device-support",
+      "category": "dev_tools",
+      "name": "Xcode DeviceSupport",
+      "paths": [
+        "~/Library/Developer/Xcode/iOS DeviceSupport",
+        "~/Library/Developer/Xcode/watchOS DeviceSupport",
+        "~/Library/Developer/Xcode/tvOS DeviceSupport"
+      ],
+      "risk_level": "safe",
+      "default_selected": true,
+      "rebuild_cost_hint": "连接对应真机调试时自动重新提取符号表",
+      "description": "历史真机调试符号文件，仅保留最近使用的设备目录。",
+      "children": { "min_age_days": 90, "max_items": 40 }
+    },
+    {
+      "id": "xcode-simulators",
+      "category": "dev_tools",
+      "name": "Xcode 模拟器运行时",
+      "paths": ["~/Library/Developer/CoreSimulator/Caches", "~/Library/Developer/Xcode/Archives"],
+      "risk_level": "review",
+      "default_selected": false,
+      "rebuild_cost_hint": "首次启动旧版模拟器或恢复归档时需重新下载",
+      "description": "模拟器运行时缓存与历史归档包，长期未使用的可以清理。",
+      "children": { "min_age_days": 30, "max_items": 20 }
+    },
+    {
+      "id": "homebrew-cache",
+      "category": "dev_tools",
+      "name": "Homebrew 下载缓存",
+      "paths": ["~/Library/Caches/Homebrew"],
+      "risk_level": "safe",
+      "default_selected": true,
+      "rebuild_cost_hint": "已安装软件不受影响，仅重装旧版需重新下载",
+      "description": "brew install 遗留的安装包压缩归档。"
+    },
+    {
+      "id": "node-package-caches",
+      "category": "dev_tools",
+      "name": "Node.js 包管理器全局缓存",
+      "paths": [
+        "~/.npm/_cacache",
+        "~/Library/pnpm/store",
+        "~/Library/Caches/Yarn",
+        "~/.bun/install/cache"
+      ],
+      "risk_level": "safe",
+      "default_selected": true,
+      "rebuild_cost_hint": "不影响现有项目的 node_modules，离线安装时需重新拉取",
+      "description": "npm / pnpm / yarn / bun 的全局离线包仓库缓存。"
+    },
+    {
+      "id": "python-uv-pip-cache",
+      "category": "dev_tools",
+      "name": "Python 包缓存",
+      "paths": [
+        "~/.cache/uv",
+        "~/Library/Caches/pip",
+        "~/Library/Caches/pypoetry"
+      ],
+      "risk_level": "safe",
+      "default_selected": true,
+      "rebuild_cost_hint": "不影响已创建的虚拟环境",
+      "description": "uv / pip / poetry 下载的轮子与源码包缓存。"
+    },
+    {
+      "id": "rust-cargo-cache",
+      "category": "dev_tools",
+      "name": "Rust Cargo 注册表与源码缓存",
+      "paths": [
+        "~/.cargo/registry/cache",
+        "~/.cargo/registry/src",
+        "~/.cargo/git/checkouts"
+      ],
+      "risk_level": "safe",
+      "default_selected": true,
+      "rebuild_cost_hint": "下次编译新项目需重新拉取 Crate 源码",
+      "description": "Cargo 下载的第三方库源码包缓存。"
+    },
+    {
+      "id": "go-module-cache",
+      "category": "dev_tools",
+      "name": "Go 模块缓存",
+      "paths": ["~/go/pkg/mod", "~/Library/Caches/go-build"],
+      "risk_level": "safe",
+      "default_selected": false,
+      "rebuild_cost_hint": "下次构建需重新下载并编译依赖",
+      "description": "Go 模块下载目录与编译缓存。"
+    },
+    {
+      "id": "gradle-maven-cache",
+      "category": "dev_tools",
+      "name": "Gradle / Maven 依赖缓存",
+      "paths": ["~/.gradle/caches", "~/.m2/repository"],
+      "risk_level": "safe",
+      "default_selected": false,
+      "rebuild_cost_hint": "下次构建需重新下载依赖",
+      "description": "JVM 生态的依赖仓库缓存。"
+    },
+    {
+      "id": "playwright-puppeteer-browsers",
+      "category": "dev_tools",
+      "name": "无头浏览器测试内核",
+      "paths": ["~/Library/Caches/ms-playwright", "~/.cache/puppeteer"],
+      "risk_level": "safe",
+      "default_selected": true,
+      "rebuild_cost_hint": "运行安装命令可随时恢复",
+      "description": "Playwright / Puppeteer 下载的多版本浏览器内核。"
+    },
+    {
+      "id": "ai-ollama-models",
+      "category": "ai",
+      "name": "Ollama 本地模型",
+      "paths": ["~/.ollama/models"],
+      "risk_level": "review",
+      "default_selected": false,
+      "rebuild_cost_hint": "重新下载大模型需消耗数十 GB 流量",
+      "description": "本地大模型权重，优先使用 APFS 去重或手动挑选不用的模型。"
+    },
+    {
+      "id": "ai-huggingface-hub",
+      "category": "ai",
+      "name": "Hugging Face 模型缓存",
+      "paths": ["~/.cache/huggingface/hub"],
+      "risk_level": "review",
+      "default_selected": false,
+      "rebuild_cost_hint": "重新下载模型权重耗时且消耗流量",
+      "description": "Transformers / MLX 等框架拉取的模型快照。"
+    },
+    {
+      "id": "ai-lmstudio-models",
+      "category": "ai",
+      "name": "LM Studio 本地模型库",
+      "paths": ["~/.cache/lm-studio/models", "~/.lmstudio/models"],
+      "risk_level": "review",
+      "default_selected": false,
+      "rebuild_cost_hint": "GGUF / MLX 量化模型需重新下载",
+      "description": "LM Studio 下载的本地模型文件。"
+    },
+    {
+      "id": "ai-coding-agents-logs",
+      "category": "ai",
+      "name": "AI 编程助手历史与日志",
+      "paths": [
+        "~/.claude/debug",
+        "~/.claude/file-history",
+        "~/Library/Application Support/Cursor/logs",
+        "~/Library/Application Support/Cursor/CachedExtensionVSIXs"
+      ],
+      "risk_level": "safe",
+      "default_selected": true,
+      "rebuild_cost_hint": "仅清理调试日志与旧版扩展安装包",
+      "description": "Claude Code 本地文件历史快照及 Cursor 扩展安装缓存。"
+    },
+    {
+      "id": "ai-worktrees",
+      "category": "ai",
+      "name": "孤立 Git Worktree",
+      "paths": ["~/.claude/worktrees", "~/Library/Application Support/Cursor/User/workspaceStorage"],
+      "risk_level": "review",
+      "default_selected": false,
+      "rebuild_cost_hint": "对应工作区索引需重新生成",
+      "description": "AI 编程助手创建的临时工作区与过期会话存储。",
+      "children": { "min_age_days": 14, "max_items": 40 }
+    },
+    {
+      "id": "docker-data",
+      "category": "dev_tools",
+      "name": "Docker 构建缓存与容器数据",
+      "paths": ["~/Library/Containers/com.docker.docker/Data/vms/0/data/Docker.raw"],
+      "risk_level": "review",
+      "default_selected": false,
+      "rebuild_cost_hint": "需重新拉取镜像并重建容器",
+      "description": "Docker 虚拟磁盘，建议优先在 Docker 内部执行系统清理。"
+    }
+  ],
+  "project_purge_rules": {
+    "default_scan_roots": ["~/Projects", "~/Code", "~/dev", "~/GitHub", "~/Workspace"],
+    "stale_threshold_days": 14,
+    "targets": [
+      { "dir_name": "node_modules", "marker_file": "package.json", "ecosystem": "Node.js", "risk_level": "safe" },
+      { "dir_name": ".next", "marker_file": "package.json", "ecosystem": "Next.js", "risk_level": "safe" },
+      { "dir_name": ".turbo", "marker_file": "package.json", "ecosystem": "Turborepo", "risk_level": "safe" },
+      { "dir_name": "target", "marker_file": "Cargo.toml", "ecosystem": "Rust", "risk_level": "safe" },
+      { "dir_name": ".venv", "marker_file": "pyproject.toml", "ecosystem": "Python", "risk_level": "safe" },
+      { "dir_name": "venv", "marker_file": "requirements.txt", "ecosystem": "Python", "risk_level": "review" },
+      { "dir_name": "Pods", "marker_file": "Podfile", "ecosystem": "CocoaPods", "risk_level": "safe" },
+      { "dir_name": ".build", "marker_file": "Package.swift", "ecosystem": "SwiftPM", "risk_level": "safe" },
+      { "dir_name": "build", "marker_file": "CMakeLists.txt", "ecosystem": "CMake", "risk_level": "safe" }
+    ]
+  }
+}

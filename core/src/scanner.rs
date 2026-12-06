@@ -1,0 +1,317 @@
+use anyhow::{Context, Result};
+use std::collections::HashSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
+use uuid::Uuid;
+
+use crate::estimator::{
+    ecosystem_hint, estimate_ecosystem_rebuild, estimate_rule_rebuild, human_mb,
+};
+use crate::model::{bytes_to_mb, Category, CleanableItem, ScanReport, Scope};
+use crate::paths::{expand_home, home_dir, is_strictly_within, normalize_lexical};
+use crate::rules::{ProjectPurgeRules, Rule, Ruleset};
+use crate::session::{now_rfc3339, ScanSession};
+use crate::size::{dir_age_in_days, dir_size, newest_mtime};
+
+pub struct ScanRequest {
+    pub scope: Scope,
+    pub roots: Vec<PathBuf>,
+}
+
+struct ScanContext {
+    home: PathBuf,
+    ruleset: Ruleset,
+    report: ScanReport,
+    seen: HashSet<PathBuf>,
+}
+
+impl ScanContext {
+    fn new(home: PathBuf, ruleset: Ruleset, scope: Scope) -> Self {
+        ScanContext {
+            home,
+            ruleset,
+            report: ScanReport::empty(scope),
+            seen: HashSet::new(),
+        }
+    }
+
+    fn push(&mut self, mut item: CleanableItem) {
+        let normalized = normalize_lexical(Path::new(&item.path));
+        if !self.seen.insert(normalized) {
+            return;
+        }
+        if item.id.is_empty() {
+            item.id = Uuid::new_v4().simple().to_string();
+        }
+        item.size_mb = human_mb(item.size_bytes);
+        self.report.items.push(item);
+    }
+
+    fn warn(&mut self, warning: String) {
+        if self.report.warnings.len() < 200 {
+            self.report.warnings.push(warning);
+        }
+    }
+}
+
+pub fn run_full_scan(scope: Scope, extra_roots: &[PathBuf]) -> Result<ScanReport> {
+    let home = home_dir()?;
+    run_scan(&home, scope, extra_roots)
+}
+
+pub fn run_scan(home: &Path, scope: Scope, extra_roots: &[PathBuf]) -> Result<ScanReport> {
+    let ruleset = Ruleset::embedded().context("内置规则表损坏，已停止扫描")?;
+    let mut ctx = ScanContext::new(home.to_path_buf(), ruleset, scope);
+
+    if scope.includes_global() {
+        scan_global_rules(&mut ctx);
+    }
+
+    if scope.includes_projects() {
+        let roots = collect_scan_roots(&ctx.ruleset.project_purge_rules, home, extra_roots);
+        for root in &roots {
+            ctx.report.roots.push(root.display().to_string());
+        }
+        if roots.is_empty() {
+            ctx.warn("未找到可扫描的项目目录".to_string());
+        } else {
+            scan_projects(&mut ctx, &roots);
+        }
+    }
+
+    let mut report = ctx.report;
+    report.session_id = Uuid::new_v4().to_string();
+    report.scanned_at = now_rfc3339();
+    report.finalize();
+    ScanSession::from_report(&report).save(home)?;
+    Ok(report)
+}
+
+fn scan_global_rules(ctx: &mut ScanContext) {
+    let rules = ctx.ruleset.rules.clone();
+    for rule in &rules {
+        for raw in &rule.paths {
+            let path = match expand_home(raw, &ctx.home) {
+                Ok(path) => path,
+                Err(error) => {
+                    ctx.warn(format!("规则 {} 路径无效: {error}", rule.id));
+                    continue;
+                }
+            };
+            if !path.exists() {
+                continue;
+            }
+            match &rule.children {
+                Some(spec) => {
+                    let mut collected = 0usize;
+                    for child in read_children(&path) {
+                        if collected >= spec.max_items {
+                            break;
+                        }
+                        let age = dir_age_in_days(&child).unwrap_or(0);
+                        if age < spec.min_age_days {
+                            continue;
+                        }
+                        let size = dir_size(&child);
+                        if size == 0 {
+                            continue;
+                        }
+                        collected += 1;
+                        ctx.push(global_item(rule, &child, size, Some(age)));
+                    }
+                }
+                None => {
+                    let size = dir_size(&path);
+                    if size == 0 {
+                        continue;
+                    }
+                    let age = dir_age_in_days(&path);
+                    ctx.push(global_item(rule, &path, size, age));
+                }
+            }
+        }
+    }
+}
+
+fn global_item(rule: &Rule, path: &Path, size_bytes: u64, age_days: Option<u32>) -> CleanableItem {
+    let estimate = estimate_rule_rebuild(&rule.id, size_bytes);
+    CleanableItem {
+        id: String::new(),
+        rule_id: rule.id.clone(),
+        name: rule.name.clone(),
+        category: rule.category,
+        path: path.display().to_string(),
+        size_bytes,
+        size_mb: bytes_to_mb(size_bytes),
+        risk_level: rule.risk_level,
+        description: rule.description.clone(),
+        rebuild_hint: format!("{}；{}", rule.rebuild_cost_hint, estimate.human_summary),
+        estimated_seconds: estimate.estimated_seconds,
+        age_days,
+        default_selected: rule.default_selected && rule.risk_level.is_safe(),
+        ecosystem: None,
+    }
+}
+
+fn read_children(path: &Path) -> Vec<PathBuf> {
+    let mut children: Vec<(Option<SystemTime>, PathBuf)> = match fs::read_dir(path) {
+        Ok(entries) => entries
+            .filter_map(|entry| entry.ok())
+            .map(|entry| (newest_mtime(&[&entry.path()]), entry.path()))
+            .collect(),
+        Err(_) => Vec::new(),
+    };
+    children.sort_by_key(|(time, _)| *time);
+    children.into_iter().map(|(_, path)| path).collect()
+}
+
+fn collect_scan_roots(
+    purge: &ProjectPurgeRules,
+    home: &Path,
+    extra_roots: &[PathBuf],
+) -> Vec<PathBuf> {
+    let mut roots: Vec<PathBuf> = Vec::new();
+    for raw in &purge.default_scan_roots {
+        if let Ok(path) = expand_home(raw, home) {
+            if path.is_dir() {
+                roots.push(normalize_lexical(&path));
+            }
+        }
+    }
+    for extra in extra_roots {
+        let resolved = if extra.is_absolute() {
+            extra.clone()
+        } else {
+            home.join(extra)
+        };
+        if resolved.is_dir() {
+            roots.push(normalize_lexical(&resolved));
+        }
+    }
+    roots.sort_by_key(|path| path.components().count());
+    let mut unique: Vec<PathBuf> = Vec::new();
+    for root in roots {
+        if unique
+            .iter()
+            .any(|existing| is_strictly_within(&root, existing))
+        {
+            continue;
+        }
+        unique.push(root);
+    }
+    unique
+}
+
+fn scan_projects(ctx: &mut ScanContext, roots: &[PathBuf]) {
+    let markers: Vec<String> = ctx
+        .ruleset
+        .project_purge_rules
+        .targets
+        .iter()
+        .map(|target| target.marker_file.clone())
+        .collect();
+    let artifacts: HashSet<String> = ctx
+        .ruleset
+        .project_purge_rules
+        .targets
+        .iter()
+        .map(|target| target.dir_name.clone())
+        .collect();
+
+    for root in roots {
+        let walker = jwalk::WalkDir::new(root)
+            .max_depth(8)
+            .skip_hidden(false)
+            .follow_links(false);
+
+        let mut project_roots: HashSet<PathBuf> = HashSet::new();
+        for entry in walker.into_iter().flatten() {
+            let path = entry.path();
+            let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
+                continue;
+            };
+            if markers.iter().any(|marker| marker == name) {
+                if let Some(parent) = path.parent() {
+                    project_roots.insert(normalize_lexical(parent));
+                }
+            }
+        }
+
+        for project in project_roots {
+            for artifact in &artifacts {
+                let candidate = project.join(artifact);
+                let Some(target) = ctx.ruleset.target(artifact) else {
+                    continue;
+                };
+                if !project.join(&target.marker_file).is_file() || !candidate.is_dir() {
+                    continue;
+                }
+                let size = dir_size(&candidate);
+                if size == 0 {
+                    continue;
+                }
+                let age = dir_age_in_days(&candidate).unwrap_or(0);
+                ctx.push(project_item(ProjectArtifact {
+                    project: &project,
+                    candidate: &candidate,
+                    artifact,
+                    risk: target.risk_level,
+                    ecosystem: &target.ecosystem,
+                    size_bytes: size,
+                    age_days: age,
+                    stale_days: ctx.ruleset.project_purge_rules.stale_threshold_days,
+                }));
+            }
+        }
+    }
+}
+
+struct ProjectArtifact<'a> {
+    project: &'a Path,
+    candidate: &'a Path,
+    artifact: &'a str,
+    risk: crate::model::RiskLevel,
+    ecosystem: &'a str,
+    size_bytes: u64,
+    age_days: u32,
+    stale_days: u32,
+}
+
+fn project_item(input: ProjectArtifact<'_>) -> CleanableItem {
+    let ProjectArtifact {
+        project,
+        candidate,
+        artifact,
+        risk,
+        ecosystem,
+        size_bytes,
+        age_days,
+        stale_days,
+    } = input;
+    let estimate = estimate_ecosystem_rebuild(ecosystem, size_bytes);
+    let stale = age_days >= stale_days;
+    CleanableItem {
+        id: String::new(),
+        rule_id: format!("project-{artifact}"),
+        name: format!(
+            "{} / {}",
+            project
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or("project"),
+            artifact
+        ),
+        category: Category::Projects,
+        path: candidate.display().to_string(),
+        size_bytes,
+        size_mb: bytes_to_mb(size_bytes),
+        risk_level: risk,
+        description: format!("{ecosystem} 构建产物，{age_days} 天未更新。"),
+        rebuild_hint: format!("{}；{}", ecosystem_hint(ecosystem), estimate.human_summary),
+        estimated_seconds: estimate.estimated_seconds,
+        age_days: Some(age_days),
+        default_selected: stale && risk.is_safe(),
+        ecosystem: Some(ecosystem.to_string()),
+    }
+}

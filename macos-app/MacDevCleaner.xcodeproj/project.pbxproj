@@ -1,0 +1,326 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		B00000000000000000000064 /* CleanerApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000064 /* CleanerApp.swift */; };
+		B00000000000000000000065 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000065 /* Models.swift */; };
+		B00000000000000000000066 /* EngineBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000066 /* EngineBridge.swift */; };
+		B00000000000000000000067 /* CleanerViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000067 /* CleanerViewModel.swift */; };
+		B00000000000000000000068 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000068 /* ContentView.swift */; };
+		B00000000000000000000069 /* SmartScanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000069 /* SmartScanView.swift */; };
+		B0000000000000000000006A /* ProjectRadarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000006A /* ProjectRadarView.swift */; };
+		B0000000000000000000006B /* IntegrationsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000006B /* IntegrationsView.swift */; };
+		B0000000000000000000006C /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000006C /* Components.swift */; };
+		B0000000000000000000006D /* PermissionGuideView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000006D /* PermissionGuideView.swift */; };
+		B0000000000000000000006E /* DiskMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000006E /* DiskMonitor.swift */; };
+		B0000000000000000000006F /* CleanerReceipt.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000006F /* CleanerReceipt.swift */; };
+		B00000000000000000000070 /* MCPInstaller.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000070 /* MCPInstaller.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		F00000000000000000000064 /* CleanerApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CleanerApp.swift; sourceTree = "<group>"; };
+		F00000000000000000000065 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		F00000000000000000000066 /* EngineBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EngineBridge.swift; sourceTree = "<group>"; };
+		F00000000000000000000067 /* CleanerViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CleanerViewModel.swift; sourceTree = "<group>"; };
+		F00000000000000000000068 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		F00000000000000000000069 /* SmartScanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmartScanView.swift; sourceTree = "<group>"; };
+		F0000000000000000000006A /* ProjectRadarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectRadarView.swift; sourceTree = "<group>"; };
+		F0000000000000000000006B /* IntegrationsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntegrationsView.swift; sourceTree = "<group>"; };
+		F0000000000000000000006C /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
+		F0000000000000000000006D /* PermissionGuideView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PermissionGuideView.swift; sourceTree = "<group>"; };
+		F0000000000000000000006E /* DiskMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiskMonitor.swift; sourceTree = "<group>"; };
+		F0000000000000000000006F /* CleanerReceipt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CleanerReceipt.swift; sourceTree = "<group>"; };
+		F00000000000000000000070 /* MCPInstaller.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPInstaller.swift; sourceTree = "<group>"; };
+		F00000000000000000000001 /* MacDevCleaner.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MacDevCleaner.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		F00000000000000000000002 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		F00000000000000000000003 /* MacDevCleaner.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = MacDevCleaner.entitlements; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		C00000000000000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		G00000000000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				G00000000000000000000002 /* CleanerApp */,
+				G00000000000000000000003 /* Support */,
+				G00000000000000000000004 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		G00000000000000000000002 /* CleanerApp */ = {
+			isa = PBXGroup;
+			children = (
+				F00000000000000000000064 /* CleanerApp.swift */,
+				F00000000000000000000065 /* Models.swift */,
+				F00000000000000000000066 /* EngineBridge.swift */,
+				F00000000000000000000067 /* CleanerViewModel.swift */,
+				F00000000000000000000068 /* ContentView.swift */,
+				F00000000000000000000069 /* SmartScanView.swift */,
+				F0000000000000000000006A /* ProjectRadarView.swift */,
+				F0000000000000000000006B /* IntegrationsView.swift */,
+				F0000000000000000000006C /* Components.swift */,
+				F0000000000000000000006D /* PermissionGuideView.swift */,
+				F0000000000000000000006E /* DiskMonitor.swift */,
+				F0000000000000000000006F /* CleanerReceipt.swift */,
+				F00000000000000000000070 /* MCPInstaller.swift */,
+			);
+			path = Sources/CleanerApp;
+			sourceTree = "<group>";
+		};
+		G00000000000000000000003 /* Support */ = {
+			isa = PBXGroup;
+			children = (
+				F00000000000000000000002 /* Info.plist */,
+				F00000000000000000000003 /* MacDevCleaner.entitlements */,
+			);
+			sourceTree = "<group>";
+		};
+		G00000000000000000000004 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				F00000000000000000000001 /* MacDevCleaner.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		T00000000000000000000001 /* MacDevCleaner */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = L00000000000000000000001 /* Build configuration list for PBXNativeTarget "MacDevCleaner" */;
+			buildPhases = (
+				C00000000000000000000005 /* Build Rust Engine */,
+				C00000000000000000000006 /* Sources */,
+				C00000000000000000000001 /* Frameworks */,
+				C00000000000000000000007 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = MacDevCleaner;
+			productName = MacDevCleaner;
+			productReference = F00000000000000000000001 /* MacDevCleaner.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		P00000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2600;
+				LastUpgradeCheck = 2600;
+				TargetAttributes = {
+					T00000000000000000000001 = {
+						CreatedOnToolsVersion = 26.0;
+					};
+				};
+			};
+			buildConfigurationList = L00000000000000000000002 /* Build configuration list for PBXProject "MacDevCleaner" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = G00000000000000000000001;
+			productRefGroup = G00000000000000000000004 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				T00000000000000000000001 /* MacDevCleaner */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		C00000000000000000000007 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		C00000000000000000000005 /* Build Rust Engine */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Build Rust Engine";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "export PATH=\"$HOME/.cargo/bin:$PATH\"\nif [ ! -x \"$HOME/.cargo/bin/cargo\" ]; then\n  echo \"warning: cargo not found; keeping bundled cleaner-cli\"\n  exit 0\nfi\nif [ \"${CONFIGURATION}\" = \"Release\" ]; then\n  PROFILE_DIR=release\n  cargo build --release --bin cleaner-cli\nelse\n  PROFILE_DIR=debug\n  cargo build --bin cleaner-cli\nfi\nmkdir -p \"${BUILT_PRODUCTS_DIR}/${EXECUTABLE_FOLDER_PATH}\"\ncp \"${SRCROOT}/../target/${PROFILE_DIR}/cleaner-cli\" \"${BUILT_PRODUCTS_DIR}/${EXECUTABLE_FOLDER_PATH}/cleaner-cli\"\nchmod +x \"${BUILT_PRODUCTS_DIR}/${EXECUTABLE_FOLDER_PATH}/cleaner-cli\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		C00000000000000000000006 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B00000000000000000000064 /* CleanerApp.swift in Sources */,
+				B00000000000000000000065 /* Models.swift in Sources */,
+				B00000000000000000000066 /* EngineBridge.swift in Sources */,
+				B00000000000000000000067 /* CleanerViewModel.swift in Sources */,
+				B00000000000000000000068 /* ContentView.swift in Sources */,
+				B00000000000000000000069 /* SmartScanView.swift in Sources */,
+				B0000000000000000000006A /* ProjectRadarView.swift in Sources */,
+				B0000000000000000000006B /* IntegrationsView.swift in Sources */,
+				B0000000000000000000006C /* Components.swift in Sources */,
+				B0000000000000000000006D /* PermissionGuideView.swift in Sources */,
+				B0000000000000000000006E /* DiskMonitor.swift in Sources */,
+				B0000000000000000000006F /* CleanerReceipt.swift in Sources */,
+				B00000000000000000000070 /* MCPInstaller.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		E00000000000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		E00000000000000000000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		E00000000000000000000003 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = MacDevCleaner.entitlements;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.opensource.macdevcleaner;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_STRICT_CONCURRENCY = minimal;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		E00000000000000000000004 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = MacDevCleaner.entitlements;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.opensource.macdevcleaner;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_STRICT_CONCURRENCY = minimal;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		L00000000000000000000001 /* Build configuration list for PBXNativeTarget "MacDevCleaner" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E00000000000000000000003 /* Debug */,
+				E00000000000000000000004 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		L00000000000000000000002 /* Build configuration list for PBXProject "MacDevCleaner" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E00000000000000000000001 /* Debug */,
+				E00000000000000000000002 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = P00000000000000000000001 /* Project object */;
+}
