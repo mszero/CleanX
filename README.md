@@ -24,6 +24,12 @@ cargo build --release
 ./target/release/cleaner-cli audit
 ```
 
+Homebrew：
+
+```bash
+brew install --cask ray/tap/mac-dev-cleaner
+```
+
 桌面端：
 
 ```bash
@@ -85,6 +91,7 @@ core/rules/  内置规则表（编译进二进制，零外部依赖）
 cli/         单一二进制：CLI 命令 + stdio JSON-RPC MCP Server
 macos-app/   原生 SwiftUI 界面 + 菜单栏磁盘脉冲
 skills/      Claude Code / Cursor Agent 技能包
+Casks/       Homebrew Cask 公式
 scripts/     Universal 编译、签名、公证与 DMG 打包
 ```
 
