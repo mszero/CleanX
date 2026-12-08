@@ -1,5 +1,5 @@
 [package]
-name = "cleaner-core"
+name = "cleanx-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

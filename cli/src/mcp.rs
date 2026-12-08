@@ -4,13 +4,13 @@ use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use cleaner_core::{
-    audit, human_size, move_to_trash_in, paths, run_full_scan, validate_target, Ruleset,
-    ScanSession, Scope,
+use cleanx_core::{
+    audit, human_size, move_to_trash_in, paths, run_full_scan, validate_target, Category,
+    CleanMode, Ruleset, ScanSession, Scope, Settings, ThresholdUnit,
 };
 
 const PROTOCOL_VERSION: &str = "2025-06-18";
-const SERVER_NAME: &str = "mac-dev-cleaner";
+const SERVER_NAME: &str = "cleanx";
 const SERVER_VERSION: &str = "0.1.0";
 
 #[derive(Debug, Deserialize)]
@@ -140,6 +140,9 @@ impl Server {
             "move_items_to_trash" => self.move_items_to_trash(&arguments),
             "deduplicate_ai_models" => self.deduplicate_ai_models(&arguments),
             "get_audit_log" => self.get_audit_log(&arguments),
+            "get_settings" => self.get_settings(),
+            "update_settings" => self.update_settings(&arguments),
+            "run_auto_clean" => self.run_auto_clean(&arguments),
             other => Err(response_error(-32602, format!("未知工具: {other}"), None)),
         };
 
@@ -221,7 +224,7 @@ impl Server {
             .canonicalize()
             .map_err(|error| response_error(-32602, format!("目录不可访问: {error}"), None))?;
         let real_home = home.canonicalize().unwrap_or(home.clone());
-        if !cleaner_core::paths::is_within(&canonical, &real_home) {
+        if !cleanx_core::paths::is_within(&canonical, &real_home) {
             return Err(response_error(
                 -32602,
                 "仅允许分析用户主目录内的项目".to_string(),
@@ -362,7 +365,7 @@ impl Server {
             .unwrap_or(500)
             .saturating_mul(1_048_576)
             .max(1);
-        match cleaner_core::deduplicate_models_apfs_with_threshold(
+        match cleanx_core::deduplicate_models_apfs_with_threshold(
             &dirs,
             dry_run,
             "MCP_AGENT",
@@ -383,6 +386,109 @@ impl Server {
             })),
             Err(error) => Err(internal(error)),
         }
+    }
+
+    fn get_settings(&mut self) -> Result<Value, ErrorBody> {
+        let home = home().map_err(internal)?;
+        let settings = Settings::load(&home).map_err(internal)?;
+        Ok(json!({
+            "settings": settings,
+            "summary": settings.description(),
+            "settings_path": Settings::path(&home).display().to_string(),
+        }))
+    }
+
+    fn update_settings(&mut self, arguments: &Value) -> Result<Value, ErrorBody> {
+        let home = home().map_err(internal)?;
+        let mut settings = Settings::load(&home).map_err(internal)?;
+        if let Some(category) = arguments.get("category").and_then(Value::as_str) {
+            let category = match category {
+                "dev" | "dev_tools" | "devtools" => Category::DevTools,
+                "ai" => Category::Ai,
+                "projects" | "project" => Category::Projects,
+                other => return Err(response_error(-32602, format!("未知分类 {other}"), None)),
+            };
+            let policy = settings.policy_mut(category);
+            if let Some(mode) = arguments.get("mode").and_then(Value::as_str) {
+                policy.mode = match mode {
+                    "off" => CleanMode::Off,
+                    "notify" => CleanMode::Notify,
+                    "auto" => CleanMode::Auto,
+                    other => return Err(response_error(-32602, format!("未知模式 {other}"), None)),
+                };
+            }
+            if let Some(value) = arguments.get("threshold_value").and_then(Value::as_u64) {
+                policy.threshold_value = value as u32;
+            }
+            if let Some(unit) = arguments.get("threshold_unit").and_then(Value::as_str) {
+                policy.threshold_unit = match unit {
+                    "days" => ThresholdUnit::Days,
+                    "months" => ThresholdUnit::Months,
+                    other => return Err(response_error(-32602, format!("未知单位 {other}"), None)),
+                };
+            }
+            if let Some(value) = arguments.get("min_size_mb").and_then(Value::as_u64) {
+                policy.min_size_mb = value;
+            }
+        }
+        if let Some(roots) = arguments.get("scan_roots").and_then(Value::as_array) {
+            settings.scan_roots = roots
+                .iter()
+                .filter_map(Value::as_str)
+                .map(|value| value.to_string())
+                .collect();
+        }
+        settings.save(&home).map_err(internal)?;
+        Ok(json!({ "settings": settings, "summary": settings.description() }))
+    }
+
+    fn run_auto_clean(&mut self, arguments: &Value) -> Result<Value, ErrorBody> {
+        let home = home().map_err(internal)?;
+        let settings = Settings::load(&home).map_err(internal)?;
+        let dry_run = arguments
+            .get("dry_run")
+            .and_then(Value::as_bool)
+            .unwrap_or(true);
+        let roots: Vec<std::path::PathBuf> = settings
+            .scan_roots
+            .iter()
+            .map(std::path::PathBuf::from)
+            .collect();
+        let report = run_full_scan(Scope::All, &roots).map_err(internal)?;
+        let ids = cleanx_core::settings::auto_trash(&settings, &report.items);
+        let candidates: Vec<Value> = report
+            .items
+            .iter()
+            .filter(|item| ids.contains(&item.id))
+            .map(|item| {
+                json!({
+                    "id": item.id,
+                    "path": item.path,
+                    "rule_id": item.rule_id,
+                    "size_human": human_size(item.size_bytes),
+                    "age_days": item.age_days,
+                })
+            })
+            .collect();
+        if dry_run || ids.is_empty() {
+            return Ok(json!({
+                "dry_run": true,
+                "session_id": report.session_id,
+                "candidates": candidates,
+            }));
+        }
+        let result =
+            move_to_trash_in(&home, &report.session_id, &ids, "MCP_AUTO").map_err(internal)?;
+        Ok(json!({
+            "dry_run": false,
+            "moved": result.moved.iter().map(|item| json!({
+                "id": item.id,
+                "path": item.path,
+                "size_human": human_size(item.size_bytes),
+            })).collect::<Vec<_>>(),
+            "failed": result.failed,
+            "undo_hint": result.undo_hint,
+        }))
     }
 
     fn get_audit_log(&mut self, arguments: &Value) -> Result<Value, ErrorBody> {
@@ -456,6 +562,34 @@ fn tool_definitions() -> Vec<Value> {
                     "dry_run": { "type": "boolean", "default": true },
                     "min_mb": { "type": "integer", "default": 500 }
                 }
+            }
+        }),
+        json!({
+            "name": "get_settings",
+            "description": "读取自动清理策略：开发缓存 / AI 残留 / 陈旧项目各自的模式、阈值与最小体积。",
+            "inputSchema": { "type": "object", "properties": {} }
+        }),
+        json!({
+            "name": "update_settings",
+            "description": "更新自动清理策略。mode 支持 off / notify / auto，阈值可指定天数或月数。",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "category": { "type": "string", "enum": ["dev", "ai", "projects"] },
+                    "mode": { "type": "string", "enum": ["off", "notify", "auto"] },
+                    "threshold_value": { "type": "integer" },
+                    "threshold_unit": { "type": "string", "enum": ["days", "months"] },
+                    "min_size_mb": { "type": "integer" },
+                    "scan_roots": { "type": "array", "items": { "type": "string" } }
+                }
+            }
+        }),
+        json!({
+            "name": "run_auto_clean",
+            "description": "按当前自动清理策略扫描并清理。默认只预览，dry_run=false 时才会移入废纸篓。",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "dry_run": { "type": "boolean", "default": true } }
             }
         }),
         json!({

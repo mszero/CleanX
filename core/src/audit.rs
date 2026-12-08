@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use crate::model::AuditEntry;
 
 pub fn state_dir(home: &std::path::Path) -> PathBuf {
-    home.join(".mac-dev-cleaner")
+    home.join(".cleanx")
 }
 
 pub fn audit_path(home: &std::path::Path) -> PathBuf {

@@ -11,9 +11,9 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>MacDevCleaner</string>
+	<string>CleanX</string>
 	<key>CFBundleDisplayName</key>
-	<string>MacDevCleaner</string>
+	<string>CleanX</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>

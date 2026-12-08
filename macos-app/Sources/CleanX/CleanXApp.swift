@@ -1,28 +1,32 @@
 import SwiftUI
 
 @main
-struct MacDevCleanerApp: App {
-    @State private var model = CleanerViewModel()
+struct CleanXApp: App {
+    @State private var model = CleanXViewModel()
     @State private var permissions = PermissionManager()
     @State private var monitor = DiskMonitor()
 
     var body: some Scene {
-        WindowGroup("MacDevCleaner") {
-            ContentView(permissions: permissions)
+        WindowGroup("CleanX") {
+            RootView(permissions: permissions)
                 .environment(model)
                 .environment(monitor)
-                .frame(minWidth: 940, minHeight: 620)
+                .frame(minWidth: 1080, minHeight: 700)
                 .onAppear {
                     permissions.check()
                     monitor.start()
+                    model.refreshAgentStatuses()
                 }
                 .task {
+                    await model.loadSettings()
                     await model.scanNow()
+                    await model.refreshAudit()
+                    await model.refreshDoctor()
                 }
         }
         .windowStyle(.hiddenTitleBar)
         .windowToolbarStyle(.unifiedCompact)
-        .defaultSize(width: 1040, height: 720)
+        .defaultSize(width: 1180, height: 760)
 
         MenuBarExtra {
             MenuBarPanel()
@@ -36,7 +40,7 @@ struct MacDevCleanerApp: App {
 }
 
 struct MenuBarPanel: View {
-    @Environment(CleanerViewModel.self) private var model
+    @Environment(CleanXViewModel.self) private var model
     @Environment(DiskMonitor.self) private var monitor
 
     var body: some View {
@@ -46,20 +50,20 @@ struct MenuBarPanel: View {
             if monitor.isLow {
                 Text("磁盘可用空间偏低，建议执行一次智能扫描。")
                     .font(.caption)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(Theme.warn)
             }
             Button {
                 NSApp.activate(ignoringOtherApps: true)
             } label: {
-                Label("打开 MacDevCleaner", systemImage: "macwindow")
+                Label("打开 CleanX", systemImage: "macwindow")
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(GhostButtonStyle())
             Button {
                 Task { await model.scanNow() }
             } label: {
                 Label("快速扫描", systemImage: "wand.and.stars")
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(PrimaryButtonStyle())
             .disabled(model.isScanning)
             Divider()
             Button("退出") {
@@ -67,8 +71,9 @@ struct MenuBarPanel: View {
             }
             .buttonStyle(.plain)
             .font(.caption)
+            .foregroundStyle(.secondary)
         }
         .padding(14)
-        .frame(width: 270)
+        .frame(width: 280)
     }
 }

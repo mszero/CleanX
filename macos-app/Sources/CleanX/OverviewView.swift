@@ -1,0 +1,373 @@
+import SwiftUI
+
+struct OverviewView: View {
+    @Environment(CleanXViewModel.self) private var model
+    @State private var showOnlySelected = false
+
+    private var shownItems: [CleanableItem] {
+        showOnlySelected
+            ? model.visibleItems.filter { model.isSelected($0) }
+            : model.visibleItems
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                PageHeader(
+                    eyebrow: "Smart Scan",
+                    title: "磁盘体检",
+                    subtitle: "扫描开发缓存、AI 残留与陈旧项目，安全清理全部走废纸篓"
+                ) {
+                    HStack(spacing: 8) {
+                        Toggle("仅已选", isOn: $showOnlySelected)
+                            .toggleStyle(.switch)
+                            .controlSize(.small)
+                    }
+                }
+
+                metrics
+
+                if model.report == nil {
+                    PlaceholderCard(
+                        symbol: "externaldrive.badge.questionmark",
+                        title: model.isScanning ? "正在扫描磁盘" : "还没有扫描结果",
+                        message: "点击右上角「扫描」或按 ⌘R，找出可以安全回收的空间。"
+                    )
+                } else if model.items.isEmpty {
+                    PlaceholderCard(
+                        symbol: "checkmark.seal.fill",
+                        title: "磁盘很干净",
+                        message: "本次扫描没有发现值得清理的内容，可以切换扫描范围或添加自定义目录。"
+                    )
+                } else {
+                    SearchField()
+                    ForEach(ItemCategory.allCases) { category in
+                        CategorySection(category: category, items: filtered(category))
+                    }
+                    RootsCard()
+                }
+            }
+            .padding(24)
+        }
+    }
+
+    private func filtered(_ category: ItemCategory) -> [CleanableItem] {
+        shownItems.filter { $0.category == category }.sorted { $0.sizeBytes > $1.sizeBytes }
+    }
+
+    private var metrics: some View {
+        HStack(spacing: 12) {
+            MetricCard(
+                label: "可释放",
+                value: model.totalLabel,
+                detail: "\(model.items.count) 项",
+                symbol: "externaldrive.fill",
+                tint: Theme.accent
+            )
+            MetricCard(
+                label: "开发缓存",
+                value: ByteFormat.string(model.report?.globalBytes ?? 0),
+                detail: nil,
+                symbol: "hammer.fill",
+                tint: Theme.ai
+            )
+            MetricCard(
+                label: "陈旧项目",
+                value: ByteFormat.string(model.report?.projectBytes ?? 0),
+                detail: nil,
+                symbol: "shippingbox.fill",
+                tint: Theme.project
+            )
+            MetricCard(
+                label: "已勾选",
+                value: model.selectedLabel,
+                detail: "\(model.selectedItems.count) 项",
+                symbol: "checkmark.circle.fill",
+                tint: Theme.safe
+            )
+        }
+    }
+}
+
+struct SearchField: View {
+    @Environment(CleanXViewModel.self) private var model
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(.tertiary)
+            TextField("搜索路径、规则或厂商", text: Binding(
+                get: { model.searchText },
+                set: { model.searchText = $0 }
+            ))
+            .textFieldStyle(.plain)
+            if !model.searchText.isEmpty {
+                Button {
+                    model.searchText = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.tertiary)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+}
+
+struct CategorySection: View {
+    @Environment(CleanXViewModel.self) private var model
+    let category: ItemCategory
+    let items: [CleanableItem]
+
+    private var bytes: UInt64 {
+        items.reduce(0) { $0 + $1.sizeBytes }
+    }
+
+    private var share: Double {
+        guard let total = model.report?.totalBytes, total > 0 else { return 0 }
+        return Double(bytes) / Double(total)
+    }
+
+    var body: some View {
+        if !items.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 10) {
+                    Image(systemName: category.symbol)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(category.tint)
+                        .frame(width: 24, height: 24)
+                        .background(category.tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(category.title)
+                            .font(.system(size: 14, weight: .semibold))
+                        Text("\(items.count) 项 · \(ByteFormat.string(bytes))")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Text("\(Int(share * 100))%")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.tertiary)
+                    Button("全选 / 取消") {
+                        model.selectAll(in: category)
+                    }
+                    .buttonStyle(GhostButtonStyle(tint: category.tint))
+                    .controlSize(.small)
+                }
+                GeometryReader { proxy in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.primary.opacity(0.06))
+                        Capsule()
+                            .fill(category.tint.gradient)
+                            .frame(width: max(4, proxy.size.width * share))
+                    }
+                }
+                .frame(height: 4)
+
+                VStack(spacing: 0) {
+                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                        ItemRow(item: item, tint: category.tint)
+                        if index != items.count - 1 {
+                            Divider().padding(.leading, 42)
+                        }
+                    }
+                }
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 13, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(0.06), lineWidth: 1)
+                )
+            }
+        }
+    }
+}
+
+struct ItemRow: View {
+    @Environment(CleanXViewModel.self) private var model
+    let item: CleanableItem
+    var tint: Color = Theme.accent
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            Button {
+                model.toggle(item)
+            } label: {
+                Checkbox(isOn: model.isSelected(item), tint: tint)
+            }
+            .buttonStyle(.plain)
+
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(item.name)
+                        .font(.system(size: 13, weight: .medium))
+                        .lineLimit(1)
+                    RiskPill(risk: item.riskLevel)
+                    if let vendor = item.vendor {
+                        Text(vendor)
+                            .font(.system(size: 9.5, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color.primary.opacity(0.05), in: Capsule())
+                    }
+                    if let age = item.ageLabel {
+                        Text(age)
+                            .font(.system(size: 10))
+                            .foregroundStyle(age.contains("今天") ? .secondary : .tertiary)
+                    }
+                }
+                Text(item.shortPath)
+                    .font(.system(size: 10.5, design: .monospaced))
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+
+            Spacer(minLength: 10)
+
+            VStack(alignment: .trailing, spacing: 3) {
+                Text(item.bytesLabel)
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+                Text("重建 \(item.rebuildLabel)")
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(.tertiary)
+            }
+
+            if hovering {
+                Button {
+                    model.revealInFinder(item.path)
+                } label: {
+                    Image(systemName: "arrow.up.forward.app")
+                        .font(.system(size: 11))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .help("在 Finder 中显示")
+            }
+        }
+        .padding(.horizontal, 13)
+        .padding(.vertical, 9)
+        .background(hovering ? Color.primary.opacity(0.035) : Color.clear)
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        .onTapGesture {
+            model.toggle(item)
+        }
+        .help("\(item.description)\n\(item.rebuildHint)")
+    }
+}
+
+struct RootsCard: View {
+    @Environment(CleanXViewModel.self) private var model
+
+    var body: some View {
+        Surface {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Label("自定义项目目录", systemImage: "folder.badge.plus")
+                        .font(.system(size: 13, weight: .semibold))
+                    Spacer()
+                    Button {
+                        chooseDirectory()
+                    } label: {
+                        Label("添加", systemImage: "plus")
+                    }
+                    .buttonStyle(GhostButtonStyle())
+                    .controlSize(.small)
+                }
+                Text("默认扫描 ~/Projects、~/Code、~/dev 等目录，可追加其他代码根目录。")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                let roots = model.settings?.scanRoots ?? []
+                if roots.isEmpty {
+                    Text("尚未添加")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                } else {
+                    FlowChips(items: roots) { root in
+                        Task { await model.removeRoot(root) }
+                    }
+                }
+            }
+        }
+    }
+
+    private func chooseDirectory() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.message = "选择需要扫描陈旧构建产物的代码根目录"
+        if panel.runModal() == .OK, let url = panel.url {
+            Task { await model.addRoot(url.path) }
+        }
+    }
+}
+
+struct FlowChips: View {
+    let items: [String]
+    let onRemove: (String) -> Void
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 8)], alignment: .leading, spacing: 8) {
+            ForEach(items, id: \.self) { item in
+                HStack(spacing: 5) {
+                    Image(systemName: "folder.fill")
+                        .font(.system(size: 9))
+                        .foregroundStyle(Theme.project)
+                    Text(abbreviate(item))
+                        .font(.system(size: 10.5, design: .monospaced))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Spacer(minLength: 0)
+                    Button {
+                        onRemove(item)
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 9))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 9)
+                .padding(.vertical, 6)
+                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            }
+        }
+    }
+
+    private func abbreviate(_ path: String) -> String {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        return path.hasPrefix(home) ? "~" + path.dropFirst(home.count) : path
+    }
+}
+
+struct PlaceholderCard: View {
+    let symbol: String
+    let title: String
+    let message: String
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Image(systemName: symbol)
+                .font(.system(size: 36, weight: .light))
+                .foregroundStyle(.tertiary)
+            Text(title)
+                .font(.system(size: 15, weight: .semibold))
+            Text(message)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 380)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(44)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+}

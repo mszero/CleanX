@@ -54,5 +54,5 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: build/MacDevCleaner-Universal.dmg
+          files: build/CleanX-Universal.dmg
           generate_release_notes: true

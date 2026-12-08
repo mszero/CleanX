@@ -1,8 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 
-APP_NAME="MacDevCleaner"
-BUNDLE_ID="com.opensource.macdevcleaner"
+APP_NAME="CleanX"
+BUNDLE_ID="com.opensource.cleanx"
 SIGN_IDENTITY="${SIGN_IDENTITY:-}"
 NOTARY_PROFILE="${NOTARY_PROFILE:-AC_PASSWORD}"
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
@@ -12,13 +12,13 @@ cd "${ROOT_DIR}"
 
 echo "1/6 编译 Rust 通用二进制 (arm64 + x86_64)..."
 rustup target add aarch64-apple-darwin x86_64-apple-darwin
-cargo build --release --target aarch64-apple-darwin --bin cleaner-cli
-cargo build --release --target x86_64-apple-darwin --bin cleaner-cli
+cargo build --release --target aarch64-apple-darwin --bin cleanx
+cargo build --release --target x86_64-apple-darwin --bin cleanx
 mkdir -p "${BUILD_DIR}/universal"
 lipo -create \
-  target/aarch64-apple-darwin/release/cleaner-cli \
-  target/x86_64-apple-darwin/release/cleaner-cli \
-  -output "${BUILD_DIR}/universal/cleaner-cli"
+  target/aarch64-apple-darwin/release/cleanx \
+  target/x86_64-apple-darwin/release/cleanx \
+  -output "${BUILD_DIR}/universal/cleanx"
 
 echo "2/6 构建 SwiftUI App..."
 rm -rf "${BUILD_DIR}/${APP_NAME}.xcarchive"
@@ -29,13 +29,13 @@ xcodebuild -project macos-app/${APP_NAME}.xcodeproj \
   archive
 
 APP_PATH="${BUILD_DIR}/${APP_NAME}.xcarchive/Products/Applications/${APP_NAME}.app"
-cp "${BUILD_DIR}/universal/cleaner-cli" "${APP_PATH}/Contents/MacOS/cleaner-cli"
+cp "${BUILD_DIR}/universal/cleanx" "${APP_PATH}/Contents/MacOS/cleanx"
 
 echo "3/6 对内置 Rust 二进制与主程序签名..."
 if [ -n "${SIGN_IDENTITY}" ]; then
   codesign --force --options runtime --timestamp \
     --sign "${SIGN_IDENTITY}" \
-    "${APP_PATH}/Contents/MacOS/cleaner-cli"
+    "${APP_PATH}/Contents/MacOS/cleanx"
   codesign --force --deep --options runtime --timestamp \
     --entitlements macos-app/${APP_NAME}.entitlements \
     --sign "${SIGN_IDENTITY}" \

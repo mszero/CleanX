@@ -14,10 +14,9 @@ final class PermissionManager {
             home.appendingPathComponent("Library/Mail"),
             URL(fileURLWithPath: "/Library/Application Support/com.apple.TCC")
         ]
-        let granted = probes.contains { url in
+        hasFullDiskAccess = probes.contains { url in
             (try? FileManager.default.contentsOfDirectory(atPath: url.path)) != nil
         }
-        hasFullDiskAccess = granted
         hasChecked = true
     }
 
@@ -41,32 +40,37 @@ struct FDABannerView: View {
         if manager.hasChecked && !manager.hasFullDiskAccess {
             HStack(spacing: 12) {
                 Image(systemName: "lock.shield.fill")
-                    .font(.title2)
-                    .foregroundStyle(.orange)
+                    .font(.system(size: 16))
+                    .foregroundStyle(Theme.warn)
+                    .frame(width: 30, height: 30)
+                    .background(Theme.warn.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
                     Text("建议开启「完全磁盘访问权限」")
-                        .font(.headline)
-                    Text("未授权时，部分受保护的应用容器与系统缓存会被安全跳过。本工具纯本地运行、零遥测。")
-                        .font(.caption)
+                        .font(.system(size: 12, weight: .semibold))
+                    Text("未授权时，部分受保护的应用容器会被安全跳过。CleanX 纯本地运行、零遥测。")
+                        .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
                 Button("前往设置") {
                     manager.openSystemSettings()
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(GhostButtonStyle(tint: Theme.warn))
+                .controlSize(.small)
                 Button {
                     manager.check()
                 } label: {
                     Image(systemName: "arrow.clockwise")
                 }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
                 .help("重新检测权限状态")
             }
-            .padding(12)
-            .background(Color.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(11)
+            .background(Theme.warn.opacity(0.07), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(Color.orange.opacity(0.25), lineWidth: 1)
+                    .strokeBorder(Theme.warn.opacity(0.2), lineWidth: 1)
             )
         }
     }

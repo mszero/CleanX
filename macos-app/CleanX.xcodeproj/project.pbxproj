@@ -7,38 +7,40 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		B00000000000000000000064 /* CleanerApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000064 /* CleanerApp.swift */; };
+		B00000000000000000000064 /* CleanXApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000064 /* CleanXApp.swift */; };
 		B00000000000000000000065 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000065 /* Models.swift */; };
 		B00000000000000000000066 /* EngineBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000066 /* EngineBridge.swift */; };
-		B00000000000000000000067 /* CleanerViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000067 /* CleanerViewModel.swift */; };
-		B00000000000000000000068 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000068 /* ContentView.swift */; };
-		B00000000000000000000069 /* SmartScanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000069 /* SmartScanView.swift */; };
+		B00000000000000000000067 /* CleanXViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000067 /* CleanXViewModel.swift */; };
 		B0000000000000000000006A /* ProjectRadarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000006A /* ProjectRadarView.swift */; };
 		B0000000000000000000006B /* IntegrationsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000006B /* IntegrationsView.swift */; };
-		B0000000000000000000006C /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000006C /* Components.swift */; };
 		B0000000000000000000006D /* PermissionGuideView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000006D /* PermissionGuideView.swift */; };
 		B0000000000000000000006E /* DiskMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000006E /* DiskMonitor.swift */; };
-		B0000000000000000000006F /* CleanerReceipt.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000006F /* CleanerReceipt.swift */; };
-		B00000000000000000000070 /* MCPInstaller.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000070 /* MCPInstaller.swift */; };
+		B0000000000000000000006F /* CleanXReceipt.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000006F /* CleanXReceipt.swift */; };
+		B00000000000000000000070 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000070 /* Theme.swift */; };
+		B00000000000000000000071 /* AIAgents.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000071 /* AIAgents.swift */; };
+		B00000000000000000000072 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000072 /* RootView.swift */; };
+		B00000000000000000000073 /* OverviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000073 /* OverviewView.swift */; };
+		B00000000000000000000074 /* AutomationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000074 /* AutomationView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		F00000000000000000000064 /* CleanerApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CleanerApp.swift; sourceTree = "<group>"; };
+		F00000000000000000000064 /* CleanXApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CleanXApp.swift; sourceTree = "<group>"; };
 		F00000000000000000000065 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		F00000000000000000000066 /* EngineBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EngineBridge.swift; sourceTree = "<group>"; };
-		F00000000000000000000067 /* CleanerViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CleanerViewModel.swift; sourceTree = "<group>"; };
-		F00000000000000000000068 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
-		F00000000000000000000069 /* SmartScanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmartScanView.swift; sourceTree = "<group>"; };
+		F00000000000000000000067 /* CleanXViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CleanXViewModel.swift; sourceTree = "<group>"; };
 		F0000000000000000000006A /* ProjectRadarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectRadarView.swift; sourceTree = "<group>"; };
 		F0000000000000000000006B /* IntegrationsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntegrationsView.swift; sourceTree = "<group>"; };
-		F0000000000000000000006C /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
 		F0000000000000000000006D /* PermissionGuideView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PermissionGuideView.swift; sourceTree = "<group>"; };
 		F0000000000000000000006E /* DiskMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiskMonitor.swift; sourceTree = "<group>"; };
-		F0000000000000000000006F /* CleanerReceipt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CleanerReceipt.swift; sourceTree = "<group>"; };
-		F00000000000000000000070 /* MCPInstaller.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPInstaller.swift; sourceTree = "<group>"; };
-		F00000000000000000000001 /* MacDevCleaner.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MacDevCleaner.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		F0000000000000000000006F /* CleanXReceipt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CleanXReceipt.swift; sourceTree = "<group>"; };
+		F00000000000000000000001 /* CleanX.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CleanX.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		F00000000000000000000002 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		F00000000000000000000003 /* MacDevCleaner.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = MacDevCleaner.entitlements; sourceTree = "<group>"; };
+		F00000000000000000000003 /* CleanX.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = CleanX.entitlements; sourceTree = "<group>"; };
+		F00000000000000000000070 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		F00000000000000000000071 /* AIAgents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIAgents.swift; sourceTree = "<group>"; };
+		F00000000000000000000072 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
+		F00000000000000000000073 /* OverviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OverviewView.swift; sourceTree = "<group>"; };
+		F00000000000000000000074 /* AutomationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutomationView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -55,44 +57,50 @@
 		G00000000000000000000001 = {
 			isa = PBXGroup;
 			children = (
-				G00000000000000000000002 /* CleanerApp */,
+				G00000000000000000000002 /* CleanX */,
 				G00000000000000000000003 /* Support */,
 				G00000000000000000000004 /* Products */,
 			);
 			sourceTree = "<group>";
 		};
-		G00000000000000000000002 /* CleanerApp */ = {
+		G00000000000000000000002 /* CleanX */ = {
 			isa = PBXGroup;
 			children = (
-				F00000000000000000000064 /* CleanerApp.swift */,
+				F00000000000000000000064 /* CleanXApp.swift */,
+				F00000000000000000000070 /* Theme.swift */,
+				F00000000000000000000071 /* AIAgents.swift */,
+				F00000000000000000000072 /* RootView.swift */,
+				F00000000000000000000073 /* OverviewView.swift */,
+				F00000000000000000000074 /* AutomationView.swift */,
+
 				F00000000000000000000065 /* Models.swift */,
 				F00000000000000000000066 /* EngineBridge.swift */,
-				F00000000000000000000067 /* CleanerViewModel.swift */,
-				F00000000000000000000068 /* ContentView.swift */,
-				F00000000000000000000069 /* SmartScanView.swift */,
+				F00000000000000000000067 /* CleanXViewModel.swift */,
+
+
 				F0000000000000000000006A /* ProjectRadarView.swift */,
 				F0000000000000000000006B /* IntegrationsView.swift */,
-				F0000000000000000000006C /* Components.swift */,
+
 				F0000000000000000000006D /* PermissionGuideView.swift */,
 				F0000000000000000000006E /* DiskMonitor.swift */,
-				F0000000000000000000006F /* CleanerReceipt.swift */,
-				F00000000000000000000070 /* MCPInstaller.swift */,
+				F0000000000000000000006F /* CleanXReceipt.swift */,
+
 			);
-			path = Sources/CleanerApp;
+			path = Sources/CleanX;
 			sourceTree = "<group>";
 		};
 		G00000000000000000000003 /* Support */ = {
 			isa = PBXGroup;
 			children = (
 				F00000000000000000000002 /* Info.plist */,
-				F00000000000000000000003 /* MacDevCleaner.entitlements */,
+				F00000000000000000000003 /* CleanX.entitlements */,
 			);
 			sourceTree = "<group>";
 		};
 		G00000000000000000000004 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				F00000000000000000000001 /* MacDevCleaner.app */,
+				F00000000000000000000001 /* CleanX.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -100,9 +108,9 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		T00000000000000000000001 /* MacDevCleaner */ = {
+		T00000000000000000000001 /* CleanX */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = L00000000000000000000001 /* Build configuration list for PBXNativeTarget "MacDevCleaner" */;
+			buildConfigurationList = L00000000000000000000001 /* Build configuration list for PBXNativeTarget "CleanX" */;
 			buildPhases = (
 				C00000000000000000000005 /* Build Rust Engine */,
 				C00000000000000000000006 /* Sources */,
@@ -113,9 +121,9 @@
 			);
 			dependencies = (
 			);
-			name = MacDevCleaner;
-			productName = MacDevCleaner;
-			productReference = F00000000000000000000001 /* MacDevCleaner.app */;
+			name = CleanX;
+			productName = CleanX;
+			productReference = F00000000000000000000001 /* CleanX.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -133,7 +141,7 @@
 					};
 				};
 			};
-			buildConfigurationList = L00000000000000000000002 /* Build configuration list for PBXProject "MacDevCleaner" */;
+			buildConfigurationList = L00000000000000000000002 /* Build configuration list for PBXProject "CleanX" */;
 			compatibilityVersion = "Xcode 14.0";
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
@@ -146,7 +154,7 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				T00000000000000000000001 /* MacDevCleaner */,
+				T00000000000000000000001 /* CleanX */,
 			);
 		};
 /* End PBXProject section */
@@ -179,7 +187,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "export PATH=\"$HOME/.cargo/bin:$PATH\"\nif [ ! -x \"$HOME/.cargo/bin/cargo\" ]; then\n  echo \"warning: cargo not found; keeping bundled cleaner-cli\"\n  exit 0\nfi\nif [ \"${CONFIGURATION}\" = \"Release\" ]; then\n  PROFILE_DIR=release\n  cargo build --release --bin cleaner-cli\nelse\n  PROFILE_DIR=debug\n  cargo build --bin cleaner-cli\nfi\nmkdir -p \"${BUILT_PRODUCTS_DIR}/${EXECUTABLE_FOLDER_PATH}\"\ncp \"${SRCROOT}/../target/${PROFILE_DIR}/cleaner-cli\" \"${BUILT_PRODUCTS_DIR}/${EXECUTABLE_FOLDER_PATH}/cleaner-cli\"\nchmod +x \"${BUILT_PRODUCTS_DIR}/${EXECUTABLE_FOLDER_PATH}/cleaner-cli\"\n";
+			shellScript = "export PATH=\"$HOME/.cargo/bin:$PATH\"\nif [ ! -x \"$HOME/.cargo/bin/cargo\" ]; then\n  echo \"warning: cargo not found; keeping bundled cleanx\"\n  exit 0\nfi\nif [ \"${CONFIGURATION}\" = \"Release\" ]; then\n  PROFILE_DIR=release\n  cargo build --release --bin cleanx\nelse\n  PROFILE_DIR=debug\n  cargo build --bin cleanx\nfi\nmkdir -p \"${BUILT_PRODUCTS_DIR}/${EXECUTABLE_FOLDER_PATH}\"\ncp \"${SRCROOT}/../target/${PROFILE_DIR}/cleanx\" \"${BUILT_PRODUCTS_DIR}/${EXECUTABLE_FOLDER_PATH}/cleanx\"\nchmod +x \"${BUILT_PRODUCTS_DIR}/${EXECUTABLE_FOLDER_PATH}/cleanx\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -188,19 +196,25 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				B00000000000000000000064 /* CleanerApp.swift in Sources */,
+				B00000000000000000000064 /* CleanXApp.swift in Sources */,
+				B00000000000000000000070 /* Theme.swift in Sources */,
+				B00000000000000000000071 /* AIAgents.swift in Sources */,
+				B00000000000000000000072 /* RootView.swift in Sources */,
+				B00000000000000000000073 /* OverviewView.swift in Sources */,
+				B00000000000000000000074 /* AutomationView.swift in Sources */,
+
 				B00000000000000000000065 /* Models.swift in Sources */,
 				B00000000000000000000066 /* EngineBridge.swift in Sources */,
-				B00000000000000000000067 /* CleanerViewModel.swift in Sources */,
-				B00000000000000000000068 /* ContentView.swift in Sources */,
-				B00000000000000000000069 /* SmartScanView.swift in Sources */,
+				B00000000000000000000067 /* CleanXViewModel.swift in Sources */,
+
+
 				B0000000000000000000006A /* ProjectRadarView.swift in Sources */,
 				B0000000000000000000006B /* IntegrationsView.swift in Sources */,
-				B0000000000000000000006C /* Components.swift in Sources */,
+
 				B0000000000000000000006D /* PermissionGuideView.swift in Sources */,
 				B0000000000000000000006E /* DiskMonitor.swift in Sources */,
-				B0000000000000000000006F /* CleanerReceipt.swift in Sources */,
-				B00000000000000000000070 /* MCPInstaller.swift in Sources */,
+				B0000000000000000000006F /* CleanXReceipt.swift in Sources */,
+
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -254,7 +268,7 @@
 		E00000000000000000000003 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = MacDevCleaner.entitlements;
+				CODE_SIGN_ENTITLEMENTS = CleanX.entitlements;
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
@@ -267,7 +281,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MARKETING_VERSION = 0.1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.opensource.macdevcleaner;
+				PRODUCT_BUNDLE_IDENTIFIER = com.opensource.cleanx;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_STRICT_CONCURRENCY = minimal;
@@ -278,7 +292,7 @@
 		E00000000000000000000004 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = MacDevCleaner.entitlements;
+				CODE_SIGN_ENTITLEMENTS = CleanX.entitlements;
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
@@ -291,7 +305,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MARKETING_VERSION = 0.1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.opensource.macdevcleaner;
+				PRODUCT_BUNDLE_IDENTIFIER = com.opensource.cleanx;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_STRICT_CONCURRENCY = minimal;
@@ -302,7 +316,7 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		L00000000000000000000001 /* Build configuration list for PBXNativeTarget "MacDevCleaner" */ = {
+		L00000000000000000000001 /* Build configuration list for PBXNativeTarget "CleanX" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				E00000000000000000000003 /* Debug */,
@@ -311,7 +325,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		L00000000000000000000002 /* Build configuration list for PBXProject "MacDevCleaner" */ = {
+		L00000000000000000000002 /* Build configuration list for PBXProject "CleanX" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				E00000000000000000000001 /* Debug */,

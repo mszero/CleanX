@@ -7,8 +7,8 @@ enum RiskLevel: String, Codable, Hashable {
 
     var tint: Color {
         switch self {
-        case .safe: return .green
-        case .review: return .orange
+        case .safe: return Theme.safe
+        case .review: return Theme.warn
         }
     }
 
@@ -20,10 +20,12 @@ enum RiskLevel: String, Codable, Hashable {
     }
 }
 
-enum ItemCategory: String, Codable, Hashable {
+enum ItemCategory: String, Codable, Hashable, CaseIterable, Identifiable {
     case devTools = "dev_tools"
     case ai
     case projects
+
+    var id: String { rawValue }
 
     var title: String {
         switch self {
@@ -33,11 +35,11 @@ enum ItemCategory: String, Codable, Hashable {
         }
     }
 
-    var tint: Color {
+    var settingTitle: String {
         switch self {
-        case .devTools: return .teal
-        case .ai: return .purple
-        case .projects: return .indigo
+        case .devTools: return "开发缓存"
+        case .ai: return "AI 模型与残留"
+        case .projects: return "陈旧项目"
         }
     }
 
@@ -46,6 +48,22 @@ enum ItemCategory: String, Codable, Hashable {
         case .devTools: return "hammer.fill"
         case .ai: return "sparkles"
         case .projects: return "shippingbox.fill"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .devTools: return Theme.accent
+        case .ai: return Theme.ai
+        case .projects: return Theme.project
+        }
+    }
+
+    var settingKey: String {
+        switch self {
+        case .devTools: return "dev"
+        case .ai: return "ai"
+        case .projects: return "projects"
         }
     }
 }
@@ -59,6 +77,7 @@ struct CleanableItem: Codable, Identifiable, Hashable {
     let sizeBytes: UInt64
     let sizeMb: Double
     let riskLevel: RiskLevel
+    let vendor: String?
     let description: String
     let rebuildHint: String
     let estimatedSeconds: UInt64
@@ -66,21 +85,21 @@ struct CleanableItem: Codable, Identifiable, Hashable {
     let defaultSelected: Bool
     let ecosystem: String?
 
-    var bytesLabel: String {
-        ByteFormat.string(sizeBytes)
-    }
+    var bytesLabel: String { ByteFormat.string(sizeBytes) }
 
     var ageLabel: String? {
         guard let ageDays else { return nil }
         if ageDays == 0 { return "今天更新" }
-        return "\(ageDays) 天未动"
+        if ageDays < 30 { return "\(ageDays) 天未动" }
+        if ageDays < 365 { return "\(ageDays / 30) 个月未动" }
+        return "\(ageDays / 365) 年未动"
     }
 
     var rebuildLabel: String {
         let seconds = estimatedSeconds
-        if seconds < 60 { return "约 \(seconds) 秒" }
-        if seconds < 3600 { return "约 \(seconds / 60) 分钟" }
-        return "约 \(seconds / 3600) 小时"
+        if seconds < 60 { return "\(seconds) 秒" }
+        if seconds < 3600 { return "\(seconds / 60) 分钟" }
+        return String(format: "%.1f 小时", Double(seconds) / 3600)
     }
 
     var projectRoot: String {
@@ -89,6 +108,14 @@ struct CleanableItem: Codable, Identifiable, Hashable {
 
     var artifactName: String {
         URL(fileURLWithPath: path).lastPathComponent
+    }
+
+    var shortPath: String {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        if path.hasPrefix(home) {
+            return "~" + path.dropFirst(home.count)
+        }
+        return path
     }
 }
 
@@ -104,14 +131,6 @@ enum ScanScope: String, Codable, CaseIterable, Identifiable {
         case .all: return "全部"
         case .global: return "开发缓存"
         case .projects: return "项目目录"
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .all: return "circle.grid.3x3.fill"
-        case .global: return "hammer.fill"
-        case .projects: return "shippingbox.fill"
         }
     }
 }
@@ -137,8 +156,7 @@ struct ScanReport: Codable {
     }
 
     var projectGroups: [ProjectGroup] {
-        let items = grouped(.projects)
-        let groupedByRoot = Dictionary(grouping: items, by: \.projectRoot)
+        let groupedByRoot = Dictionary(grouping: grouped(.projects), by: \.projectRoot)
         return groupedByRoot
             .map { root, items in
                 ProjectGroup(
@@ -222,6 +240,77 @@ struct AuditEntry: Codable, Identifiable {
 
     var id: String { "\(timestamp)-\(targetPath)" }
     var reclaimedLabel: String { ByteFormat.string(reclaimedBytes) }
+    var actionLabel: String { action == "APFS_DEDUP" ? "无损去重" : "移至废纸篓" }
+}
+
+enum CleanMode: String, Codable, CaseIterable, Identifiable {
+    case off
+    case notify
+    case auto
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .off: return "关闭"
+        case .notify: return "仅提醒"
+        case .auto: return "自动清理"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .off: return .secondary
+        case .notify: return Theme.warn
+        case .auto: return Theme.safe
+        }
+    }
+}
+
+enum ThresholdUnit: String, Codable, CaseIterable, Identifiable {
+    case days
+    case months
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .days: return "天"
+        case .months: return "个月"
+        }
+    }
+}
+
+struct CategoryPolicy: Codable, Hashable {
+    var mode: CleanMode
+    var thresholdValue: UInt32
+    var thresholdUnit: ThresholdUnit
+    var minSizeMb: UInt64
+
+    var thresholdLabel: String {
+        "\(thresholdValue) \(thresholdUnit.title)"
+    }
+}
+
+struct AppSettings: Codable {
+    var version: UInt32
+    var scanRoots: [String]
+    var devTools: CategoryPolicy
+    var ai: CategoryPolicy
+    var projects: CategoryPolicy
+    var vendors: [String]
+
+    func policy(for category: ItemCategory) -> CategoryPolicy {
+        switch category {
+        case .devTools: return devTools
+        case .ai: return ai
+        case .projects: return projects
+        }
+    }
+
+    func vendorEnabled(_ key: String) -> Bool {
+        vendors.contains(key)
+    }
 }
 
 enum ByteFormat {
@@ -240,5 +329,14 @@ extension JSONDecoder {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         return decoder
+    }
+}
+
+extension JSONEncoder {
+    static var engine: JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.keyEncodingStrategy = .convertToSnakeCase
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return encoder
     }
 }

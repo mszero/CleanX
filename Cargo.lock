@@ -84,17 +84,17 @@ dependencies = [
 ]
 
 [[package]]
-name = "cleaner-cli"
+name = "cleanx"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "cleaner-core",
+ "cleanx-core",
  "serde",
  "serde_json",
 ]
 
 [[package]]
-name = "cleaner-core"
+name = "cleanx-core"
 version = "0.1.0"
 dependencies = [
  "anyhow",

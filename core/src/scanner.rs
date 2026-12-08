@@ -83,6 +83,9 @@ pub fn run_scan(home: &Path, scope: Scope, extra_roots: &[PathBuf]) -> Result<Sc
     let mut report = ctx.report;
     report.session_id = Uuid::new_v4().to_string();
     report.scanned_at = now_rfc3339();
+    if let Ok(settings) = crate::settings::Settings::load(home) {
+        crate::settings::apply_to_report(&settings, &mut report);
+    }
     report.finalize();
     ScanSession::from_report(&report).save(home)?;
     Ok(report)
@@ -145,6 +148,7 @@ fn global_item(rule: &Rule, path: &Path, size_bytes: u64, age_days: Option<u32>)
         size_bytes,
         size_mb: bytes_to_mb(size_bytes),
         risk_level: rule.risk_level,
+        vendor: rule.vendor.clone(),
         description: rule.description.clone(),
         rebuild_hint: format!("{}；{}", rule.rebuild_cost_hint, estimate.human_summary),
         estimated_seconds: estimate.estimated_seconds,
@@ -307,6 +311,7 @@ fn project_item(input: ProjectArtifact<'_>) -> CleanableItem {
         size_bytes,
         size_mb: bytes_to_mb(size_bytes),
         risk_level: risk,
+        vendor: Some(ecosystem.to_string()),
         description: format!("{ecosystem} 构建产物，{age_days} 天未更新。"),
         rebuild_hint: format!("{}；{}", ecosystem_hint(ecosystem), estimate.human_summary),
         estimated_seconds: estimate.estimated_seconds,

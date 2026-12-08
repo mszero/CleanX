@@ -75,6 +75,7 @@ pub struct CleanableItem {
     pub size_bytes: u64,
     pub size_mb: f64,
     pub risk_level: RiskLevel,
+    pub vendor: Option<String>,
     pub description: String,
     pub rebuild_hint: String,
     pub estimated_seconds: u64,

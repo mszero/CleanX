@@ -1,10 +1,13 @@
 use anyhow::{Context, Result};
 
-use cleaner_core::{
-    audit, human_size, move_to_trash, paths, run_full_scan, Ruleset, ScanReport, TrashResult,
+use cleanx_core::{
+    audit, human_size, move_to_trash, move_to_trash_in, paths, run_full_scan, Category, Ruleset,
+    ScanReport, Scope, Settings, TrashResult,
 };
 
-pub fn scan(scope: cleaner_core::Scope, roots: &[std::path::PathBuf]) -> Result<ScanReport> {
+use crate::args::SettingsAction;
+
+pub fn scan(scope: cleanx_core::Scope, roots: &[std::path::PathBuf]) -> Result<ScanReport> {
     run_full_scan(scope, roots)
 }
 
@@ -16,9 +19,9 @@ pub fn dedup(
     dirs: &[std::path::PathBuf],
     apply: bool,
     min_mb: u64,
-) -> Result<cleaner_core::DedupReport> {
+) -> Result<cleanx_core::DedupReport> {
     let min_bytes = min_mb.saturating_mul(1_048_576).max(1);
-    cleaner_core::deduplicate_models_apfs_with_threshold(dirs, !apply, "CLI", min_bytes)
+    cleanx_core::deduplicate_models_apfs_with_threshold(dirs, !apply, "CLI", min_bytes)
 }
 
 pub fn format_scan(report: &ScanReport) -> String {
@@ -35,11 +38,11 @@ pub fn format_scan(report: &ScanReport) -> String {
         human_size(report.project_bytes)
     ));
     for group in [
-        cleaner_core::Category::Projects,
-        cleaner_core::Category::DevTools,
-        cleaner_core::Category::Ai,
+        cleanx_core::Category::Projects,
+        cleanx_core::Category::DevTools,
+        cleanx_core::Category::Ai,
     ] {
-        let items: Vec<&cleaner_core::CleanableItem> = report
+        let items: Vec<&cleanx_core::CleanableItem> = report
             .items
             .iter()
             .filter(|item| item.category == group)
@@ -73,7 +76,7 @@ pub fn format_scan(report: &ScanReport) -> String {
         out.push_str(&format!("\n提示: {warning}\n"));
     }
     out.push_str(&format!(
-        "\n会话 ID: {}\n执行清理: cleaner-cli trash --session {} --ids <项目ID>\n",
+        "\n会话 ID: {}\n执行清理: cleanx trash --session {} --ids <项目ID>\n",
         report.session_id, report.session_id
     ));
     out
@@ -104,7 +107,7 @@ pub fn format_trash(result: &TrashResult) -> String {
     out
 }
 
-pub fn format_dedup(report: &cleaner_core::DedupReport) -> String {
+pub fn format_dedup(report: &cleanx_core::DedupReport) -> String {
     let mut out = String::new();
     let mode = if report.dry_run {
         "预览"
@@ -133,7 +136,7 @@ pub fn format_dedup(report: &cleaner_core::DedupReport) -> String {
     out
 }
 
-pub fn audit_entries(limit: usize) -> Result<Vec<cleaner_core::AuditEntry>> {
+pub fn audit_entries(limit: usize) -> Result<Vec<cleanx_core::AuditEntry>> {
     let home = paths::home_dir()?;
     audit::read_audit(&home, limit)
 }
@@ -155,6 +158,141 @@ pub fn print_audit(limit: usize) -> Result<String> {
         ));
     }
     Ok(out)
+}
+
+pub fn settings_summary(settings: &Settings) -> String {
+    let mut out = String::from("自动清理策略:\n");
+    out.push_str(&format!("  引擎版本: {}\n", env!("CARGO_PKG_VERSION")));
+    for line in settings.description() {
+        out.push_str(&format!("  {line}\n"));
+    }
+    out.push_str(&format!(
+        "\n自动清理模型厂商: {}\n自定义项目目录: {}\n设置文件: ~/.cleanx/settings.json\n",
+        if settings.vendors.is_empty() {
+            "无".to_string()
+        } else {
+            settings.vendors.join(", ")
+        },
+        if settings.scan_roots.is_empty() {
+            "未设置".to_string()
+        } else {
+            settings.scan_roots.join(", ")
+        }
+    ));
+    out
+}
+
+fn parse_category(raw: &str) -> Result<Category> {
+    match raw {
+        "dev" | "dev_tools" | "devtools" => Ok(Category::DevTools),
+        "ai" => Ok(Category::Ai),
+        "projects" | "project" => Ok(Category::Projects),
+        other => anyhow::bail!("未知分类 {other}，仅支持 dev / ai / projects"),
+    }
+}
+
+pub fn settings_show() -> Result<Settings> {
+    let home = paths::home_dir()?;
+    Settings::load(&home)
+}
+
+pub fn settings_apply(action: &SettingsAction) -> Result<Settings> {
+    let home = paths::home_dir()?;
+    let mut settings = Settings::load(&home)?;
+    match action {
+        SettingsAction::Show => {}
+        SettingsAction::Reset => settings = Settings::default(),
+        SettingsAction::Vendor { vendor, enabled } => {
+            settings.set_vendor_enabled(vendor, *enabled);
+        }
+        SettingsAction::Roots { add, remove } => {
+            if let Some(add) = add {
+                let normalized = crate::commands::normalize_root(add)?;
+                if !settings.scan_roots.contains(&normalized) {
+                    settings.scan_roots.push(normalized);
+                }
+            }
+            if let Some(remove) = remove {
+                let target = remove.display().to_string();
+                settings.scan_roots.retain(|root| root != &target);
+            }
+        }
+        SettingsAction::Set {
+            category,
+            mode,
+            threshold,
+            unit,
+            min_mb,
+        } => {
+            let category = parse_category(category)?;
+            let policy = settings.policy_mut(category);
+            if let Some(mode) = mode {
+                policy.mode = match mode.as_str() {
+                    "off" | "关闭" => cleanx_core::CleanMode::Off,
+                    "notify" | "提醒" => cleanx_core::CleanMode::Notify,
+                    "auto" | "自动" => cleanx_core::CleanMode::Auto,
+                    other => anyhow::bail!("未知模式 {other}，仅支持 off / notify / auto"),
+                };
+            }
+            if let Some(value) = threshold {
+                policy.threshold_value = *value;
+            }
+            if let Some(unit) = unit {
+                policy.threshold_unit = match unit.as_str() {
+                    "days" | "天" => cleanx_core::ThresholdUnit::Days,
+                    "months" | "月" => cleanx_core::ThresholdUnit::Months,
+                    other => anyhow::bail!("未知单位 {other}，仅支持 days / months"),
+                };
+            }
+            if let Some(value) = min_mb {
+                policy.min_size_mb = *value;
+            }
+        }
+    }
+    settings.save(&home)?;
+    Ok(settings)
+}
+
+pub fn normalize_root(path: &std::path::Path) -> Result<String> {
+    let home = paths::home_dir()?;
+    let absolute = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        std::env::current_dir()?.join(path)
+    };
+    if !absolute.exists() {
+        anyhow::bail!("目录不存在: {}", absolute.display());
+    }
+    let display = absolute.display().to_string();
+    let home_text = home.display().to_string();
+    Ok(if let Some(rest) = display.strip_prefix(&home_text) {
+        format!("~{rest}")
+    } else {
+        display
+    })
+}
+
+pub fn autoclean(
+    dry_run: bool,
+    extra_roots: &[std::path::PathBuf],
+) -> Result<(ScanReport, Option<TrashResult>)> {
+    let home = paths::home_dir()?;
+    let settings = Settings::load(&home)?;
+    let roots: Vec<std::path::PathBuf> = settings
+        .scan_roots
+        .iter()
+        .map(std::path::PathBuf::from)
+        .chain(extra_roots.iter().cloned())
+        .collect();
+    let mut report = run_full_scan(Scope::All, &roots)?;
+    let ids = cleanx_core::settings::auto_trash(&settings, &report.items);
+    if dry_run || ids.is_empty() {
+        return Ok((report, None));
+    }
+    let result = move_to_trash_in(&home, &report.session_id, &ids, "AUTO")?;
+    report.items.retain(|item| !ids.contains(&item.id));
+    report.finalize();
+    Ok((report, Some(result)))
 }
 
 pub fn print_rules() -> Result<String> {

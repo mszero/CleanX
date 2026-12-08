@@ -20,6 +20,8 @@ pub struct Rule {
     pub id: String,
     pub category: Category,
     pub name: String,
+    #[serde(default)]
+    pub vendor: Option<String>,
     pub paths: Vec<String>,
     pub risk_level: RiskLevel,
     pub default_selected: bool,

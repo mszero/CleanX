@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use anyhow::{bail, Result};
 
-use cleaner_core::Scope;
+use cleanx_core::Scope;
 
 #[derive(Debug, Clone)]
 pub enum Command {
@@ -10,6 +10,9 @@ pub enum Command {
     Trash(TrashArgs),
     Dedup(DedupArgs),
     Audit(AuditArgs),
+    Settings(SettingsArgs),
+    Version,
+    AutoClean(AutoCleanArgs),
     Rules,
     Doctor,
     Mcp,
@@ -44,17 +47,57 @@ pub struct AuditArgs {
     pub json: bool,
 }
 
+#[derive(Debug, Clone)]
+pub struct SettingsArgs {
+    pub action: SettingsAction,
+    pub json: bool,
+}
+
+#[derive(Debug, Clone)]
+pub enum SettingsAction {
+    Show,
+    Set {
+        category: String,
+        mode: Option<String>,
+        threshold: Option<u32>,
+        unit: Option<String>,
+        min_mb: Option<u64>,
+    },
+    Roots {
+        add: Option<PathBuf>,
+        remove: Option<PathBuf>,
+    },
+    Vendor {
+        vendor: String,
+        enabled: bool,
+    },
+    Reset,
+}
+
+#[derive(Debug, Clone)]
+pub struct AutoCleanArgs {
+    pub dry_run: bool,
+    pub json: bool,
+    pub root: Vec<PathBuf>,
+}
+
 pub const USAGE: &str = "\
-cleaner-cli 0.1.0 — 开源 macOS 开发环境清理工具
+cleanx 0.1.0 — 开源 macOS 开发环境清理工具
 
 用法:
-  cleaner-cli scan [--scope all|global|projects] [--root <路径>]... [--json]
-  cleaner-cli trash --session <会话ID> --ids <ID,ID,...> [--json]
-  cleaner-cli dedup --dirs <目录,目录,...> [--min-mb 500] [--apply] [--json]
-  cleaner-cli audit [--limit 50] [--json]
-  cleaner-cli rules
-  cleaner-cli doctor
-  cleaner-cli mcp
+  cleanx scan [--scope all|global|projects] [--root <路径>]... [--json]
+  cleanx trash --session <会话ID> --ids <ID,ID,...> [--json]
+  cleanx dedup --dirs <目录,目录,...> [--min-mb 500] [--apply] [--json]
+  cleanx audit [--limit 50] [--json]
+  cleanx settings [--json]
+  cleanx settings set --category dev|ai|projects [--mode off|notify|auto] [--threshold 14] [--unit days|months] [--min-mb 100]
+  cleanx settings roots [--add <目录>] [--remove <目录>]
+  cleanx settings vendor --vendor ollama|hugging_face --enable|--disable
+  cleanx settings reset
+  cleanx autoclean [--dry-run] [--root <目录>]... [--json]
+  cleanx rules
+  cleanx doctor
+  cleanx mcp
 
 说明:
   所有清理操作仅移入 macOS 废纸篓，从不执行永久删除。
@@ -71,11 +114,13 @@ pub fn parse(args: &[String]) -> Result<Command> {
         "trash" | "purge" | "clean" => Ok(Command::Trash(parse_trash(rest)?)),
         "dedup" => Ok(Command::Dedup(parse_dedup(rest)?)),
         "audit" => Ok(Command::Audit(parse_audit(rest)?)),
+        "settings" => Ok(Command::Settings(parse_settings(rest)?)),
+        "autoclean" | "auto" => Ok(Command::AutoClean(parse_autoclean(rest)?)),
         "rules" => Ok(Command::Rules),
         "doctor" => Ok(Command::Doctor),
         "mcp" | "--mcp" => Ok(Command::Mcp),
         "help" | "-h" | "--help" => Ok(Command::Help),
-        "--version" | "-V" => Ok(Command::Help),
+        "--version" | "-V" | "version" => Ok(Command::Version),
         other => bail!("未知命令: {other}\n\n{USAGE}"),
     }
 }
@@ -188,6 +233,120 @@ fn parse_audit(args: &[String]) -> Result<AuditArgs> {
         }
     }
     Ok(AuditArgs { limit, json })
+}
+
+fn parse_settings(args: &[String]) -> Result<SettingsArgs> {
+    let mut json = false;
+    let mut filtered: Vec<String> = Vec::new();
+    for arg in args {
+        if arg == "--json" {
+            json = true;
+        } else {
+            filtered.push(arg.clone());
+        }
+    }
+    let filtered_refs: Vec<String> = filtered.clone();
+    let filtered: Vec<&str> = filtered_refs.iter().map(String::as_str).collect();
+    let action = match filtered.first().copied() {
+        None | Some("show") => SettingsAction::Show,
+        Some("set") => {
+            let mut category = None;
+            let mut mode = None;
+            let mut threshold = None;
+            let mut unit = None;
+            let mut min_mb = None;
+            let mut iter = filtered[1..].iter().copied();
+            while let Some(arg) = iter.next() {
+                match arg {
+                    "--category" => category = Some(next_owned(&mut iter, "--category")?),
+                    "--mode" => mode = Some(next_owned(&mut iter, "--mode")?),
+                    "--threshold" => {
+                        let raw = next_owned(&mut iter, "--threshold")?;
+                        threshold = Some(
+                            raw.parse::<u32>()
+                                .map_err(|_| anyhow::anyhow!("--threshold 必须是正整数"))?,
+                        );
+                    }
+                    "--unit" => unit = Some(next_owned(&mut iter, "--unit")?),
+                    "--min-mb" => {
+                        let raw = next_owned(&mut iter, "--min-mb")?;
+                        min_mb = Some(
+                            raw.parse::<u64>()
+                                .map_err(|_| anyhow::anyhow!("--min-mb 必须是正整数"))?,
+                        );
+                    }
+                    other => bail!("settings set 不支持参数: {other}"),
+                }
+            }
+            let category = category.ok_or_else(|| anyhow::anyhow!("必须提供 --category"))?;
+            SettingsAction::Set {
+                category,
+                mode,
+                threshold,
+                unit,
+                min_mb,
+            }
+        }
+        Some("roots") => {
+            let mut add = None;
+            let mut remove = None;
+            let mut iter = filtered[1..].iter().copied();
+            while let Some(arg) = iter.next() {
+                match arg {
+                    "--add" => add = Some(PathBuf::from(next_owned(&mut iter, "--add")?)),
+                    "--remove" => remove = Some(PathBuf::from(next_owned(&mut iter, "--remove")?)),
+                    other => bail!("settings roots 不支持参数: {other}"),
+                }
+            }
+            SettingsAction::Roots { add, remove }
+        }
+        Some("vendor") => {
+            let mut vendor = None;
+            let mut enabled = true;
+            let mut iter = filtered[1..].iter().copied();
+            while let Some(arg) = iter.next() {
+                match arg {
+                    "--vendor" => vendor = Some(next_owned(&mut iter, "--vendor")?),
+                    "--enable" => enabled = true,
+                    "--disable" => enabled = false,
+                    other => bail!("settings vendor 不支持参数: {other}"),
+                }
+            }
+            SettingsAction::Vendor {
+                vendor: vendor.ok_or_else(|| anyhow::anyhow!("必须提供 --vendor"))?,
+                enabled,
+            }
+        }
+        Some("reset") => SettingsAction::Reset,
+        Some(other) => bail!("未知 settings 子命令: {other}"),
+    };
+    Ok(SettingsArgs { action, json })
+}
+
+fn parse_autoclean(args: &[String]) -> Result<AutoCleanArgs> {
+    let mut dry_run = false;
+    let mut json = false;
+    let mut root = Vec::new();
+    let mut iter = args.iter();
+    while let Some(arg) = iter.next() {
+        match arg.as_str() {
+            "--dry-run" => dry_run = true,
+            "--json" => json = true,
+            "--root" => root.push(PathBuf::from(next_value(&mut iter, "--root")?)),
+            other => bail!("autoclean 不支持参数: {other}"),
+        }
+    }
+    Ok(AutoCleanArgs {
+        dry_run,
+        json,
+        root,
+    })
+}
+
+fn next_owned<'a>(iter: &mut impl Iterator<Item = &'a str>, flag: &str) -> Result<String> {
+    iter.next()
+        .map(|value| value.to_string())
+        .ok_or_else(|| anyhow::anyhow!("{flag} 缺少取值"))
 }
 
 fn next_value<'a>(iter: &mut impl Iterator<Item = &'a String>, flag: &str) -> Result<String> {

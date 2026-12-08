@@ -1,0 +1,367 @@
+import AppKit
+import SwiftUI
+
+struct IntegrationsView: View {
+    @Environment(CleanXViewModel.self) private var model
+    @State private var filter: AgentFilter = .all
+
+    private var agents: [AgentKind] {
+        switch filter {
+        case .all: return AgentKind.allCases
+        case .installed: return AgentKind.allCases.filter { AgentInstaller.status($0) == .installed }
+        case .detected: return AgentKind.allCases.filter(\.isInstalled)
+        }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                PageHeader(
+                    eyebrow: "AI Integrations",
+                    title: "AI 集成",
+                    subtitle: "把 CleanX 的 MCP Server 接入主流 AI 编程助手，之后用自然语言清理磁盘"
+                ) {
+                    Picker("", selection: $filter) {
+                        Text("全部").tag(AgentFilter.all)
+                        Text("已安装").tag(AgentFilter.detected)
+                        Text("已接入").tag(AgentFilter.installed)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .frame(width: 210)
+                }
+
+                if let message = model.lastMessage {
+                    HStack(spacing: 8) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(Theme.safe)
+                        Text(message)
+                            .font(.caption)
+                        Spacer()
+                        Button {
+                            model.lastMessage = nil
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.tertiary)
+                    }
+                    .padding(11)
+                    .background(Theme.safe.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+
+                LazyVGrid(
+                    columns: [GridItem(.adaptive(minimum: 268, maximum: 380), spacing: 14)],
+                    spacing: 14
+                ) {
+                    ForEach(agents) { agent in
+                        AgentCard(agent: agent)
+                    }
+                }
+
+                skillCard
+
+                Divider()
+
+                dedupSection
+
+                Divider()
+
+                auditSection
+
+                engineSection
+            }
+            .padding(24)
+        }
+        .onAppear {
+            model.refreshAgentStatuses()
+            Task { await model.refreshAudit() }
+        }
+    }
+
+    private var skillCard: some View {
+        Surface {
+            HStack(spacing: 14) {
+                Image(systemName: "book.closed.fill")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Theme.ai)
+                    .frame(width: 32, height: 32)
+                    .background(Theme.ai.opacity(0.12), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Agent 技能包")
+                        .font(.system(size: 13, weight: .semibold))
+                    Text("安装到 ~/.claude/skills/cleanx，Claude Code 会在磁盘告警时自动调用")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer()
+                if SkillInstaller.isInstalled {
+                    Label("已安装", systemImage: "checkmark.circle.fill")
+                        .font(.caption2)
+                        .foregroundStyle(Theme.safe)
+                }
+                Button(SkillInstaller.isInstalled ? "重新安装" : "安装") {
+                    model.installSkill()
+                }
+                .buttonStyle(GhostButtonStyle(tint: Theme.ai))
+            }
+        }
+    }
+
+    private var dedupSection: some View {
+        Surface {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Image(systemName: "square.on.square")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Theme.ai)
+                        .frame(width: 24, height: 24)
+                        .background(Theme.ai.opacity(0.12), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("AI 模型无损去重")
+                            .font(.system(size: 13, weight: .semibold))
+                        Text("用 APFS clonefile 合并重复权重，不删除任何文件")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button {
+                        Task { await model.analyzeModels() }
+                    } label: {
+                        Label("扫描重复", systemImage: "magnifyingglass")
+                    }
+                    .buttonStyle(GhostButtonStyle(tint: Theme.ai))
+                    .disabled(model.dedupRunning)
+                }
+
+                if let report = model.dedupReport {
+                    HStack(spacing: 20) {
+                        stat("模型文件", "\(report.scannedFiles)")
+                        stat("疑似重复组", "\(report.candidateGroups)")
+                        stat(report.dryRun ? "可释放" : "已释放", report.reclaimedLabel)
+                    }
+                    ForEach(report.actions.prefix(5)) { action in
+                        HStack(spacing: 8) {
+                            Image(systemName: "arrow.triangle.merge")
+                                .font(.system(size: 9))
+                                .foregroundStyle(Theme.ai)
+                            Text(shorten(action.targetPath))
+                                .font(.system(size: 10, design: .monospaced))
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
+                    }
+                    if report.dryRun && !report.actions.isEmpty {
+                        Button("执行无损合并") {
+                            Task { await model.deduplicateModels() }
+                        }
+                        .buttonStyle(PrimaryButtonStyle(tint: Theme.ai))
+                        .disabled(model.dedupRunning)
+                    }
+                } else {
+                    Text("点击「扫描重复」预览可无损释放的空间。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private var auditSection: some View {
+        Surface {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Image(systemName: "list.bullet.rectangle")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Theme.project)
+                        .frame(width: 24, height: 24)
+                        .background(Theme.project.opacity(0.12), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("审计日志")
+                            .font(.system(size: 13, weight: .semibold))
+                        Text("~/.cleanx/audit.jsonl，记录界面、CLI 与 AI Agent 的每次操作")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button {
+                        Task { await model.refreshAudit() }
+                    } label: {
+                        Label("刷新", systemImage: "arrow.clockwise")
+                    }
+                    .buttonStyle(.plain)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                }
+                if model.auditEntries.isEmpty {
+                    Text("暂无审计记录。")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                } else {
+                    VStack(spacing: 5) {
+                        ForEach(model.auditEntries.prefix(10)) { entry in
+                            HStack(spacing: 8) {
+                                Text(entry.actionLabel)
+                                    .font(.system(size: 9.5, weight: .medium))
+                                    .foregroundStyle(entry.action == "APFS_DEDUP" ? Theme.ai : Theme.safe)
+                                    .frame(width: 52, alignment: .leading)
+                                Text(shorten(entry.targetPath))
+                                    .font(.system(size: 10, design: .monospaced))
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                                Spacer()
+                                Text(entry.source)
+                                    .font(.system(size: 9))
+                                    .foregroundStyle(.tertiary)
+                                Text(entry.reclaimedLabel)
+                                    .font(.system(size: 10, design: .rounded))
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var engineSection: some View {
+        Surface {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Label("引擎状态", systemImage: "gearshape.2.fill")
+                        .font(.system(size: 13, weight: .semibold))
+                    Spacer()
+                    Text("v\(model.engineVersion)")
+                        .font(.system(size: 10, weight: .medium, design: .rounded))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Theme.accent.opacity(0.12), in: Capsule())
+                        .foregroundStyle(Theme.accent)
+                    Button {
+                        Task { await model.refreshDoctor() }
+                    } label: {
+                        Label("检测", systemImage: "arrow.clockwise")
+                    }
+                    .buttonStyle(.plain)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                }
+                Text(model.doctorReport.isEmpty ? "正在读取引擎状态…" : model.doctorReport)
+                    .font(.system(size: 10.5, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+            }
+        }
+    }
+
+    private func stat(_ label: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(value)
+                .font(.system(size: 15, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+            Text(label)
+                .font(.system(size: 9.5))
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func shorten(_ path: String) -> String {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        return path.hasPrefix(home) ? "~" + path.dropFirst(home.count) : path
+    }
+}
+
+enum AgentFilter {
+    case all
+    case detected
+    case installed
+}
+
+struct AgentCard: View {
+    @Environment(CleanXViewModel.self) private var model
+    let agent: AgentKind
+
+    private var status: InstallStatus {
+        model.agentStatuses[agent] ?? AgentInstaller.status(agent)
+    }
+
+    private var detected: Bool { agent.isInstalled }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Image(systemName: agent.symbol)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(agentTint)
+                Spacer()
+                if status == .installed {
+                    Label("已接入", systemImage: "checkmark.circle.fill")
+                        .font(.system(size: 9.5, weight: .medium))
+                        .foregroundStyle(Theme.safe)
+                } else if detected {
+                    Text("已安装")
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("未检测")
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(.tertiary)
+                }
+            }
+            Text(agent.name)
+                .font(.system(size: 14, weight: .semibold))
+            Text(agent.vendor)
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(.secondary)
+            Text(agent.configLabel)
+                .font(.system(size: 9.5, design: .monospaced))
+                .foregroundStyle(.tertiary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            Spacer(minLength: 4)
+            HStack(spacing: 8) {
+                Button(status == .installed ? "重新写入" : "一键接入") {
+                    model.installAgent(agent)
+                }
+                .buttonStyle(GhostButtonStyle(tint: agentTint))
+                .controlSize(.small)
+                if status == .installed {
+                    Button("移除") {
+                        model.uninstallAgent(agent)
+                    }
+                    .buttonStyle(.plain)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding(15)
+        .frame(maxWidth: .infinity, minHeight: 170, alignment: .leading)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 15, style: .continuous)
+                .strokeBorder(status == .installed ? Theme.safe.opacity(0.35) : Color.primary.opacity(0.06), lineWidth: 1)
+        )
+    }
+
+    private var agentTint: Color {
+        switch agent {
+        case .claude: return Color(red: 0.85, green: 0.45, blue: 0.25)
+        case .codex: return Color(red: 0.15, green: 0.65, blue: 0.48)
+        case .cursor: return Theme.accent
+        case .windsurf: return Color(red: 0.25, green: 0.72, blue: 0.78)
+        case .zed: return Color(red: 0.55, green: 0.55, blue: 0.95)
+        case .cline: return Color(red: 0.92, green: 0.55, blue: 0.3)
+        case .gemini: return Color(red: 0.35, green: 0.55, blue: 0.95)
+        case .qwen: return Theme.ai
+        case .opencode: return Color(red: 0.4, green: 0.75, blue: 0.9)
+        case .kimi: return Color(red: 0.45, green: 0.4, blue: 0.95)
+        case .copilot: return Color(red: 0.35, green: 0.65, blue: 0.98)
+        case .roo: return Color(red: 0.95, green: 0.5, blue: 0.35)
+        case .kilo: return Color(red: 0.9, green: 0.72, blue: 0.25)
+        case .continueDev: return Color(red: 0.4, green: 0.7, blue: 0.55)
+        case .trae: return Color(red: 0.95, green: 0.35, blue: 0.55)
+        }
+    }
+}

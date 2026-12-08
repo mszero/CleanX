@@ -58,7 +58,7 @@ struct DiskPulseView: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: monitor.isLow ? "exclamationmark.triangle.fill" : "internaldrive.fill")
-                .foregroundStyle(monitor.isLow ? .orange : .secondary)
+                .foregroundStyle(monitor.isLow ? Theme.warn : .secondary)
             VStack(alignment: .leading, spacing: 1) {
                 Text("可用空间 \(monitor.freeLabel)")
                     .font(.callout.monospacedDigit())

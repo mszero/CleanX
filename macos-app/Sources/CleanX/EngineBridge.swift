@@ -9,7 +9,7 @@ enum EngineError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .binaryMissing:
-            return "未找到 cleaner-cli 可执行文件，请重新构建应用"
+            return "未找到清理引擎，请重新构建应用"
         case .launchFailed(let message):
             return "无法启动清理引擎：\(message)"
         case .commandFailed(let message):
@@ -20,37 +20,58 @@ enum EngineError: LocalizedError {
     }
 }
 
+struct SettingsPayload: Decodable {
+    let settings: AppSettings
+}
+
+struct AutoCleanPayload: Decodable {
+    let dryRun: Bool
+    let candidates: [AutoCleanCandidate]?
+    let moved: [MovedItem]?
+    let failed: [FailedItem]?
+    let undoHint: String?
+}
+
+struct AutoCleanCandidate: Decodable, Identifiable {
+    let id: String
+    let path: String
+    let ruleId: String
+    let sizeHuman: String
+    let ageDays: UInt32?
+}
+
 struct EngineBridge {
+    static var version: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1.0"
+    }
+
     static func resolveBinary() -> URL? {
-        if let override = ProcessInfo.processInfo.environment["CLEANER_CLI"] {
+        if let override = ProcessInfo.processInfo.environment["CLEANX_CLI"] {
             let url = URL(fileURLWithPath: override)
             if FileManager.default.isExecutableFile(atPath: url.path) {
                 return url
             }
         }
-
         if let executable = Bundle.main.executableURL {
-            let bundled = executable.deletingLastPathComponent().appendingPathComponent("cleaner-cli")
+            let bundled = executable.deletingLastPathComponent().appendingPathComponent("cleanx")
             if FileManager.default.isExecutableFile(atPath: bundled.path) {
                 return bundled
             }
         }
-
         var directory = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
         for _ in 0..<6 {
             for profile in ["debug", "release"] {
                 let candidate = directory
                     .appendingPathComponent("target")
                     .appendingPathComponent(profile)
-                    .appendingPathComponent("cleaner-cli")
+                    .appendingPathComponent("cleanx")
                 if FileManager.default.isExecutableFile(atPath: candidate.path) {
                     return candidate
                 }
             }
             directory.deleteLastPathComponent()
         }
-
-        for path in ["/opt/homebrew/bin/cleaner-cli", "/usr/local/bin/cleaner-cli"] {
+        for path in ["/opt/homebrew/bin/cleanx", "/usr/local/bin/cleanx"] {
             if FileManager.default.isExecutableFile(atPath: path) {
                 return URL(fileURLWithPath: path)
             }
@@ -58,8 +79,8 @@ struct EngineBridge {
         return nil
     }
 
-    static var binaryPath: String? {
-        resolveBinary()?.path
+    static var isEngineAvailable: Bool {
+        resolveBinary() != nil
     }
 
     static func run(_ arguments: [String]) async throws -> Data {
@@ -69,7 +90,7 @@ struct EngineBridge {
         }.value
     }
 
-    private static let cliQueue = DispatchQueue(label: "com.opensource.macdevcleaner.cli")
+    private static let cliQueue = DispatchQueue(label: "com.opensource.cleanx.cli")
 
     private static func blockingRun(binary: URL, arguments: [String]) throws -> Data {
         var result: Result<Data, Error> = .failure(EngineError.binaryMissing)
@@ -107,7 +128,7 @@ struct EngineBridge {
             let message = String(data: errorOutput, encoding: .utf8) ?? ""
             return .failure(
                 EngineError.commandFailed(
-                    message.isEmpty ? "cleaner-cli 退出码 \(process.terminationStatus)" : message
+                    message.isEmpty ? "清理引擎退出码 \(process.terminationStatus)" : message
                 )
             )
         }
@@ -147,9 +168,47 @@ struct EngineBridge {
         return try decode(DedupReport.self, from: data)
     }
 
-    static func audit(limit: Int = 50) async throws -> [AuditEntry] {
+    static func audit(limit: Int = 40) async throws -> [AuditEntry] {
         let data = try await run(["audit", "--limit", "\(limit)", "--json"])
         return try decode([AuditEntry].self, from: data)
+    }
+
+    static func loadSettings() async throws -> AppSettings {
+        let data = try await run(["settings", "--json"])
+        return try decode(SettingsPayload.self, from: data).settings
+    }
+
+    static func saveSettings(_ settings: AppSettings) async throws -> AppSettings {
+        for category in ItemCategory.allCases {
+            let policy = settings.policy(for: category)
+            _ = try await run([
+                "settings", "set",
+                "--category", category.settingKey,
+                "--mode", policy.mode.rawValue,
+                "--threshold", "\(policy.thresholdValue)",
+                "--unit", policy.thresholdUnit.rawValue,
+                "--min-mb", "\(policy.minSizeMb)"
+            ])
+        }
+        for vendor in ["ollama", "hugging_face"] {
+            let enabled = settings.vendorEnabled(vendor)
+            _ = try await run(["settings", "vendor", "--vendor", vendor, enabled ? "--enable" : "--disable"])
+        }
+        var rootsArguments = ["settings", "roots"]
+        for root in settings.scanRoots {
+            rootsArguments.append(contentsOf: ["--add", root])
+        }
+        _ = try await run(rootsArguments)
+        return try await loadSettings()
+    }
+
+    static func runAutoClean(dryRun: Bool) async throws -> AutoCleanPayload {
+        var arguments = ["autoclean", "--json"]
+        if dryRun {
+            arguments.append("--dry-run")
+        }
+        let data = try await run(arguments)
+        return try decode(AutoCleanPayload.self, from: data)
     }
 
     static func doctor() async throws -> String {
