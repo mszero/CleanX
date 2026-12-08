@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct RootView: View {
@@ -56,7 +57,7 @@ struct DetailContent: View {
                 case .apps:
                     AppsView()
                 case .projects:
-                    ProjectRadarView()
+                    ProjectsContainer()
                 case .automation:
                     AutomationView()
                 case .integrations:
@@ -65,6 +66,25 @@ struct DetailContent: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             StatusBar()
+        }
+    }
+}
+
+struct ProjectsContainer: View {
+    @Environment(CleanXViewModel.self) private var model
+
+    var body: some View {
+        if model.report == nil && !model.isScanning {
+            ScrollView {
+                PlaceholderCard(
+                    symbol: "dot.radiowaves.left.and.right",
+                    title: "尚未扫描",
+                    message: "点击右上角「智能扫描」后，这里会按项目卡片展示构建产物与闲置天数。"
+                )
+                .padding(22)
+            }
+        } else {
+            ProjectRadarView()
         }
     }
 }
@@ -117,11 +137,10 @@ struct Sidebar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 9) {
-                Image(nsImage: NSImage(named: "AppIcon") ?? NSImage())
+                Image(nsImage: NSApplication.shared.applicationIconImage)
                     .resizable()
                     .interpolation(.high)
                     .frame(width: 30, height: 30)
-                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 VStack(alignment: .leading, spacing: 0) {
                     Text("CleanX")
                         .font(.system(size: 16, weight: .bold, design: .rounded))
