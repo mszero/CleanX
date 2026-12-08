@@ -14,6 +14,11 @@ use crate::rules::{ProjectPurgeRules, Rule, Ruleset};
 use crate::session::{now_rfc3339, ScanSession};
 use crate::size::{dir_age_in_days, dir_size, newest_mtime};
 
+fn stable_item_id(rule_id: &str, path: &str) -> String {
+    let digest = blake3::hash(format!("{rule_id}\u{0}{path}").as_bytes());
+    digest.to_hex().to_string()[..32].to_string()
+}
+
 pub struct ScanRequest {
     pub scope: Scope,
     pub roots: Vec<PathBuf>,
@@ -42,7 +47,7 @@ impl ScanContext {
             return;
         }
         if item.id.is_empty() {
-            item.id = Uuid::new_v4().simple().to_string();
+            item.id = stable_item_id(&item.rule_id, &item.path);
         }
         item.size_mb = human_mb(item.size_bytes);
         self.report.items.push(item);

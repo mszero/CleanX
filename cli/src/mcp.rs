@@ -376,7 +376,13 @@ impl Server {
             .saturating_mul(1_048_576)
             .max(1);
         if !dry_run {
-            let targets: Vec<String> = dirs.iter().map(|dir| dir.display().to_string()).collect();
+            // Only directories that actually exist can produce work, so approval is
+            // bound to those rather than to every configured default path.
+            let targets: Vec<String> = dirs
+                .iter()
+                .filter(|dir| dir.is_dir())
+                .map(|dir| dir.display().to_string())
+                .collect();
             require_approval(&home, arguments, Operation::Dedup, &targets)?;
         }
         match cleanx_core::deduplicate_models_apfs_with_threshold(

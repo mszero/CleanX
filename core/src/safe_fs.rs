@@ -67,7 +67,41 @@ fn rejected_directory(path: &Path, home: &Path) -> Option<&'static str> {
         .then_some("该路径属于受保护或敏感目录")
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Scope {
+    HomeOnly,
+    HomeAndApplications,
+    HomeAndVolumes,
+}
+
+impl Scope {
+    fn allows(self, real: &Path) -> bool {
+        match self {
+            Scope::HomeOnly => false,
+            Scope::HomeAndApplications => {
+                real == Path::new("/Applications")
+                    || is_strictly_within(real, Path::new("/Applications"))
+            }
+            Scope::HomeAndVolumes => {
+                real == Path::new("/Volumes") || is_strictly_within(real, Path::new("/Volumes"))
+            }
+        }
+    }
+}
+
 pub fn guard(path: &Path, home: &Path, allow_volumes: bool) -> Result<GuardedTarget> {
+    guard_in(
+        path,
+        home,
+        if allow_volumes {
+            Scope::HomeAndVolumes
+        } else {
+            Scope::HomeOnly
+        },
+    )
+}
+
+pub fn guard_in(path: &Path, home: &Path, scope: Scope) -> Result<GuardedTarget> {
     let lexical = normalize_lexical(path);
     if let Some(reason) = rejected_directory(&lexical, home) {
         bail!("{reason}: {}", lexical.display());
@@ -90,8 +124,7 @@ pub fn guard(path: &Path, home: &Path, allow_volumes: bool) -> Result<GuardedTar
         .unwrap_or_else(|_| normalize_lexical(home));
 
     let inside_home = is_strictly_within(&real, &real_home);
-    let inside_volumes = allow_volumes && is_strictly_within(&real, Path::new("/Volumes"));
-    if !inside_home && !inside_volumes {
+    if !inside_home && !scope.allows(&real) {
         bail!("目标解析后不在允许范围内，已拒绝: {}", real.display());
     }
     if let Some(reason) = rejected_directory(&real, &real_home) {
@@ -319,5 +352,43 @@ mod tests {
         let first = unique_sibling(&target, "tmp").unwrap();
         let second = unique_sibling(&target, "tmp").unwrap();
         assert_ne!(first, second);
+    }
+}
+
+#[cfg(test)]
+mod volume_tests {
+    use super::*;
+
+    #[test]
+    fn applications_are_rejected_without_the_application_scope() {
+        let home = tempfile::tempdir().unwrap();
+        let result = guard(Path::new("/Applications/Safari.app"), home.path(), false);
+        assert!(result.is_err(), "默认不允许 $HOME 之外的路径");
+    }
+
+    #[test]
+    fn application_scope_accepts_applications_only() {
+        let home = tempfile::tempdir().unwrap();
+        let app = Path::new("/Applications/Xcode.app");
+        assert!(guard_in(app, home.path(), Scope::HomeAndApplications).is_ok());
+        // Safari.app is a system symlink and must stay rejected.
+        assert!(guard_in(
+            Path::new("/Applications/Safari.app"),
+            home.path(),
+            Scope::HomeAndApplications
+        )
+        .is_err());
+        assert!(guard_in(
+            Path::new("/etc/hosts"),
+            home.path(),
+            Scope::HomeAndApplications
+        )
+        .is_err());
+        assert!(guard_in(
+            Path::new("/System"),
+            home.path(),
+            Scope::HomeAndApplications
+        )
+        .is_err());
     }
 }

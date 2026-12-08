@@ -162,7 +162,7 @@ fn app_from_bundle(path: &Path) -> Option<AppItem> {
         .map(|value| value.to_string());
     let bytes = dir_size(path);
     Some(AppItem {
-        id: uuid::Uuid::new_v4().simple().to_string(),
+        id: stable_id(path),
         name,
         path: path.display().to_string(),
         kind: "app".to_string(),
@@ -175,6 +175,11 @@ fn app_from_bundle(path: &Path) -> Option<AppItem> {
         running: false,
         description: "应用程序包".to_string(),
     })
+}
+
+fn stable_id(path: &Path) -> String {
+    let digest = blake3::hash(path.display().to_string().as_bytes());
+    digest.to_hex().to_string()[..32].to_string()
 }
 
 fn read_plist(path: PathBuf) -> Option<plist::Value> {
@@ -482,7 +487,11 @@ pub fn remove_apps(
             continue;
         }
 
-        let bundle = match safe_fs::guard(Path::new(&app.path), home, false) {
+        let bundle = match safe_fs::guard_in(
+            Path::new(&app.path),
+            home,
+            safe_fs::Scope::HomeAndApplications,
+        ) {
             Ok(bundle) => bundle,
             Err(error) => {
                 failed.push(RemovalFailure {

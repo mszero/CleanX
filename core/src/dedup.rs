@@ -217,13 +217,13 @@ fn run_dedup(
                 }
 
                 match apply_clone(master, target, dry_run) {
-                    Ok(backup) => {
+                    Ok(()) => {
                         report.actions.push(DedupAction {
                             master_path: master.path.display().to_string(),
                             target_path: target.path.display().to_string(),
                             size_bytes: size,
                             shared_master: true,
-                            backup_path: backup.map(|path| path.display().to_string()),
+                            backup_path: None,
                         });
                         if let Some(log) = audit.as_mut() {
                             let _ = log.transition(
@@ -343,7 +343,7 @@ fn stage_clone(master: &Guarded, target: &Guarded) -> Result<PathBuf> {
     Ok(temp)
 }
 
-fn commit_swap(master: &Guarded, target: &Guarded, staged: &Path) -> Result<PathBuf> {
+fn commit_swap(master: &Guarded, target: &Guarded, staged: &Path) -> Result<()> {
     master.unchanged()?;
     target.unchanged()?;
     master.verify_content()?;
@@ -363,16 +363,27 @@ fn commit_swap(master: &Guarded, target: &Guarded, staged: &Path) -> Result<Path
         fs::rename(&backup, &target.path).ok();
         bail!("替换后大小异常，已恢复备份");
     }
-    Ok(backup)
+
+    let installed_hash = file_hash(&target.path)?;
+    if installed_hash != master.hash {
+        fs::rename(&backup, &target.path).ok();
+        bail!("替换后内容与基准不一致，已恢复备份");
+    }
+
+    // Dedup is only useful if it frees space; keeping the pre-clone copy would
+    // leave the directory larger than before the operation.
+    fs::remove_file(&backup)
+        .with_context(|| format!("合并成功但无法清理备份 {}", backup.display()))?;
+    Ok(())
 }
 
-fn apply_clone(master: &Guarded, target: &Guarded, dry_run: bool) -> Result<Option<PathBuf>> {
+fn apply_clone(master: &Guarded, target: &Guarded, dry_run: bool) -> Result<()> {
     if dry_run {
-        return Ok(None);
+        return Ok(());
     }
     let staged = stage_clone(master, target)?;
     match commit_swap(master, target, &staged) {
-        Ok(backup) => Ok(Some(backup)),
+        Ok(()) => Ok(()),
         Err(error) => {
             let _ = fs::remove_file(&staged);
             Err(error)
@@ -488,7 +499,7 @@ mod hardening {
     }
 
     #[test]
-    fn successful_swap_keeps_backup_with_original_content() {
+    fn successful_swap_frees_space_and_keeps_content() {
         let home = tempfile::tempdir().unwrap();
         let a = home.path().join("a");
         let b = home.path().join("b");
@@ -498,10 +509,15 @@ mod hardening {
 
         let master = Guarded::capture(&master_path, home.path()).unwrap();
         let target = Guarded::capture(&target_path, home.path()).unwrap();
-        let backup = apply_clone(&master, &target, false).unwrap().unwrap();
+        apply_clone(&master, &target, false).unwrap();
 
         assert_eq!(fs::read(&target_path).unwrap(), payload, "目标内容保持完整");
-        assert_eq!(fs::read(&backup).unwrap(), payload, "备份可用于恢复");
+        let leftover_backups: Vec<_> = fs::read_dir(&b)
+            .unwrap()
+            .flatten()
+            .filter(|entry| entry.file_name().to_string_lossy().contains("backup"))
+            .collect();
+        assert!(leftover_backups.is_empty(), "成功后不应残留备份副本");
 
         let target_id = FileIdentity::of(&target_path).unwrap();
         let master_id = FileIdentity::of(&master_path).unwrap();
