@@ -51,7 +51,11 @@ fn run(raw: Vec<String>) -> Result<()> {
                 other => commands::settings_apply(other)?,
             };
             if settings.json {
-                println!("{}", serde_json::to_string_pretty(&resolved)?);
+                let payload = serde_json::json!({
+                    "settings": resolved,
+                    "summary": resolved.description(),
+                });
+                println!("{}", serde_json::to_string_pretty(&payload)?);
             } else {
                 print!("{}", commands::settings_summary(&resolved));
             }

@@ -8,7 +8,14 @@ use cleanx_core::{
 use crate::args::SettingsAction;
 
 pub fn scan(scope: cleanx_core::Scope, roots: &[std::path::PathBuf]) -> Result<ScanReport> {
-    run_full_scan(scope, roots)
+    let home = paths::home_dir()?;
+    let mut effective: Vec<std::path::PathBuf> = roots.to_vec();
+    if effective.is_empty() {
+        if let Ok(settings) = Settings::load(&home) {
+            effective.extend(settings.scan_roots.iter().map(std::path::PathBuf::from));
+        }
+    }
+    run_full_scan(scope, &effective)
 }
 
 pub fn trash(session_id: &str, ids: &[String]) -> Result<TrashResult> {

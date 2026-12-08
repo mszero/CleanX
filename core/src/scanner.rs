@@ -184,8 +184,11 @@ fn collect_scan_roots(
         }
     }
     for extra in extra_roots {
+        let raw = extra.display().to_string();
         let resolved = if extra.is_absolute() {
             extra.clone()
+        } else if let Ok(expanded) = expand_home(&raw, home) {
+            expanded
         } else {
             home.join(extra)
         };
