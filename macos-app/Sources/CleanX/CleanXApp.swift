@@ -1,5 +1,6 @@
 import SwiftUI
 
+
 @main
 struct CleanXApp: App {
     @State private var model = CleanXViewModel()
@@ -26,6 +27,7 @@ struct CleanXApp: App {
                 }
         }
         .windowStyle(.hiddenTitleBar)
+        .windowResizability(.contentMinSize)
         .windowToolbarStyle(.unifiedCompact)
         .defaultSize(width: 1180, height: 760)
 
