@@ -145,7 +145,7 @@ extension StorageOverview {
         let base = Double(physicalBytes)
         var items: [StorageSegment] = [
             StorageSegment(id: "system", tint: Theme.accent, fraction: Double(systemBytes) / base),
-            StorageSegment(id: "data", tint: Theme.project, fraction: Double(dataBytes - min(dataBytes, systemBytes)) / base)
+            StorageSegment(id: "data", tint: Theme.project, fraction: Double(dataBytes.saturatingSubtract(systemBytes)) / base)
         ]
         if appBytes > 0 {
             items.append(StorageSegment(id: "apps", tint: Theme.ai, fraction: Double(appBytes) / base))
