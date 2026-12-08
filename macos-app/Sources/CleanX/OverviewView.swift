@@ -13,7 +13,7 @@ struct OverviewView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                PageHeader(
+                FrameHeader(
                     eyebrow: "Smart Scan",
                     title: "磁盘体检",
                     subtitle: "扫描开发缓存、AI 残留与陈旧项目，安全清理全部走废纸篓"
@@ -47,7 +47,7 @@ struct OverviewView: View {
                     RootsCard()
                 }
             }
-            .padding(24)
+            .padding(22)
         }
     }
 

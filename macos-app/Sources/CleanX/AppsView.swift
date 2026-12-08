@@ -7,7 +7,7 @@ struct AppsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                PageHeader(
+                FrameHeader(
                     eyebrow: "Uninstall",
                     title: "软件卸载",
                     subtitle: "卸载应用、清理残留、移除 pkg 收据，并管理登录项与后台服务"
@@ -39,7 +39,7 @@ struct AppsView: View {
                     }
                 }
             }
-            .padding(24)
+            .padding(22)
         }
         .task {
             await model.loadApps()

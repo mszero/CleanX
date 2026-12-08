@@ -6,7 +6,7 @@ struct AutomationView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                PageHeader(
+                FrameHeader(
                     eyebrow: "Automation",
                     title: "自动清理",
                     subtitle: "为开发缓存、AI 模型与陈旧项目分别设置闲置阈值，按策略自动回收"
@@ -31,7 +31,7 @@ struct AutomationView: View {
                         .padding(40)
                 }
             }
-            .padding(24)
+            .padding(22)
         }
     }
 

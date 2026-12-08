@@ -16,7 +16,7 @@ struct IntegrationsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                PageHeader(
+                FrameHeader(
                     eyebrow: "AI Integrations",
                     title: "AI 集成",
                     subtitle: "把 CleanX 的 MCP Server 接入主流 AI 编程助手，之后用自然语言清理磁盘"
@@ -71,7 +71,7 @@ struct IntegrationsView: View {
 
                 engineSection
             }
-            .padding(24)
+            .padding(22)
         }
         .onAppear {
             model.refreshAgentStatuses()

@@ -12,7 +12,7 @@ struct ProjectRadarView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                PageHeader(
+                FrameHeader(
                     eyebrow: "Project Radar",
                     title: "项目雷达",
                     subtitle: "按项目聚合构建产物，闲置越久越适合回收"
@@ -65,7 +65,7 @@ struct ProjectRadarView: View {
                     }
                 }
             }
-            .padding(24)
+            .padding(22)
         }
     }
 }

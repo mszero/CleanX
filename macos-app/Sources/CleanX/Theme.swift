@@ -50,7 +50,7 @@ struct Surface<Content: View>: View {
     }
 }
 
-struct PageHeader: View {
+struct FrameHeader: View {
     let eyebrow: String
     let title: String
     let subtitle: String
@@ -69,17 +69,18 @@ struct PageHeader: View {
     }
 
     var body: some View {
-        HStack(alignment: .bottom) {
-            VStack(alignment: .leading, spacing: 6) {
+        HStack(alignment: .center, spacing: 14) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(eyebrow.uppercased())
-                    .font(.system(size: 10, weight: .semibold))
-                    .tracking(1.6)
+                    .font(.system(size: 9, weight: .semibold))
+                    .tracking(1.4)
                     .foregroundStyle(Theme.accent)
                 Text(title)
-                    .font(.system(size: 26, weight: .bold, design: .rounded))
+                    .font(.system(size: 19, weight: .bold, design: .rounded))
                 Text(subtitle)
-                    .font(.callout)
+                    .font(.system(size: 11))
                     .foregroundStyle(.secondary)
+                    .lineLimit(2)
             }
             Spacer()
             trailing

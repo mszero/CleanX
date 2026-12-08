@@ -7,8 +7,8 @@ struct StorageView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                PageHeader(
+            VStack(alignment: .leading, spacing: 18) {
+                FrameHeader(
                     eyebrow: "Visualize",
                     title: "存储可视化",
                     subtitle: "按物理磁盘、APFS 容器与分区拆解空间，一眼看清谁在吃硬盘"
@@ -35,7 +35,7 @@ struct StorageView: View {
                     )
                 }
             }
-            .padding(24)
+            .padding(22)
         }
         .task {
             await model.loadStorage()
