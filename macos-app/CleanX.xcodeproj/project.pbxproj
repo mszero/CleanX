@@ -207,7 +207,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "export PATH=\"$HOME/.cargo/bin:$PATH\"\nif [ ! -x \"$HOME/.cargo/bin/cargo\" ]; then\n  echo \"warning: cargo not found; keeping bundled cleanx\"\n  exit 0\nfi\nexport CLEANX_BUILD_VERSION=\"${CLEANX_VERSION}\"\nif [ \"${CONFIGURATION}\" = \"Release\" ]; then\n  PROFILE_DIR=release\n  cargo build --release --bin cleanx\nelse\n  PROFILE_DIR=debug\n  cargo build --bin cleanx\nfi\nmkdir -p \"${BUILT_PRODUCTS_DIR}/${EXECUTABLE_FOLDER_PATH}\"\ncp \"${SRCROOT}/../target/${PROFILE_DIR}/cleanx\" \"${BUILT_PRODUCTS_DIR}/${EXECUTABLE_FOLDER_PATH}/cleanx-cli\"\nchmod +x \"${BUILT_PRODUCTS_DIR}/${EXECUTABLE_FOLDER_PATH}/cleanx-cli\"\n";
+			shellScript = "set -e\nexport PATH=\"$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\"\nDEST=\"${BUILT_PRODUCTS_DIR}/${EXECUTABLE_FOLDER_PATH}\"\nmkdir -p \"$DEST\"\nif [ \"${CONFIGURATION}\" = \"Release\" ]; then\n  PROFILE_DIR=release\n  CARGO_FLAGS=--release\nelse\n  PROFILE_DIR=debug\n  CARGO_FLAGS=\"\"\nfi\nBIN=\"${SRCROOT}/../target/${PROFILE_DIR}/cleanx\"\nif [ -x \"$BIN\" ]; then\n  echo \"Using prebuilt engine: $BIN\"\nelse\n  if ! command -v cargo >/dev/null 2>&1; then\n    echo \"error: cargo not found and no prebuilt engine at $BIN (build the CLI before xcodebuild)\"\n    exit 1\n  fi\n  export CLEANX_BUILD_VERSION=\"${CLEANX_VERSION}\"\n  ( cd \"${SRCROOT}/..\" && cargo build $CARGO_FLAGS --bin cleanx )\nfi\nif [ ! -x \"$BIN\" ]; then\n  echo \"error: engine binary missing at $BIN\"\n  exit 1\nfi\ncp \"$BIN\" \"$DEST/cleanx-cli\"\nchmod +x \"$DEST/cleanx-cli\"\necho \"Bundled engine: $DEST/cleanx-cli\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

@@ -30,5 +30,6 @@ jobs:
       - name: Verify bundled engine
         run: |
           APP="build/Build/Products/Debug/CleanX.app"
-          test -x "$APP/Contents/MacOS/cleanx-cli"
+          ls -la "$APP/Contents/MacOS/" || true
+          test -x "$APP/Contents/MacOS/cleanx-cli" || { echo "::error::cleanx-cli missing from the app bundle"; exit 1; }
           "$APP/Contents/MacOS/cleanx-cli" version
