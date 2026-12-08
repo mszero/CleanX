@@ -36,6 +36,10 @@
 - APFS 去重使用唯一临时文件名，避免并发任务或残留文件冲突；克隆前后校验基准文件与目标大小。
 - 去重结果区分「理论可省空间」与「实际回收」，并在输出中提示克隆共享数据块。
 
+### Fixed
+
+- `cleanx help` 显示固定的旧版本号，现在与 `cleanx version` 一致。
+
 ### Documentation
 
 - `LICENSE`（MIT）、`SECURITY.md`、`CONTRIBUTING.md`、`CHANGELOG.md`。

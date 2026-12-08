@@ -127,8 +127,9 @@ pub struct AutoCleanArgs {
     pub root: Vec<PathBuf>,
 }
 
-pub const USAGE: &str = "\
-cleanx 0.9.0 — 开源 macOS 开发环境清理工具
+pub fn usage() -> String {
+    format!(
+        "cleanx {} — 开源 macOS 开发环境清理工具
 
 用法:
   cleanx scan [--scope all|global|projects] [--root <路径>]... [--json]
@@ -158,7 +159,10 @@ cleanx 0.9.0 — 开源 macOS 开发环境清理工具
 说明:
   所有清理操作仅移入 macOS 废纸篓，从不执行永久删除。
   清理操作必须携带本次扫描的会话 ID 与项目 ID。
-";
+",
+        crate::cleanx_version()
+    )
+}
 
 pub fn parse(args: &[String]) -> Result<Command> {
     let Some(first) = args.first() else {
@@ -188,7 +192,7 @@ pub fn parse(args: &[String]) -> Result<Command> {
         "mcp" | "--mcp" => Ok(Command::Mcp),
         "help" | "-h" | "--help" => Ok(Command::Help),
         "--version" | "-V" | "version" => Ok(Command::Version),
-        other => bail!("未知命令: {other}\n\n{USAGE}"),
+        other => bail!("未知命令: {other}\n\n{}", usage()),
     }
 }
 

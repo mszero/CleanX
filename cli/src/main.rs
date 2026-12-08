@@ -6,7 +6,7 @@ use std::process::ExitCode;
 
 use anyhow::Result;
 
-use args::{Command, USAGE};
+use args::Command;
 
 pub fn cleanx_version() -> &'static str {
     option_env!("CLEANX_VERSION").unwrap_or(env!("CARGO_PKG_VERSION"))
@@ -238,7 +238,7 @@ fn run(raw: Vec<String>) -> Result<()> {
         Command::Doctor => print!("{}", commands::doctor()?),
         Command::Mcp => mcp::serve()?,
         Command::Version => println!("cleanx {}", cleanx_version()),
-        Command::Help => print!("{USAGE}"),
+        Command::Help => print!("{}", args::usage()),
     }
     Ok(())
 }
