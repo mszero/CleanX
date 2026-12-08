@@ -17,6 +17,10 @@ permissions:
 jobs:
   release:
     runs-on: macos-15
+    timeout-minutes: 90
+    concurrency:
+      group: release-${{ github.ref }}
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
 
