@@ -30,6 +30,8 @@ rm -rf "${BUILD_DIR}/${APP_NAME}.xcarchive"
 xcodebuild -project macos-app/${APP_NAME}.xcodeproj \
   -scheme "${APP_NAME}" \
   -configuration Release \
+  MARKETING_VERSION="${VERSION}" \
+  CURRENT_PROJECT_VERSION="$(git rev-list --count HEAD)" \
   -archivePath "${BUILD_DIR}/${APP_NAME}.xcarchive" \
   archive
 

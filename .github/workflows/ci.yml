@@ -26,7 +26,12 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: ./scripts/configure-version.sh
       - run: ./scripts/build.sh --bin cleanx
-      - run: xcodebuild -project macos-app/CleanX.xcodeproj -scheme CleanX -configuration Debug -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+      - run: |
+          xcodebuild -project macos-app/CleanX.xcodeproj -scheme CleanX -configuration Debug \
+            -derivedDataPath build \
+            MARKETING_VERSION="${CLEANX_VERSION}" \
+            CURRENT_PROJECT_VERSION="${CLEANX_BUILD_NUMBER}" \
+            CODE_SIGNING_ALLOWED=NO build
       - name: Verify bundled engine
         run: |
           APP="build/Build/Products/Debug/CleanX.app"

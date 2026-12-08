@@ -1,2 +1,4 @@
-CLEANX_VERSION = 0.9.5
-CLEANX_BUILD_NUMBER = 24
+// Build-time defaults. scripts/release.sh and CI override these with the
+// version derived from tags and commit count (see scripts/version.sh).
+CLEANX_VERSION = 0.9.0
+CLEANX_BUILD_NUMBER = 1
