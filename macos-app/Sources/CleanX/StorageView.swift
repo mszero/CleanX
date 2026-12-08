@@ -677,9 +677,9 @@ struct UsagePathRow: View {
             .foregroundStyle(.secondary)
             .opacity(hovering ? 1 : 0)
         }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 5)
-        .background(hovering ? Color.primary.opacity(0.035) : Color.clear)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 7)
+        .background(hovering ? Color.primary.opacity(0.045) : Color.clear)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .onTapGesture {

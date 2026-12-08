@@ -263,7 +263,8 @@ struct AppRow: View {
                 .padding(.vertical, 2)
             }
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, 8)
+        .padding(.horizontal, 4)
         .contentShape(Rectangle())
         .onTapGesture { onInspect() }
     }

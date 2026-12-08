@@ -123,8 +123,6 @@ struct TopBar: View {
                 }
                 .buttonStyle(PrimaryButtonStyle(tint: Theme.accent))
                 .disabled(model.isScanning || model.isCleaning)
-                .focusable(false)
-                .keyboardShortcut("r", modifiers: .command)
             }
             .padding(.horizontal, 22)
             .frame(height: 54)

@@ -62,23 +62,23 @@ struct MenuBarPanel: View {
             } label: {
                 Label("打开 CleanX", systemImage: "macwindow")
             }
-            .buttonStyle(GhostButtonStyle())
+            .buttonStyle(MenuRowStyle())
             Button {
                 Task { await model.scanNow() }
             } label: {
-                Label("快速扫描", systemImage: "wand.and.stars")
+                Label(model.isScanning ? "扫描中…" : "快速扫描", systemImage: "wand.and.stars")
             }
-            .buttonStyle(PrimaryButtonStyle())
+            .buttonStyle(MenuRowStyle(prominent: true))
             .disabled(model.isScanning)
             Divider()
-            Button("退出") {
+            Button {
                 NSApplication.shared.terminate(nil)
+            } label: {
+                Label("退出 CleanX", systemImage: "power")
             }
-            .buttonStyle(.plain)
-            .font(.caption)
-            .foregroundStyle(.secondary)
+            .buttonStyle(PlainMenuRowStyle())
         }
         .padding(14)
-        .frame(width: 280)
+        .frame(width: 300)
     }
 }

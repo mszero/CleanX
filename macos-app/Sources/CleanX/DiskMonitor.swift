@@ -160,12 +160,16 @@ struct DiskPulseView: View {
                 monitor.refresh()
             } label: {
                 Image(systemName: "arrow.clockwise")
+                    .font(.system(size: 12, weight: .medium))
+                    .frame(width: 26, height: 26)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
+            .help("刷新磁盘信息")
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .frame(width: 250)
+        .frame(width: 272)
     }
 }

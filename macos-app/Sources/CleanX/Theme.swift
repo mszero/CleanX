@@ -178,12 +178,98 @@ struct GhostButtonStyle: ButtonStyle {
     var tint: Color = Theme.accent
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.callout.weight(.medium))
+        GhostButtonLabel(label: configuration.label, tint: tint, isPressed: configuration.isPressed)
+    }
+}
+
+private struct GhostButtonLabel<Label: View>: View {
+    let label: Label
+    let tint: Color
+    let isPressed: Bool
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        label
+            .font(.system(size: 13, weight: .medium))
             .padding(.horizontal, 12)
-            .padding(.vertical, 7)
-            .foregroundStyle(tint)
-            .background(tint.opacity(configuration.isPressed ? 0.18 : 0.1), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .frame(height: 30)
+            .foregroundStyle(isEnabled ? tint : tint.opacity(0.45))
+            .background(
+                tint.opacity(isPressed ? 0.2 : 0.1),
+                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+}
+
+struct MenuRowStyle: ButtonStyle {
+    var tint: Color = Theme.accent
+    var prominent = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        MenuRowLabel(
+            label: configuration.label,
+            tint: tint,
+            prominent: prominent,
+            isPressed: configuration.isPressed
+        )
+    }
+}
+
+private struct MenuRowLabel<Label: View>: View {
+    let label: Label
+    let tint: Color
+    let prominent: Bool
+    let isPressed: Bool
+    @Environment(\.isEnabled) private var isEnabled
+    @State private var hovering = false
+
+    var body: some View {
+        label
+            .font(.system(size: 13, weight: prominent ? .semibold : .medium))
+            .foregroundStyle(prominent ? Color.white : Color.primary)
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
+            .background(
+                background,
+                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .opacity(isEnabled ? 1 : 0.45)
+            .onHover { hovering = $0 }
+    }
+
+    private var background: Color {
+        if prominent {
+            return tint.opacity(isPressed ? 0.82 : (hovering ? 1.0 : 0.92))
+        }
+        return Color.primary.opacity(isPressed ? 0.12 : (hovering ? 0.08 : 0.05))
+    }
+}
+
+struct PlainMenuRowStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        PlainMenuRowLabel(label: configuration.label, isPressed: configuration.isPressed)
+    }
+}
+
+private struct PlainMenuRowLabel<Label: View>: View {
+    let label: Label
+    let isPressed: Bool
+    @State private var hovering = false
+
+    var body: some View {
+        label
+            .font(.system(size: 12))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
+            .background(
+                Color.primary.opacity(isPressed ? 0.12 : (hovering ? 0.07 : 0)),
+                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .onHover { hovering = $0 }
     }
 }
 
