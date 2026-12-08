@@ -239,6 +239,10 @@
     "en": "Open Settings",
     "zh-Hans": "前往设置"
   },
+  "单位": {
+    "en": "Unit",
+    "zh-Hans": "单位"
+  },
   "占用排行": {
     "en": "Largest Items",
     "zh-Hans": "占用排行"
@@ -739,6 +743,10 @@
     "en": "Model files",
     "zh-Hans": "模型文件"
   },
+  "模式": {
+    "en": "Mode",
+    "zh-Hans": "模式"
+  },
   "正在扫描…": {
     "en": "Scanning…",
     "zh-Hans": "正在扫描…"
@@ -918,6 +926,10 @@
   "空间构成": {
     "en": "Space Breakdown",
     "zh-Hans": "空间构成"
+  },
+  "筛选": {
+    "en": "Filter",
+    "zh-Hans": "筛选"
   },
   "简体中文": {
     "en": "Chinese (Simplified)",

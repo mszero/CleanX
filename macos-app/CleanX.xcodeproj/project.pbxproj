@@ -28,6 +28,7 @@
 		B00000000000000000000078 /* AppDetailSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000078 /* AppDetailSheet.swift */; };
 		B00000000000000000000079 /* Localization.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000079 /* Localization.swift */; };
 		B0000000000000000000007A /* Localization.json in Resources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000007A /* Localization.json */; };
+		B0000000000000000000008A /* Pickers.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000008A /* Pickers.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -56,6 +57,7 @@
 		F00000000000000000000078 /* AppDetailSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDetailSheet.swift; sourceTree = "<group>"; };
 		F00000000000000000000079 /* Localization.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Localization.swift; sourceTree = "<group>"; };
 		F0000000000000000000007A /* Localization.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = Resources/Localization.json; sourceTree = "<group>"; };
+		F0000000000000000000008A /* Pickers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pickers.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -82,6 +84,7 @@
 			isa = PBXGroup;
 			children = (
 				F00000000000000000000064 /* CleanXApp.swift */,
+				F0000000000000000000008A /* Pickers.swift */,
 				F00000000000000000000079 /* Localization.swift */,
 				F00000000000000000000078 /* AppDetailSheet.swift */,
 
@@ -224,6 +227,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				B00000000000000000000064 /* CleanXApp.swift in Sources */,
+				B0000000000000000000008A /* Pickers.swift in Sources */,
 				B00000000000000000000079 /* Localization.swift in Sources */,
 				B00000000000000000000078 /* AppDetailSheet.swift in Sources */,
 

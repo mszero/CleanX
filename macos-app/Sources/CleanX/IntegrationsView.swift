@@ -21,14 +21,14 @@ struct IntegrationsView: View {
                     title: L("AI 集成"),
                     subtitle: L("把 CleanX 的 MCP Server 接入主流 AI 编程助手，之后用自然语言清理磁盘")
                 ) {
-                    Picker("", selection: $filter) {
-                        Text(L("全部")).tag(AgentFilter.all)
-                        Text(L("已安装")).tag(AgentFilter.detected)
-                        Text(L("已接入")).tag(AgentFilter.installed)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .frame(width: 210)
+                    SegmentedChoice(
+                        options: [
+                            (L("全部"), AgentFilter.all),
+                            (L("已安装"), AgentFilter.detected),
+                            (L("已接入"), AgentFilter.installed)
+                        ],
+                        selection: $filter
+                    )
                 }
 
                 if let message = model.lastMessage {

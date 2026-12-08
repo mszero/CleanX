@@ -205,19 +205,17 @@ struct PolicyCard: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Picker("", selection: Binding(
-                        get: { policy.mode },
-                        set: { mode in
-                            Task { await model.setAutoMode(category, mode) }
-                        }
-                    )) {
-                        ForEach(CleanMode.allCases) { mode in
-                            Text(mode.title).tag(mode)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .frame(width: 210)
+                    MenuChoice(
+                        title: L("模式"),
+                        options: CleanMode.allCases.map { ($0.title, $0) },
+                        selection: Binding(
+                            get: { policy.mode },
+                            set: { (mode: CleanMode) in
+                                Task { @MainActor in await model.setAutoMode(category, mode) }
+                            }
+                        ),
+                        tint: policy.mode.tint
+                    )
                 }
 
                 if policy.mode != .off {
@@ -255,7 +253,7 @@ struct PolicyCard: View {
                 set: { value in
                     var next = policy
                     next.thresholdValue = max(1, value)
-                    Task { await model.updatePolicy(category, next) }
+                    Task { @MainActor in await model.updatePolicy(category, next) }
                 }
             ), in: 1...365) {
                 Text("\(policy.thresholdValue)")
@@ -264,21 +262,18 @@ struct PolicyCard: View {
                     .frame(width: 34, alignment: .trailing)
             }
             .fixedSize()
-            Picker("", selection: Binding(
-                get: { policy.thresholdUnit },
-                set: { unit in
-                    var next = policy
-                    next.thresholdUnit = unit
-                    Task { await model.updatePolicy(category, next) }
-                }
-            )) {
-                ForEach(ThresholdUnit.allCases) { unit in
-                    Text(unit.title).tag(unit)
-                }
-            }
-            .pickerStyle(.menu)
-            .labelsHidden()
-            .frame(width: 78)
+            MenuChoice(
+                title: L("单位"),
+                options: ThresholdUnit.allCases.map { ($0.title, $0) },
+                selection: Binding(
+                    get: { policy.thresholdUnit },
+                    set: { (unit: ThresholdUnit) in
+                        var next = policy
+                        next.thresholdUnit = unit
+                        Task { @MainActor in await model.updatePolicy(category, next) }
+                    }
+                )
+            )
         }
     }
 
@@ -292,7 +287,7 @@ struct PolicyCard: View {
                 set: { value in
                     var next = policy
                     next.minSizeMb = value
-                    Task { await model.updatePolicy(category, next) }
+                    Task { @MainActor in await model.updatePolicy(category, next) }
                 }
             ), in: 0...50_000, step: 50) {
                 Text("\(policy.minSizeMb) MB")

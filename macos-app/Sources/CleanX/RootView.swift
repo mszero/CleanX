@@ -172,51 +172,9 @@ struct Sidebar: View {
                 .padding(.bottom, 10)
             engineFooter
                 .padding(.horizontal, 12)
-                .padding(.bottom, 8)
-            languagePicker
-                .padding(.horizontal, 12)
                 .padding(.bottom, 14)
         }
         .background(Color(nsColor: .underPageBackgroundColor).opacity(0.55))
-    }
-
-    private var languagePicker: some View {
-        Menu {
-            ForEach(Language.allCases) { language in
-                Button {
-                    Localizer.language = language
-                    model.languageEpoch += 1
-                } label: {
-                    if Localizer.language == language {
-                        Label(language.title, systemImage: "checkmark")
-                    } else {
-                        Text(language.title)
-                    }
-                }
-            }
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "globe")
-                    .font(.system(size: 10))
-                    .frame(width: 14)
-                Text(shortLanguage)
-                    .font(.system(size: 10))
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.system(size: 7, weight: .semibold))
-            }
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 8)
-            .frame(height: 24)
-            .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-            .contentShape(Rectangle())
-        }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-    }
-
-    private var shortLanguage: String {
-        Localizer.resolvedCode == "zh-Hans" ? L("简体中文") : "English"
     }
 
     private var engineFooter: some View {
@@ -339,6 +297,39 @@ struct ScanScopePicker: View {
     }
 }
 
+struct LanguageBarControl: View {
+    @Environment(CleanXViewModel.self) private var model
+
+    var body: some View {
+        Menu {
+            ForEach(Language.allCases) { language in
+                Button {
+                    Localizer.language = language
+                    model.languageEpoch += 1
+                } label: {
+                    if Localizer.language == language {
+                        Label(language.title, systemImage: "checkmark")
+                    } else {
+                        Text(language.title)
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "globe")
+                    .font(.system(size: 9.5))
+                Text(Localizer.resolvedCode == "zh-Hans" ? L("简体中文") : "English")
+                    .font(.system(size: 10.5))
+            }
+            .foregroundStyle(.secondary)
+            .contentShape(Rectangle())
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+    }
+}
+
 struct StatusBar: View {
     @Environment(CleanXViewModel.self) private var model
 
@@ -358,31 +349,6 @@ struct StatusBar: View {
                     .lineLimit(1)
             }
             Spacer()
-            if model.selectedBytes > 0 {
-                Text(L("已选 \(model.selectedLabel)"))
-                    .font(.system(size: 10.5).monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .padding(.trailing, 2)
-                Button {
-                    Task { await model.cleanSelected() }
-                } label: {
-                    Text(model.isCleaning ? L("清理中…") : L("清理所选"))
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 12)
-                        .frame(height: 24)
-                        .background(
-                            LinearGradient(
-                                colors: [Theme.safe, Theme.safe.opacity(0.85)],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            ),
-                            in: RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        )
-                }
-                .buttonStyle(.plain)
-                .disabled(model.isCleaning)
-            }
             if model.hasSession {
                 Button {
                     model.copySession()
@@ -393,6 +359,24 @@ struct StatusBar: View {
                 }
                 .buttonStyle(.plain)
             }
+            if model.selectedBytes > 0 {
+                Text(L("已选 \(model.selectedLabel)"))
+                    .font(.system(size: 10.5).monospacedDigit())
+                    .foregroundStyle(.secondary)
+                Button {
+                    Task { await model.cleanSelected() }
+                } label: {
+                    Text(model.isCleaning ? L("清理中…") : L("清理所选"))
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 12)
+                        .frame(height: 24)
+                        .background(Theme.safe, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .disabled(model.isCleaning)
+            }
+            LanguageBarControl()
         }
         .padding(.horizontal, 22)
         .frame(height: 32)
@@ -457,17 +441,15 @@ struct StartupSection: View {
                     Text(L("开机启动与后台服务"))
                         .font(.system(size: 13, weight: .semibold))
                     Spacer()
-                    Picker("", selection: Binding(
-                        get: { model.startupFilter },
-                        set: { model.startupFilter = $0 }
-                    )) {
-                        ForEach(StartupFilter.allCases) { filter in
-                            Text(filter.title).tag(filter)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .frame(width: 280)
+                    MenuChoice(
+                        title: L("筛选"),
+                        options: StartupFilter.allCases.map { ($0.title, $0) },
+                        selection: Binding(
+                            get: { model.startupFilter },
+                            set: { model.startupFilter = $0 }
+                        ),
+                        tint: Theme.warn
+                    )
                 }
                 if model.appsReport == nil {
                     Button {
