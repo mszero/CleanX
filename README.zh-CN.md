@@ -122,6 +122,11 @@ Casks/       Homebrew Cask 公式
 scripts/     Universal 编译、签名、公证与 DMG 打包
 ```
 
+## 语言
+
+应用默认跟随系统语言，也可以在侧边栏（地球图标）随时切换 **简体中文 / English**。
+所有界面文案集中在 `macos-app/Resources/Localization.json`，CI 会检查是否遗漏翻译。
+
 ## 开发
 
 ```bash

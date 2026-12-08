@@ -166,7 +166,7 @@ struct DiskPulseView: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
-            .help("刷新磁盘信息")
+            .help(L("刷新磁盘信息"))
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)

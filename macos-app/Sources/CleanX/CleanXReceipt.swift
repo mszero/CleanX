@@ -11,7 +11,7 @@ struct CleanXReceiptView: View {
                     .font(.system(size: 34))
                     .foregroundStyle(Theme.safe)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("清理完成")
+                    Text(L("清理完成"))
                         .font(.system(size: 19, weight: .bold, design: .rounded))
                     Text("释放 \(result.reclaimedLabel) · \(result.moved.count) 项已移入废纸篓")
                         .font(.callout)
@@ -63,7 +63,7 @@ struct CleanXReceiptView: View {
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundStyle(Theme.warn)
-                    Text("审计日志不可写，部分或全部操作已被中止。")
+                    Text(L("审计日志不可写，部分或全部操作已被中止。"))
                         .font(.caption)
                         .foregroundStyle(Theme.warn)
                 }
@@ -85,7 +85,7 @@ struct CleanXReceiptView: View {
 
             HStack {
                 Spacer()
-                Button("完成", action: onClose)
+                Button(L("完成"), action: onClose)
                     .buttonStyle(PrimaryButtonStyle(tint: Theme.safe))
                     .keyboardShortcut(.defaultAction)
             }

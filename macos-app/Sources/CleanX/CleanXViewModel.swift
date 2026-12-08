@@ -26,6 +26,7 @@ final class CleanXViewModel {
     var autoRunning = false
     var agentStatuses: [AgentKind: InstallStatus] = [:]
     var lastMessage: String?
+    var languageEpoch = 0
     var searchText = ""
     var storage: StorageOverview?
     var usage: UsageReport?

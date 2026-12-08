@@ -5,6 +5,16 @@
 
 ## [Unreleased]
 
+### Added
+
+- 中英双语界面，可在侧边栏随时切换；所有文案集中在 `Localization.json`，CI 校验翻译完整性。
+- `scripts/extract-strings.py` 与 `scripts/check-localization.py`。
+
+### Changed
+
+- `trash_ops` 测试覆盖从 60% 提升到 90%，工作区整体从 36% 提升到 41%。
+- 去重整章文案改为「理论可省」，与实际回收区分。
+
 ### Fixed
 
 - 清理操作在审计日志不可写时此前仍会继续执行，现在会立即熔断并保留文件。
@@ -12,7 +22,7 @@
 - APFS 去重使用唯一临时文件名，避免并发任务或残留文件冲突；克隆前后校验基准文件与目标大小。
 - 去重结果区分「理论可省空间」与「实际回收」，并在输出中提示克隆共享数据块。
 
-### Added
+### Documentation
 
 - `LICENSE`（MIT）、`SECURITY.md`、`CONTRIBUTING.md`、`CHANGELOG.md`。
 - 安全回归测试：符号链接替换、特征文件消失、内容变化检测、审计不可写熔断。

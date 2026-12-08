@@ -1,0 +1,1090 @@
+{
+  " 可用": {
+    "en": " free",
+    "zh-Hans": " 可用"
+  },
+  "%.1f 小时": {
+    "en": "%.1f h",
+    "zh-Hans": "%.1f 小时"
+  },
+  "AI 模型与残留": {
+    "en": "AI Models & Leftovers",
+    "zh-Hans": "AI 模型与残留"
+  },
+  "AI 模型占了好几十 G": {
+    "en": "Your AI models take tens of GB",
+    "zh-Hans": "AI 模型占了好几十 G"
+  },
+  "AI 模型无损去重": {
+    "en": "Lossless AI Model Dedup",
+    "zh-Hans": "AI 模型无损去重"
+  },
+  "AI 残留": {
+    "en": "AI Leftovers",
+    "zh-Hans": "AI 残留"
+  },
+  "AI 集成": {
+    "en": "AI Integrations",
+    "zh-Hans": "AI 集成"
+  },
+  "APFS 容器": {
+    "en": "APFS Container",
+    "zh-Hans": "APFS 容器"
+  },
+  "APFS 容器与分区": {
+    "en": "APFS Containers & Partitions",
+    "zh-Hans": "APFS 容器与分区"
+  },
+  "Agent 技能包": {
+    "en": "Agent Skill",
+    "zh-Hans": "Agent 技能包"
+  },
+  "CleanX 磁盘空间偏低": {
+    "en": "CleanX: low disk space",
+    "zh-Hans": "CleanX 磁盘空间偏低"
+  },
+  "\\(age) 天": {
+    "en": "\\(age) days",
+    "zh-Hans": "\\(age) 天"
+  },
+  "\\(ageDays / 30) 个月未动": {
+    "en": "idle \\(ageDays / 30) months",
+    "zh-Hans": "\\(ageDays / 30) 个月未动"
+  },
+  "\\(ageDays / 365) 年未动": {
+    "en": "idle \\(ageDays / 365) years",
+    "zh-Hans": "\\(ageDays / 365) 年未动"
+  },
+  "\\(ageDays) 天未动": {
+    "en": "idle \\(ageDays) days",
+    "zh-Hans": "\\(ageDays) 天未动"
+  },
+  "\\(app.leftovers.count) 项 · \\(app.leftoversLabel)": {
+    "en": "\\(app.leftovers.count) items · \\(app.leftoversLabel)",
+    "zh-Hans": "\\(app.leftovers.count) 项 · \\(app.leftoversLabel)"
+  },
+  "\\(app.receiptIds.count) 个 pkg 收据": {
+    "en": "\\(app.receiptIds.count) pkg receipts",
+    "zh-Hans": "\\(app.receiptIds.count) 个 pkg 收据"
+  },
+  "\\(group.items.count) 个产物": {
+    "en": "\\(group.items.count) artifacts",
+    "zh-Hans": "\\(group.items.count) 个产物"
+  },
+  "\\(group.newestAge) 天未动": {
+    "en": "idle \\(group.newestAge) days",
+    "zh-Hans": "\\(group.newestAge) 天未动"
+  },
+  "\\(items.count) 项 · \\(ByteFormat.string(bytes))": {
+    "en": "\\(items.count) items · \\(ByteFormat.string(bytes))",
+    "zh-Hans": "\\(items.count) 项 · \\(ByteFormat.string(bytes))"
+  },
+  "\\(kind.name) 未配置": {
+    "en": "\\(kind.name) is not configured",
+    "zh-Hans": "\\(kind.name) 未配置"
+  },
+  "\\(kind.name) 配置写入失败：\\(error.localizedDescription)": {
+    "en": "\\(kind.name) config write failed: \\(error.localizedDescription)",
+    "zh-Hans": "\\(kind.name) 配置写入失败：\\(error.localizedDescription)"
+  },
+  "\\(kind.name) 配置移除失败：\\(error.localizedDescription)": {
+    "en": "\\(kind.name) config removal failed: \\(error.localizedDescription)",
+    "zh-Hans": "\\(kind.name) 配置移除失败：\\(error.localizedDescription)"
+  },
+  "\\(model.items.count) 项": {
+    "en": "\\(model.items.count) items",
+    "zh-Hans": "\\(model.items.count) 项"
+  },
+  "\\(model.selectedItems.count) 项": {
+    "en": "\\(model.selectedItems.count) items",
+    "zh-Hans": "\\(model.selectedItems.count) 项"
+  },
+  "\\(overview.containers.count) 个容器": {
+    "en": "\\(overview.containers.count) containers",
+    "zh-Hans": "\\(overview.containers.count) 个容器"
+  },
+  "\\(seconds / 60) 分钟": {
+    "en": "\\(seconds / 60) min",
+    "zh-Hans": "\\(seconds / 60) 分钟"
+  },
+  "\\(seconds) 秒": {
+    "en": "\\(seconds) s",
+    "zh-Hans": "\\(seconds) 秒"
+  },
+  "iSC 预启动": {
+    "en": "iSC Preboot",
+    "zh-Hans": "iSC 预启动"
+  },
+  "pkg 安装": {
+    "en": "pkg install",
+    "zh-Hans": "pkg 安装"
+  },
+  "pkg 收据": {
+    "en": "pkg receipt",
+    "zh-Hans": "pkg 收据"
+  },
+  "~/.cleanx/audit.jsonl，记录界面、CLI 与 AI Agent 的每次操作": {
+    "en": "~/.cleanx/audit.jsonl records every action from the UI, CLI and AI agents",
+    "zh-Hans": "~/.cleanx/audit.jsonl，记录界面、CLI 与 AI Agent 的每次操作"
+  },
+  "⌘R 扫描": {
+    "en": "⌘R to scan",
+    "zh-Hans": "⌘R 扫描"
+  },
+  "一键接入": {
+    "en": "Connect",
+    "zh-Hans": "一键接入"
+  },
+  "个人文件": {
+    "en": "Personal Files",
+    "zh-Hans": "个人文件"
+  },
+  "个月": {
+    "en": "months",
+    "zh-Hans": "个月"
+  },
+  "为开发缓存、AI 模型与陈旧项目分别设置闲置阈值，按策略自动回收": {
+    "en": "Set idle thresholds for dev caches, AI models and stale projects, then reclaim automatically",
+    "zh-Hans": "为开发缓存、AI 模型与陈旧项目分别设置闲置阈值，按策略自动回收"
+  },
+  "人工确认": {
+    "en": "Manual",
+    "zh-Hans": "人工确认"
+  },
+  "仅已选": {
+    "en": "Selected only",
+    "zh-Hans": "仅已选"
+  },
+  "仅提醒": {
+    "en": "Notify",
+    "zh-Hans": "仅提醒"
+  },
+  "今天": {
+    "en": "Today",
+    "zh-Hans": "今天"
+  },
+  "今天更新": {
+    "en": "Updated today",
+    "zh-Hans": "今天更新"
+  },
+  "保存中…": {
+    "en": "Saving…",
+    "zh-Hans": "保存中…"
+  },
+  "先预览命中的项目，确认后再执行，全部移入废纸篓": {
+    "en": "Preview the matches first, then move them to the Trash",
+    "zh-Hans": "先预览命中的项目，确认后再执行，全部移入废纸篓"
+  },
+  "全选 / 取消": {
+    "en": "Select all / none",
+    "zh-Hans": "全选 / 取消"
+  },
+  "全部": {
+    "en": "All",
+    "zh-Hans": "全部"
+  },
+  "全部取消": {
+    "en": "Deselect all",
+    "zh-Hans": "全部取消"
+  },
+  "全部磁盘": {
+    "en": "All Disks",
+    "zh-Hans": "全部磁盘"
+  },
+  "全部选中": {
+    "en": "Select all",
+    "zh-Hans": "全部选中"
+  },
+  "共 \\(monitor.totalLabel)": {
+    "en": "\\(monitor.totalLabel) total",
+    "zh-Hans": "共 \\(monitor.totalLabel)"
+  },
+  "关联文件与残留": {
+    "en": "Related Files & Leftovers",
+    "zh-Hans": "关联文件与残留"
+  },
+  "关闭": {
+    "en": "Off",
+    "zh-Hans": "关闭"
+  },
+  "其他": {
+    "en": "Other",
+    "zh-Hans": "其他"
+  },
+  "内置磁盘": {
+    "en": "Internal Disk",
+    "zh-Hans": "内置磁盘"
+  },
+  "分析": {
+    "en": "Analyze",
+    "zh-Hans": "分析"
+  },
+  "切换筛选条件，或在智能扫描页添加更多代码根目录。": {
+    "en": "Change the filter, or add more code roots on the Smart Scan page.",
+    "zh-Hans": "切换筛选条件，或在智能扫描页添加更多代码根目录。"
+  },
+  "刷新": {
+    "en": "Refresh",
+    "zh-Hans": "刷新"
+  },
+  "刷新磁盘信息": {
+    "en": "Refresh disk info",
+    "zh-Hans": "刷新磁盘信息"
+  },
+  "前 \\(min(usage.largestFiles.count, 12)) 项": {
+    "en": "Top \\(min(usage.largestFiles.count, 12))",
+    "zh-Hans": "前 \\(min(usage.largestFiles.count, 12)) 项"
+  },
+  "前往设置": {
+    "en": "Open Settings",
+    "zh-Hans": "前往设置"
+  },
+  "占用排行": {
+    "en": "Largest Items",
+    "zh-Hans": "占用排行"
+  },
+  "卸载": {
+    "en": "Uninstall",
+    "zh-Hans": "卸载"
+  },
+  "卸载 \\(pendingRemoval?.name ?? ": {
+    "en": "Uninstall \\(pendingRemoval?.name ?? ",
+    "zh-Hans": "卸载 \\(pendingRemoval?.name ?? "
+  },
+  "卸载会把应用包与上述残留一并移入废纸篓。": {
+    "en": "Uninstalling moves the bundle and these leftovers to the Trash.",
+    "zh-Hans": "卸载会把应用包与上述残留一并移入废纸篓。"
+  },
+  "卸载应用、清理残留、移除 pkg 收据，并管理登录项与后台服务": {
+    "en": "Uninstall apps, clean leftovers, forget pkgs and manage startup agents",
+    "zh-Hans": "卸载应用、清理残留、移除 pkg 收据，并管理登录项与后台服务"
+  },
+  "卸载应用与清理启动项": {
+    "en": "Uninstall apps and startup items",
+    "zh-Hans": "卸载应用与清理启动项"
+  },
+  "发现 \\(result.items.count) 项，可释放 \\(result.totalLabel)": {
+    "en": "\\(result.items.count) items, \\(result.totalLabel) reclaimable",
+    "zh-Hans": "发现 \\(result.items.count) 项，可释放 \\(result.totalLabel)"
+  },
+  "取消": {
+    "en": "Cancel",
+    "zh-Hans": "取消"
+  },
+  "只对勾选的厂商生效，未勾选的模型缓存永远不会被自动清理": {
+    "en": "Only selected vendors are auto-cleaned; unchecked caches are never touched",
+    "zh-Hans": "只对勾选的厂商生效，未勾选的模型缓存永远不会被自动清理"
+  },
+  "只清理 safe 风险项；只清理超过阈值的闲置内容；执行前校验符号链接与受控路径，全部移入废纸篓且写入审计日志。": {
+    "en": "Only safe items, only past the threshold, re-validated before moving, always to the Trash and always audited.",
+    "zh-Hans": "只清理 safe 风险项；只清理超过阈值的闲置内容；执行前校验符号链接与受控路径，全部移入废纸篓且写入审计日志。"
+  },
+  "只看 14 天未动": {
+    "en": "Idle 14+ days only",
+    "zh-Hans": "只看 14 天未动"
+  },
+  "可回收": {
+    "en": "Reclaimable",
+    "zh-Hans": "可回收"
+  },
+  "可回收空间": {
+    "en": "Reclaimable space",
+    "zh-Hans": "可回收空间"
+  },
+  "可用": {
+    "en": "Free",
+    "zh-Hans": "可用"
+  },
+  "可用 (\\(Int(freeFraction * 100))%)": {
+    "en": "\\(Int(freeFraction * 100))% free",
+    "zh-Hans": "可用 (\\(Int(freeFraction * 100))%)"
+  },
+  "可用 \\(container.freeLabel)": {
+    "en": "\\(container.freeLabel) free",
+    "zh-Hans": "可用 \\(container.freeLabel)"
+  },
+  "可用空间 \\(monitor.freeLabel)": {
+    "en": "Free \\(monitor.freeLabel)",
+    "zh-Hans": "可用空间 \\(monitor.freeLabel)"
+  },
+  "可释放": {
+    "en": "Reclaimable",
+    "zh-Hans": "可释放"
+  },
+  "合计 \\(ByteFormat.string(candidates.reduce(0) { $0 + itemBytes($1) }))": {
+    "en": "Total \\(ByteFormat.string(candidates.reduce(0) { $0 + itemBytes($1) }))",
+    "zh-Hans": "合计 \\(ByteFormat.string(candidates.reduce(0) { $0 + itemBytes($1) }))"
+  },
+  "名称": {
+    "en": "Name",
+    "zh-Hans": "名称"
+  },
+  "后台服务": {
+    "en": "Background Services",
+    "zh-Hans": "后台服务"
+  },
+  "含残留": {
+    "en": "incl. leftovers",
+    "zh-Hans": "含残留"
+  },
+  "启动代理": {
+    "en": "Launch Agent",
+    "zh-Hans": "启动代理"
+  },
+  "启动项": {
+    "en": "Startup Items",
+    "zh-Hans": "启动项"
+  },
+  "命中 \\(candidates.count) 项": {
+    "en": "\\(candidates.count) matched",
+    "zh-Hans": "命中 \\(candidates.count) 项"
+  },
+  "在 Finder 中显示": {
+    "en": "Reveal in Finder",
+    "zh-Hans": "在 Finder 中显示"
+  },
+  "在 Finder 显示": {
+    "en": "Reveal in Finder",
+    "zh-Hans": "在 Finder 显示"
+  },
+  "复制 CLI": {
+    "en": "Copy CLI",
+    "zh-Hans": "复制 CLI"
+  },
+  "大小": {
+    "en": "Size",
+    "zh-Hans": "大小"
+  },
+  "天": {
+    "en": "days",
+    "zh-Hans": "天"
+  },
+  "存储可视化": {
+    "en": "Storage",
+    "zh-Hans": "存储可视化"
+  },
+  "安全": {
+    "en": "Safe",
+    "zh-Hans": "安全"
+  },
+  "安装": {
+    "en": "Install",
+    "zh-Hans": "安装"
+  },
+  "安装到 ~/.claude/skills/cleanx，Claude Code 会在磁盘告警时自动调用": {
+    "en": "Installs to ~/.claude/skills/cleanx so Claude Code can call it when disk space runs low",
+    "zh-Hans": "安装到 ~/.claude/skills/cleanx，Claude Code 会在磁盘告警时自动调用"
+  },
+  "完成": {
+    "en": "Done",
+    "zh-Hans": "完成"
+  },
+  "审计日志": {
+    "en": "Audit Log",
+    "zh-Hans": "审计日志"
+  },
+  "审计日志不可写，部分或全部操作已被中止。": {
+    "en": "The audit log is not writable, so operations were stopped.",
+    "zh-Hans": "审计日志不可写，部分或全部操作已被中止。"
+  },
+  "尚未扫描": {
+    "en": "Not scanned yet",
+    "zh-Hans": "尚未扫描"
+  },
+  "尚未添加": {
+    "en": "None added",
+    "zh-Hans": "尚未添加"
+  },
+  "尚未读取": {
+    "en": "Not loaded yet",
+    "zh-Hans": "尚未读取"
+  },
+  "已使用 \\(Int(usedFraction * 100))% · 共 \\(ByteFormat.string(total))": {
+    "en": "\\(Int(usedFraction * 100))% used · \\(ByteFormat.string(total)) total",
+    "zh-Hans": "已使用 \\(Int(usedFraction * 100))% · 共 \\(ByteFormat.string(total))"
+  },
+  "已写入 \\(kind.name) 配置，重启应用后生效": {
+    "en": "Wrote \\(kind.name) config; restart the app to apply",
+    "zh-Hans": "已写入 \\(kind.name) 配置，重启应用后生效"
+  },
+  "已勾选": {
+    "en": "Selected",
+    "zh-Hans": "已勾选"
+  },
+  "已卸载 \\(app.name)，释放 \\(report.reclaimedLabel)": {
+    "en": "Uninstalled \\(app.name), reclaimed \\(report.reclaimedLabel)",
+    "zh-Hans": "已卸载 \\(app.name)，释放 \\(report.reclaimedLabel)"
+  },
+  "已合并": {
+    "en": "Merged",
+    "zh-Hans": "已合并"
+  },
+  "已启用": {
+    "en": "Enabled",
+    "zh-Hans": "已启用"
+  },
+  "已复制清理命令": {
+    "en": "Cleanup command copied",
+    "zh-Hans": "已复制清理命令"
+  },
+  "已安装": {
+    "en": "Installed",
+    "zh-Hans": "已安装"
+  },
+  "已安装 Agent 技能包": {
+    "en": "Agent skill installed",
+    "zh-Hans": "已安装 Agent 技能包"
+  },
+  "已安装应用": {
+    "en": "Installed apps",
+    "zh-Hans": "已安装应用"
+  },
+  "已接入": {
+    "en": "Connected",
+    "zh-Hans": "已接入"
+  },
+  "已禁用": {
+    "en": "Disabled",
+    "zh-Hans": "已禁用"
+  },
+  "已移除 \\(kind.name) 配置": {
+    "en": "Removed \\(kind.name) config",
+    "zh-Hans": "已移除 \\(kind.name) 配置"
+  },
+  "已移除 \\(report.removed.count) 个 pkg 收据": {
+    "en": "Forgot \\(report.removed.count) pkg receipt(s)",
+    "zh-Hans": "已移除 \\(report.removed.count) 个 pkg 收据"
+  },
+  "已选 \\(ByteFormat.string(selectedBytes))": {
+    "en": "\\(ByteFormat.string(selectedBytes)) selected",
+    "zh-Hans": "已选 \\(ByteFormat.string(selectedBytes))"
+  },
+  "已选 \\(model.selectedLabel)": {
+    "en": "\\(model.selectedLabel) selected",
+    "zh-Hans": "已选 \\(model.selectedLabel)"
+  },
+  "已释放 \\(result.reclaimedLabel)": {
+    "en": "Reclaimed \\(result.reclaimedLabel)",
+    "zh-Hans": "已释放 \\(result.reclaimedLabel)"
+  },
+  "应用": {
+    "en": "Apps",
+    "zh-Hans": "应用"
+  },
+  "应用包": {
+    "en": "App bundle",
+    "zh-Hans": "应用包"
+  },
+  "应用包与 \\(app.leftovers.count) 项残留将移入废纸篓（\\(app.sizeLabel) + \\(app.leftoversLabel)），可在废纸篓恢复。": {
+    "en": "The bundle and \\(app.leftovers.count) leftover item(s) go to the Trash (\\(app.sizeLabel) + \\(app.leftoversLabel)) and can be restored.",
+    "zh-Hans": "应用包与 \\(app.leftovers.count) 项残留将移入废纸篓（\\(app.sizeLabel) + \\(app.leftoversLabel)），可在废纸篓恢复。"
+  },
+  "建议开启「完全磁盘访问权限」": {
+    "en": "Consider granting Full Disk Access",
+    "zh-Hans": "建议开启「完全磁盘访问权限」"
+  },
+  "开发缓存": {
+    "en": "Dev Caches",
+    "zh-Hans": "开发缓存"
+  },
+  "开发缓存、AI 残留与陈旧项目一览": {
+    "en": "Dev caches, AI leftovers and stale projects at a glance",
+    "zh-Hans": "开发缓存、AI 残留与陈旧项目一览"
+  },
+  "开发者": {
+    "en": "Developer",
+    "zh-Hans": "开发者"
+  },
+  "开机启动与后台服务": {
+    "en": "Startup & Background Services",
+    "zh-Hans": "开机启动与后台服务"
+  },
+  "引导": {
+    "en": "Preboot",
+    "zh-Hans": "引导"
+  },
+  "引擎不可用": {
+    "en": "Engine unavailable",
+    "zh-Hans": "引擎不可用"
+  },
+  "引擎就绪": {
+    "en": "Engine ready",
+    "zh-Hans": "引擎就绪"
+  },
+  "引擎状态": {
+    "en": "Engine Status",
+    "zh-Hans": "引擎状态"
+  },
+  "当前没有命中的项目。": {
+    "en": "Nothing matches the current policy.",
+    "zh-Hans": "当前没有命中的项目。"
+  },
+  "快速扫描": {
+    "en": "Quick Scan",
+    "zh-Hans": "快速扫描"
+  },
+  "恢复": {
+    "en": "Recovery",
+    "zh-Hans": "恢复"
+  },
+  "恢复分区": {
+    "en": "Recovery Partition",
+    "zh-Hans": "恢复分区"
+  },
+  "所有项目已移至废纸篓。": {
+    "en": "Everything was moved to the Trash.",
+    "zh-Hans": "所有项目已移至废纸篓。"
+  },
+  "打开 CleanX": {
+    "en": "Open CleanX",
+    "zh-Hans": "打开 CleanX"
+  },
+  "执行": {
+    "en": "Run",
+    "zh-Hans": "执行"
+  },
+  "执行无损合并": {
+    "en": "Merge losslessly",
+    "zh-Hans": "执行无损合并"
+  },
+  "扫描中": {
+    "en": "Scanning",
+    "zh-Hans": "扫描中"
+  },
+  "扫描中…": {
+    "en": "Scanning…",
+    "zh-Hans": "扫描中…"
+  },
+  "扫描后这里会按项目卡片展示构建产物与闲置天数。": {
+    "en": "After a scan, project cards show build artifacts and idle days.",
+    "zh-Hans": "扫描后这里会按项目卡片展示构建产物与闲置天数。"
+  },
+  "扫描失败": {
+    "en": "Scan failed",
+    "zh-Hans": "扫描失败"
+  },
+  "扫描开发缓存、AI 残留与陈旧项目，安全清理全部走废纸篓": {
+    "en": "Scan dev caches, AI leftovers and stale projects; everything goes to the Trash",
+    "zh-Hans": "扫描开发缓存、AI 残留与陈旧项目，安全清理全部走废纸篓"
+  },
+  "扫描重复": {
+    "en": "Scan duplicates",
+    "zh-Hans": "扫描重复"
+  },
+  "找出吃硬盘的僵尸项目": {
+    "en": "Find the projects eating your disk",
+    "zh-Hans": "找出吃硬盘的僵尸项目"
+  },
+  "技能包安装失败：\\(error.localizedDescription)": {
+    "en": "Skill install failed: \\(error.localizedDescription)",
+    "zh-Hans": "技能包安装失败：\\(error.localizedDescription)"
+  },
+  "把 CleanX 的 MCP Server 接入主流 AI 编程助手，之后用自然语言清理磁盘": {
+    "en": "Connect CleanX's MCP server to your AI assistants and clean up in natural language",
+    "zh-Hans": "把 CleanX 的 MCP Server 接入主流 AI 编程助手，之后用自然语言清理磁盘"
+  },
+  "拖拽安装": {
+    "en": "drag & drop",
+    "zh-Hans": "拖拽安装"
+  },
+  "按物理磁盘、APFS 容器与分区拆解空间，一眼看清谁在吃硬盘": {
+    "en": "Break space down by disk, APFS container and partition",
+    "zh-Hans": "按物理磁盘、APFS 容器与分区拆解空间，一眼看清谁在吃硬盘"
+  },
+  "按策略预演": {
+    "en": "Policy preview",
+    "zh-Hans": "按策略预演"
+  },
+  "按闲置阈值自动治理": {
+    "en": "Reclaim by idle threshold",
+    "zh-Hans": "按闲置阈值自动治理"
+  },
+  "按项目聚合构建产物，闲置越久越适合回收": {
+    "en": "Group build artifacts by project; the longer idle, the better the candidate",
+    "zh-Hans": "按项目聚合构建产物，闲置越久越适合回收"
+  },
+  "接入各家 AI 编程助手": {
+    "en": "Connect the major AI coding assistants",
+    "zh-Hans": "接入各家 AI 编程助手"
+  },
+  "搜索应用": {
+    "en": "Search apps",
+    "zh-Hans": "搜索应用"
+  },
+  "搜索路径、规则或厂商": {
+    "en": "Search paths, rules or vendors",
+    "zh-Hans": "搜索路径、规则或厂商"
+  },
+  "收起": {
+    "en": "Collapse",
+    "zh-Hans": "收起"
+  },
+  "数据": {
+    "en": "Data",
+    "zh-Hans": "数据"
+  },
+  "文件": {
+    "en": "Files",
+    "zh-Hans": "文件"
+  },
+  "无损去重": {
+    "en": "Lossless dedup",
+    "zh-Hans": "无损去重"
+  },
+  "无法启动清理引擎：\\(message)": {
+    "en": "Could not start the engine: \\(message)",
+    "zh-Hans": "无法启动清理引擎：\\(message)"
+  },
+  "无法解析引擎输出：\\(message)": {
+    "en": "Could not parse engine output: \\(message)",
+    "zh-Hans": "无法解析引擎输出：\\(message)"
+  },
+  "显示隐藏项": {
+    "en": "Show hidden",
+    "zh-Hans": "显示隐藏项"
+  },
+  "智能扫描": {
+    "en": "Smart Scan",
+    "zh-Hans": "智能扫描"
+  },
+  "暂无匹配项。": {
+    "en": "No matches.",
+    "zh-Hans": "暂无匹配项。"
+  },
+  "暂无审计记录。": {
+    "en": "No audit entries.",
+    "zh-Hans": "暂无审计记录。"
+  },
+  "更新": {
+    "en": "Update",
+    "zh-Hans": "更新"
+  },
+  "最小体积": {
+    "en": "Min size",
+    "zh-Hans": "最小体积"
+  },
+  "最近没动的项目": {
+    "en": "Projects untouched recently",
+    "zh-Hans": "最近没动的项目"
+  },
+  "未发现残留文件。": {
+    "en": "No leftover files found.",
+    "zh-Hans": "未发现残留文件。"
+  },
+  "未启用，不会自动处理任何内容": {
+    "en": "Disabled; nothing is handled automatically",
+    "zh-Hans": "未启用，不会自动处理任何内容"
+  },
+  "未找到清理引擎，无法写入配置": {
+    "en": "Cleanup engine not found; cannot write the config",
+    "zh-Hans": "未找到清理引擎，无法写入配置"
+  },
+  "未找到清理引擎，请重新构建应用": {
+    "en": "Cleanup engine not found; rebuild the app",
+    "zh-Hans": "未找到清理引擎，请重新构建应用"
+  },
+  "未找到清理引擎，请重新构建应用或设置 CLEANX_CLI。": {
+    "en": "Cleanup engine not found; rebuild the app or set CLEANX_CLI.",
+    "zh-Hans": "未找到清理引擎，请重新构建应用或设置 CLEANX_CLI。"
+  },
+  "未授权时部分受保护容器会被跳过。CleanX 纯本地运行、零遥测。": {
+    "en": "Without it some protected containers are skipped. CleanX runs entirely locally with zero telemetry.",
+    "zh-Hans": "未授权时部分受保护容器会被跳过。CleanX 纯本地运行、零遥测。"
+  },
+  "未检测": {
+    "en": "Not detected",
+    "zh-Hans": "未检测"
+  },
+  "未能移除 pkg 收据": {
+    "en": "Could not forget the pkg receipt",
+    "zh-Hans": "未能移除 pkg 收据"
+  },
+  "未选择": {
+    "en": "Nothing selected",
+    "zh-Hans": "未选择"
+  },
+  "本次扫描没有发现值得清理的内容，可以切换扫描范围或添加自定义目录。": {
+    "en": "Nothing worth cleaning this time. Try another scope or add a custom directory.",
+    "zh-Hans": "本次扫描没有发现值得清理的内容，可以切换扫描范围或添加自定义目录。"
+  },
+  "构建产物": {
+    "en": "Build Artifacts",
+    "zh-Hans": "构建产物"
+  },
+  "查看": {
+    "en": "View",
+    "zh-Hans": "查看"
+  },
+  "查看残留文件": {
+    "en": "View leftovers",
+    "zh-Hans": "查看残留文件"
+  },
+  "查看该磁盘的目录详情": {
+    "en": "View this disk's directory details",
+    "zh-Hans": "查看该磁盘的目录详情"
+  },
+  "查看详情": {
+    "en": "Details",
+    "zh-Hans": "查看详情"
+  },
+  "检测": {
+    "en": "Check",
+    "zh-Hans": "检测"
+  },
+  "模型厂商参与自动清理": {
+    "en": "Vendors in auto-clean",
+    "zh-Hans": "模型厂商参与自动清理"
+  },
+  "模型文件": {
+    "en": "Model files",
+    "zh-Hans": "模型文件"
+  },
+  "正在扫描…": {
+    "en": "Scanning…",
+    "zh-Hans": "正在扫描…"
+  },
+  "正在扫描应用": {
+    "en": "Scanning applications",
+    "zh-Hans": "正在扫描应用"
+  },
+  "正在扫描磁盘": {
+    "en": "Scanning disk",
+    "zh-Hans": "正在扫描磁盘"
+  },
+  "正在移至废纸篓…": {
+    "en": "Moving to Trash…",
+    "zh-Hans": "正在移至废纸篓…"
+  },
+  "正在读取 Applications 目录、pkg 收据与残留文件。": {
+    "en": "Reading /Applications, pkg receipts and leftovers.",
+    "zh-Hans": "正在读取 Applications 目录、pkg 收据与残留文件。"
+  },
+  "正在读取存储结构": {
+    "en": "Reading storage layout",
+    "zh-Hans": "正在读取存储结构"
+  },
+  "正在读取引擎状态…": {
+    "en": "Reading engine status…",
+    "zh-Hans": "正在读取引擎状态…"
+  },
+  "残留 \\(app.leftoversLabel)": {
+    "en": "Leftovers \\(app.leftoversLabel)",
+    "zh-Hans": "残留 \\(app.leftoversLabel)"
+  },
+  "没有匹配的应用。": {
+    "en": "No matching apps.",
+    "zh-Hans": "没有匹配的应用。"
+  },
+  "没有匹配的项目": {
+    "en": "No matching projects",
+    "zh-Hans": "没有匹配的项目"
+  },
+  "没有可见条目（可开启「显示隐藏项」）": {
+    "en": "No visible entries (turn on “Show hidden”)",
+    "zh-Hans": "没有可见条目（可开启「显示隐藏项」）"
+  },
+  "添加": {
+    "en": "Add",
+    "zh-Hans": "添加"
+  },
+  "清理中…": {
+    "en": "Cleaning…",
+    "zh-Hans": "清理中…"
+  },
+  "清理中断": {
+    "en": "Cleaning stopped",
+    "zh-Hans": "清理中断"
+  },
+  "清理完成": {
+    "en": "Cleanup complete",
+    "zh-Hans": "清理完成"
+  },
+  "清理引擎退出码 \\(process.terminationStatus)": {
+    "en": "Engine exited with code \\(process.terminationStatus)",
+    "zh-Hans": "清理引擎退出码 \\(process.terminationStatus)"
+  },
+  "清理所选": {
+    "en": "Clean Selected",
+    "zh-Hans": "清理所选"
+  },
+  "点击「分析」统计应用、个人文件、资源库与开发者缓存的空间构成。": {
+    "en": "Click “Analyze” to break down apps, personal files, Library and developer caches.",
+    "zh-Hans": "点击「分析」统计应用、个人文件、资源库与开发者缓存的空间构成。"
+  },
+  "点击「扫描重复」预览可无损释放的空间。": {
+    "en": "Click “Scan duplicates” to preview what can be reclaimed losslessly.",
+    "zh-Hans": "点击「扫描重复」预览可无损释放的空间。"
+  },
+  "点击「重新读取」加载磁盘、容器与分区信息。": {
+    "en": "Click “Reload” to load disks, containers and partitions.",
+    "zh-Hans": "点击「重新读取」加载磁盘、容器与分区信息。"
+  },
+  "点击右上角「扫描」或按 ⌘R，找出可以安全回收的空间。": {
+    "en": "Click “Scan” or press ⌘R to find space you can safely reclaim.",
+    "zh-Hans": "点击右上角「扫描」或按 ⌘R，找出可以安全回收的空间。"
+  },
+  "点击右上角「智能扫描」后，这里会按项目卡片展示构建产物与闲置天数。": {
+    "en": "Run a Smart Scan to see project cards with artifacts and idle days.",
+    "zh-Hans": "点击右上角「智能扫描」后，这里会按项目卡片展示构建产物与闲置天数。"
+  },
+  "点击启用": {
+    "en": "Click to enable",
+    "zh-Hans": "点击启用"
+  },
+  "点击禁用": {
+    "en": "Click to disable",
+    "zh-Hans": "点击禁用"
+  },
+  "点击空间构成或排行中的目录，查看文件数、目录数、隐藏文件与大小": {
+    "en": "Click a directory in the breakdown or ranking to see file, directory, hidden and size stats",
+    "zh-Hans": "点击空间构成或排行中的目录，查看文件数、目录数、隐藏文件与大小"
+  },
+  "物理容量 \\(overview.physicalLabel) · 已用 \\(overview.usedLabel)": {
+    "en": "Capacity \\(overview.physicalLabel) · used \\(overview.usedLabel)",
+    "zh-Hans": "物理容量 \\(overview.physicalLabel) · 已用 \\(overview.usedLabel)"
+  },
+  "理论可省": {
+    "en": "Theoretical saving",
+    "zh-Hans": "理论可省"
+  },
+  "用 APFS clonefile 合并重复权重，不删除任何文件": {
+    "en": "Merge duplicate weights with APFS clonefile; no files are deleted",
+    "zh-Hans": "用 APFS clonefile 合并重复权重，不删除任何文件"
+  },
+  "用户": {
+    "en": "User",
+    "zh-Hans": "用户"
+  },
+  "疑似重复组": {
+    "en": "Duplicate groups",
+    "zh-Hans": "疑似重复组"
+  },
+  "登录项": {
+    "en": "Login Items",
+    "zh-Hans": "登录项"
+  },
+  "目录": {
+    "en": "Directories",
+    "zh-Hans": "目录"
+  },
+  "目录详情": {
+    "en": "Directory Details",
+    "zh-Hans": "目录详情"
+  },
+  "磁盘": {
+    "en": "Disk",
+    "zh-Hans": "磁盘"
+  },
+  "磁盘、容器与分区拆解": {
+    "en": "Disks, containers and partitions",
+    "zh-Hans": "磁盘、容器与分区拆解"
+  },
+  "磁盘体检": {
+    "en": "Disk Checkup",
+    "zh-Hans": "磁盘体检"
+  },
+  "磁盘可用空间偏低，建议执行一次智能扫描。": {
+    "en": "Disk space is low; consider running a Smart Scan.",
+    "zh-Hans": "磁盘可用空间偏低，建议执行一次智能扫描。"
+  },
+  "磁盘很干净": {
+    "en": "Your disk looks clean",
+    "zh-Hans": "磁盘很干净"
+  },
+  "移入废纸篓": {
+    "en": "Move to Trash",
+    "zh-Hans": "移入废纸篓"
+  },
+  "移入废纸篓…": {
+    "en": "Move to Trash…",
+    "zh-Hans": "移入废纸篓…"
+  },
+  "移至废纸篓": {
+    "en": "Moved to Trash",
+    "zh-Hans": "移至废纸篓"
+  },
+  "移除": {
+    "en": "Remove",
+    "zh-Hans": "移除"
+  },
+  "移除 pkg 收据": {
+    "en": "Forget pkg receipt",
+    "zh-Hans": "移除 pkg 收据"
+  },
+  "空目录": {
+    "en": "Empty directory",
+    "zh-Hans": "空目录"
+  },
+  "空间构成": {
+    "en": "Space Breakdown",
+    "zh-Hans": "空间构成"
+  },
+  "简体中文": {
+    "en": "Chinese (Simplified)",
+    "zh-Hans": "简体中文"
+  },
+  "系统": {
+    "en": "System",
+    "zh-Hans": "系统"
+  },
+  "系统设置管理": {
+    "en": "Managed in System Settings",
+    "zh-Hans": "系统设置管理"
+  },
+  "自动执行": {
+    "en": "Automatic",
+    "zh-Hans": "自动执行"
+  },
+  "自动清理": {
+    "en": "Automation",
+    "zh-Hans": "自动清理"
+  },
+  "自动清理完成": {
+    "en": "Auto-clean finished",
+    "zh-Hans": "自动清理完成"
+  },
+  "自动清理没有匹配项": {
+    "en": "Auto-clean found nothing to do",
+    "zh-Hans": "自动清理没有匹配项"
+  },
+  "自动清理的三条硬性约束": {
+    "en": "Three hard limits of auto-clean",
+    "zh-Hans": "自动清理的三条硬性约束"
+  },
+  "自定义项目目录": {
+    "en": "Custom Project Directories",
+    "zh-Hans": "自定义项目目录"
+  },
+  "虚拟内存": {
+    "en": "Swap",
+    "zh-Hans": "虚拟内存"
+  },
+  "识别到项目": {
+    "en": "Projects found",
+    "zh-Hans": "识别到项目"
+  },
+  "请先退出应用": {
+    "en": "Quit the app first",
+    "zh-Hans": "请先退出应用"
+  },
+  "读取中…": {
+    "en": "Loading…",
+    "zh-Hans": "读取中…"
+  },
+  "读取启动项": {
+    "en": "Load startup items",
+    "zh-Hans": "读取启动项"
+  },
+  "读取设置…": {
+    "en": "Loading settings…",
+    "zh-Hans": "读取设置…"
+  },
+  "资源库": {
+    "en": "Library",
+    "zh-Hans": "资源库"
+  },
+  "超过 \\(policy.thresholdLabel) 且不小于 \\(policy.minSizeMb) MB 时自动移入废纸篓": {
+    "en": "Moved to Trash after \\(policy.thresholdLabel) idle and at least \\(policy.minSizeMb) MB",
+    "zh-Hans": "超过 \\(policy.thresholdLabel) 且不小于 \\(policy.minSizeMb) MB 时自动移入废纸篓"
+  },
+  "超过 \\(policy.thresholdLabel) 时在扫描结果中提示": {
+    "en": "Flagged in scan results after \\(policy.thresholdLabel) idle",
+    "zh-Hans": "超过 \\(policy.thresholdLabel) 时在扫描结果中提示"
+  },
+  "跟随系统": {
+    "en": "Follow System",
+    "zh-Hans": "跟随系统"
+  },
+  "软件卸载": {
+    "en": "Uninstaller",
+    "zh-Hans": "软件卸载"
+  },
+  "运行中": {
+    "en": "Running",
+    "zh-Hans": "运行中"
+  },
+  "近期仍在使用": {
+    "en": "Recently active",
+    "zh-Hans": "近期仍在使用"
+  },
+  "还没有扫描结果": {
+    "en": "No scan results yet",
+    "zh-Hans": "还没有扫描结果"
+  },
+  "还没有选中的目录。": {
+    "en": "No directory selected yet.",
+    "zh-Hans": "还没有选中的目录。"
+  },
+  "退出 CleanX": {
+    "en": "Quit CleanX",
+    "zh-Hans": "退出 CleanX"
+  },
+  "选择需要扫描陈旧构建产物的代码根目录": {
+    "en": "Choose a code root to scan for stale build artifacts",
+    "zh-Hans": "选择需要扫描陈旧构建产物的代码根目录"
+  },
+  "配置文件格式异常，已停止写入：\\(path)": {
+    "en": "Malformed config, write aborted: \\(path)",
+    "zh-Hans": "配置文件格式异常，已停止写入：\\(path)"
+  },
+  "释放 \\(result.reclaimedLabel) · \\(result.moved.count) 项已移入废纸篓": {
+    "en": "\\(result.reclaimedLabel) reclaimed · \\(result.moved.count) item(s) moved to the Trash",
+    "zh-Hans": "释放 \\(result.reclaimedLabel) · \\(result.moved.count) 项已移入废纸篓"
+  },
+  "重建 \\(item.rebuildLabel)": {
+    "en": "Rebuild \\(item.rebuildLabel)",
+    "zh-Hans": "重建 \\(item.rebuildLabel)"
+  },
+  "重新写入": {
+    "en": "Rewrite",
+    "zh-Hans": "重新写入"
+  },
+  "重新安装": {
+    "en": "Reinstall",
+    "zh-Hans": "重新安装"
+  },
+  "重新扫描": {
+    "en": "Rescan",
+    "zh-Hans": "重新扫描"
+  },
+  "重新检测权限状态": {
+    "en": "Re-check permission",
+    "zh-Hans": "重新检测权限状态"
+  },
+  "重新读取": {
+    "en": "Reload",
+    "zh-Hans": "重新读取"
+  },
+  "闲置阈值": {
+    "en": "Idle threshold",
+    "zh-Hans": "闲置阈值"
+  },
+  "陈旧项目": {
+    "en": "Stale Projects",
+    "zh-Hans": "陈旧项目"
+  },
+  "隐藏文件": {
+    "en": "Hidden files",
+    "zh-Hans": "隐藏文件"
+  },
+  "需确认": {
+    "en": "Review",
+    "zh-Hans": "需确认"
+  },
+  "项目目录": {
+    "en": "Project Directories",
+    "zh-Hans": "项目目录"
+  },
+  "项目雷达": {
+    "en": "Project Radar",
+    "zh-Hans": "项目雷达"
+  },
+  "预览": {
+    "en": "Preview",
+    "zh-Hans": "预览"
+  },
+  "默认扫描 ~/Projects、~/Code、~/dev 等目录，可追加其他代码根目录。": {
+    "en": "Scans ~/Projects, ~/Code, ~/dev by default; add more code roots here.",
+    "zh-Hans": "默认扫描 ~/Projects、~/Code、~/dev 等目录，可追加其他代码根目录。"
+  }
+}

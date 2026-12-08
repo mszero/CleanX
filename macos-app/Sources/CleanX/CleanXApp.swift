@@ -10,6 +10,7 @@ struct CleanXApp: App {
     var body: some Scene {
         WindowGroup("CleanX", id: "main") {
             RootView(permissions: permissions)
+                .id(model.languageEpoch)
                 .environment(model)
                 .environment(monitor)
                 .frame(minWidth: 1080, minHeight: 700)
@@ -52,7 +53,7 @@ struct MenuBarPanel: View {
             DiskPulseView()
             Divider()
             if monitor.isLow {
-                Text("磁盘可用空间偏低，建议执行一次智能扫描。")
+                Text(L("磁盘可用空间偏低，建议执行一次智能扫描。"))
                     .font(.caption)
                     .foregroundStyle(Theme.warn)
             }
@@ -60,7 +61,7 @@ struct MenuBarPanel: View {
                 openWindow(id: "main")
                 NSApp.activate(ignoringOtherApps: true)
             } label: {
-                Label("打开 CleanX", systemImage: "macwindow")
+                Label(L("打开 CleanX"), systemImage: "macwindow")
             }
             .buttonStyle(MenuRowStyle())
             Button {
@@ -74,7 +75,7 @@ struct MenuBarPanel: View {
             Button {
                 NSApplication.shared.terminate(nil)
             } label: {
-                Label("退出 CleanX", systemImage: "power")
+                Label(L("退出 CleanX"), systemImage: "power")
             }
             .buttonStyle(PlainMenuRowStyle())
         }

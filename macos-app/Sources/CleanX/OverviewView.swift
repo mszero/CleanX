@@ -156,7 +156,7 @@ struct CategorySection: View {
                     Text("\(Int(share * 100))%")
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.tertiary)
-                    Button("全选 / 取消") {
+                    Button(L("全选 / 取消")) {
                         model.selectAll(in: category)
                     }
                     .buttonStyle(GhostButtonStyle(tint: category.tint))
@@ -255,7 +255,7 @@ struct ItemRow: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
-                .help("在 Finder 中显示")
+                .help(L("在 Finder 中显示"))
             }
         }
         .padding(.horizontal, 13)
@@ -277,23 +277,23 @@ struct RootsCard: View {
         Surface {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Label("自定义项目目录", systemImage: "folder.badge.plus")
+                    Label(L("自定义项目目录"), systemImage: "folder.badge.plus")
                         .font(.system(size: 13, weight: .semibold))
                     Spacer()
                     Button {
                         chooseDirectory()
                     } label: {
-                        Label("添加", systemImage: "plus")
+                        Label(L("添加"), systemImage: "plus")
                     }
                     .buttonStyle(GhostButtonStyle())
                     .controlSize(.small)
                 }
-                Text("默认扫描 ~/Projects、~/Code、~/dev 等目录，可追加其他代码根目录。")
+                Text(L("默认扫描 ~/Projects、~/Code、~/dev 等目录，可追加其他代码根目录。"))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                 let roots = model.settings?.scanRoots ?? []
                 if roots.isEmpty {
-                    Text("尚未添加")
+                    Text(L("尚未添加"))
                         .font(.caption)
                         .foregroundStyle(.tertiary)
                 } else {

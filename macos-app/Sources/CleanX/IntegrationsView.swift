@@ -22,9 +22,9 @@ struct IntegrationsView: View {
                     subtitle: "把 CleanX 的 MCP Server 接入主流 AI 编程助手，之后用自然语言清理磁盘"
                 ) {
                     Picker("", selection: $filter) {
-                        Text("全部").tag(AgentFilter.all)
-                        Text("已安装").tag(AgentFilter.detected)
-                        Text("已接入").tag(AgentFilter.installed)
+                        Text(L("全部")).tag(AgentFilter.all)
+                        Text(L("已安装")).tag(AgentFilter.detected)
+                        Text(L("已接入")).tag(AgentFilter.installed)
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
@@ -88,16 +88,16 @@ struct IntegrationsView: View {
                     .frame(width: 32, height: 32)
                     .background(Theme.ai.opacity(0.12), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Agent 技能包")
+                    Text(L("Agent 技能包"))
                         .font(.system(size: 13, weight: .semibold))
-                    Text("安装到 ~/.claude/skills/cleanx，Claude Code 会在磁盘告警时自动调用")
+                    Text(L("安装到 ~/.claude/skills/cleanx，Claude Code 会在磁盘告警时自动调用"))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
                 Spacer()
                 if SkillInstaller.isInstalled {
-                    Label("已安装", systemImage: "checkmark.circle.fill")
+                    Label(L("已安装"), systemImage: "checkmark.circle.fill")
                         .font(.caption2)
                         .foregroundStyle(Theme.safe)
                 }
@@ -119,9 +119,9 @@ struct IntegrationsView: View {
                         .frame(width: 24, height: 24)
                         .background(Theme.ai.opacity(0.12), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("AI 模型无损去重")
+                        Text(L("AI 模型无损去重"))
                             .font(.system(size: 13, weight: .semibold))
-                        Text("用 APFS clonefile 合并重复权重，不删除任何文件")
+                        Text(L("用 APFS clonefile 合并重复权重，不删除任何文件"))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
@@ -129,7 +129,7 @@ struct IntegrationsView: View {
                     Button {
                         Task { await model.analyzeModels() }
                     } label: {
-                        Label("扫描重复", systemImage: "magnifyingglass")
+                        Label(L("扫描重复"), systemImage: "magnifyingglass")
                     }
                     .buttonStyle(GhostButtonStyle(tint: Theme.ai))
                     .disabled(model.dedupRunning)
@@ -158,14 +158,14 @@ struct IntegrationsView: View {
                             .foregroundStyle(.secondary)
                     }
                     if report.dryRun && !report.actions.isEmpty {
-                        Button("执行无损合并") {
+                        Button(L("执行无损合并")) {
                             Task { await model.deduplicateModels() }
                         }
                         .buttonStyle(PrimaryButtonStyle(tint: Theme.ai))
                         .disabled(model.dedupRunning)
                     }
                 } else {
-                    Text("点击「扫描重复」预览可无损释放的空间。")
+                    Text(L("点击「扫描重复」预览可无损释放的空间。"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -183,9 +183,9 @@ struct IntegrationsView: View {
                         .frame(width: 24, height: 24)
                         .background(Theme.project.opacity(0.12), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("审计日志")
+                        Text(L("审计日志"))
                             .font(.system(size: 13, weight: .semibold))
-                        Text("~/.cleanx/audit.jsonl，记录界面、CLI 与 AI Agent 的每次操作")
+                        Text(L("~/.cleanx/audit.jsonl，记录界面、CLI 与 AI Agent 的每次操作"))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
@@ -193,14 +193,14 @@ struct IntegrationsView: View {
                     Button {
                         Task { await model.refreshAudit() }
                     } label: {
-                        Label("刷新", systemImage: "arrow.clockwise")
+                        Label(L("刷新"), systemImage: "arrow.clockwise")
                     }
                     .buttonStyle(.plain)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 }
                 if model.auditEntries.isEmpty {
-                    Text("暂无审计记录。")
+                    Text(L("暂无审计记录。"))
                         .font(.caption)
                         .foregroundStyle(.tertiary)
                 } else {
@@ -234,7 +234,7 @@ struct IntegrationsView: View {
         Surface {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Label("引擎状态", systemImage: "gearshape.2.fill")
+                    Label(L("引擎状态"), systemImage: "gearshape.2.fill")
                         .font(.system(size: 13, weight: .semibold))
                     Spacer()
                     Text("v\(model.engineVersion)")
@@ -246,7 +246,7 @@ struct IntegrationsView: View {
                     Button {
                         Task { await model.refreshDoctor() }
                     } label: {
-                        Label("检测", systemImage: "arrow.clockwise")
+                        Label(L("检测"), systemImage: "arrow.clockwise")
                     }
                     .buttonStyle(.plain)
                     .font(.caption)
@@ -301,15 +301,15 @@ struct AgentCard: View {
                     .foregroundStyle(agentTint)
                 Spacer()
                 if status == .installed {
-                    Label("已接入", systemImage: "checkmark.circle.fill")
+                    Label(L("已接入"), systemImage: "checkmark.circle.fill")
                         .font(.system(size: 9.5, weight: .medium))
                         .foregroundStyle(Theme.safe)
                 } else if detected {
-                    Text("已安装")
+                    Text(L("已安装"))
                         .font(.system(size: 9.5))
                         .foregroundStyle(.secondary)
                 } else {
-                    Text("未检测")
+                    Text(L("未检测"))
                         .font(.system(size: 9.5))
                         .foregroundStyle(.tertiary)
                 }
@@ -332,7 +332,7 @@ struct AgentCard: View {
                 .buttonStyle(GhostButtonStyle(tint: agentTint))
                 .controlSize(.small)
                 if status == .installed {
-                    Button("移除") {
+                    Button(L("移除")) {
                         model.uninstallAgent(agent)
                     }
                     .buttonStyle(.plain)

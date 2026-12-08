@@ -26,6 +26,8 @@
 		B00000000000000000000076 /* StorageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000076 /* StorageView.swift */; };
 		B00000000000000000000077 /* AppsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000077 /* AppsView.swift */; };
 		B00000000000000000000078 /* AppDetailSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000078 /* AppDetailSheet.swift */; };
+		B00000000000000000000079 /* Localization.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000079 /* Localization.swift */; };
+		B0000000000000000000007A /* Localization.json in Resources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000007A /* Localization.json */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -52,6 +54,8 @@
 		F00000000000000000000076 /* StorageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StorageView.swift; sourceTree = "<group>"; };
 		F00000000000000000000077 /* AppsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppsView.swift; sourceTree = "<group>"; };
 		F00000000000000000000078 /* AppDetailSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDetailSheet.swift; sourceTree = "<group>"; };
+		F00000000000000000000079 /* Localization.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Localization.swift; sourceTree = "<group>"; };
+		F0000000000000000000007A /* Localization.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = Resources/Localization.json; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -78,6 +82,7 @@
 			isa = PBXGroup;
 			children = (
 				F00000000000000000000064 /* CleanXApp.swift */,
+				F00000000000000000000079 /* Localization.swift */,
 				F00000000000000000000078 /* AppDetailSheet.swift */,
 
 				F00000000000000000000075 /* StorageModels.swift */,
@@ -112,6 +117,7 @@
 				F00000000000000000000002 /* Info.plist */,
 				F00000000000000000000003 /* CleanX.entitlements */,
 				F00000000000000000000004 /* Assets.xcassets */,
+				F0000000000000000000007A /* Localization.json */,
 				A00000000000000000000001 /* Version.xcconfig */,
 			);
 			sourceTree = "<group>";
@@ -184,6 +190,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				B00000000000000000000005 /* Assets.xcassets in Resources */,
+				B0000000000000000000007A /* Localization.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -217,6 +224,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				B00000000000000000000064 /* CleanXApp.swift in Sources */,
+				B00000000000000000000079 /* Localization.swift in Sources */,
 				B00000000000000000000078 /* AppDetailSheet.swift in Sources */,
 
 				B00000000000000000000075 /* StorageModels.swift in Sources */,

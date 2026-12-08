@@ -35,7 +35,7 @@ struct AppDetailSheet: View {
                             .padding(.vertical, 2)
                             .background(Color.primary.opacity(0.05), in: Capsule())
                         if app.running {
-                            Text("运行中")
+                            Text(L("运行中"))
                                 .font(.system(size: 9, weight: .medium))
                                 .foregroundStyle(Theme.warn)
                         }
@@ -51,7 +51,7 @@ struct AppDetailSheet: View {
                     Text(ByteFormat.string(totalBytes))
                         .font(.system(size: 22, weight: .bold, design: .rounded))
                         .monospacedDigit()
-                    Text("含残留")
+                    Text(L("含残留"))
                         .font(.system(size: 9.5))
                         .foregroundStyle(.secondary)
                 }
@@ -61,7 +61,7 @@ struct AppDetailSheet: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Text("应用包")
+                    Text(L("应用包"))
                         .font(.system(size: 11.5, weight: .semibold))
                     Spacer()
                     Text(ByteFormat.string(app.bytes))
@@ -84,7 +84,7 @@ struct AppDetailSheet: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Text("关联文件与残留")
+                    Text(L("关联文件与残留"))
                         .font(.system(size: 11.5, weight: .semibold))
                     Spacer()
                     Text("\(app.leftovers.count) 项 · \(app.leftoversLabel)")
@@ -92,7 +92,7 @@ struct AppDetailSheet: View {
                         .foregroundStyle(.secondary)
                 }
                 if app.leftovers.isEmpty {
-                    Text("未发现残留文件。")
+                    Text(L("未发现残留文件。"))
                         .font(.system(size: 10.5))
                         .foregroundStyle(.tertiary)
                         .padding(.vertical, 6)
@@ -128,7 +128,7 @@ struct AppDetailSheet: View {
 
             if !app.receiptIds.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("pkg 收据")
+                    Text(L("pkg 收据"))
                         .font(.system(size: 11.5, weight: .semibold))
                     ForEach(app.receiptIds, id: \.self) { receipt in
                         Text(receipt)
@@ -142,17 +142,17 @@ struct AppDetailSheet: View {
             Spacer(minLength: 0)
 
             HStack(spacing: 8) {
-                Text("卸载会把应用包与上述残留一并移入废纸篓。")
+                Text(L("卸载会把应用包与上述残留一并移入废纸篓。"))
                     .font(.system(size: 10))
                     .foregroundStyle(.tertiary)
                 Spacer()
                 if !app.receiptIds.isEmpty {
-                    Button("移除 pkg 收据") { onForget() }
+                    Button(L("移除 pkg 收据")) { onForget() }
                         .buttonStyle(GhostButtonStyle(tint: Theme.ai))
                 }
-                Button("在 Finder 显示") { reveal(app.path) }
+                Button(L("在 Finder 显示")) { reveal(app.path) }
                     .buttonStyle(GhostButtonStyle())
-                Button("取消", action: onClose)
+                Button(L("取消"), action: onClose)
                     .buttonStyle(GhostButtonStyle())
                 Button(app.running ? "请先退出应用" : "卸载") {
                     onUninstall()
@@ -185,7 +185,7 @@ struct AppDetailSheet: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(.tertiary)
-        .help("在 Finder 中显示")
+        .help(L("在 Finder 中显示"))
     }
 
     private func reveal(_ path: String) {

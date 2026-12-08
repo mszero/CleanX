@@ -16,7 +16,7 @@ struct StorageView: View {
                     Button {
                         Task { await model.loadStorage() }
                     } label: {
-                        Label("重新读取", systemImage: "arrow.clockwise")
+                        Label(L("重新读取"), systemImage: "arrow.clockwise")
                     }
                     .buttonStyle(GhostButtonStyle())
                     .disabled(model.storageLoading)
@@ -58,7 +58,7 @@ struct DiskOverviewCard: View {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(alignment: .bottom) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("全部磁盘")
+                        Text(L("全部磁盘"))
                             .font(.system(size: 13, weight: .semibold))
                         Text("物理容量 \(overview.physicalLabel) · 已用 \(overview.usedLabel)")
                             .font(.caption)
@@ -186,7 +186,7 @@ struct DiskRow: View {
                         Task { await model.loadUsageDetail(path: target) }
                     } label: {
                         HStack(spacing: 3) {
-                            Text("查看")
+                            Text(L("查看"))
                                 .font(.system(size: 10))
                             Image(systemName: "chevron.right")
                                 .font(.system(size: 8, weight: .bold))
@@ -198,7 +198,7 @@ struct DiskRow: View {
                         .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
-                    .help("查看该磁盘的目录详情")
+                    .help(L("查看该磁盘的目录详情"))
                 }
             }
             PartitionBar(disk: disk, overview: overview)
@@ -258,7 +258,7 @@ struct ContainerSection: View {
                     Image(systemName: "square.stack.3d.up.fill")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(Theme.accent)
-                    Text("APFS 容器与分区")
+                    Text(L("APFS 容器与分区"))
                         .font(.system(size: 13, weight: .semibold))
                     Spacer()
                     Text("\(overview.containers.count) 个容器")
@@ -347,7 +347,7 @@ struct CategoryUsageSection: View {
                     Image(systemName: "chart.bar.fill")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(Theme.project)
-                    Text("空间构成")
+                    Text(L("空间构成"))
                         .font(.system(size: 13, weight: .semibold))
                     if model.usageDetailLoading {
                         ProgressView().controlSize(.mini)
@@ -356,7 +356,7 @@ struct CategoryUsageSection: View {
                     Button {
                         Task { await model.loadUsage() }
                     } label: {
-                        Label("分析", systemImage: "sparkle.magnifyingglass")
+                        Label(L("分析"), systemImage: "sparkle.magnifyingglass")
                     }
                     .buttonStyle(GhostButtonStyle(tint: Theme.project))
                     .controlSize(.small)
@@ -372,7 +372,7 @@ struct CategoryUsageSection: View {
                             .foregroundStyle(.tertiary)
                     }
                 } else {
-                    Text("点击「分析」统计应用、个人文件、资源库与开发者缓存的空间构成。")
+                    Text(L("点击「分析」统计应用、个人文件、资源库与开发者缓存的空间构成。"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -453,7 +453,7 @@ struct UsageRankSection: View {
                         Image(systemName: "list.number")
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(Theme.warn)
-                        Text("占用排行")
+                        Text(L("占用排行"))
                             .font(.system(size: 13, weight: .semibold))
                         Spacer()
                         Text("前 \(min(usage.largestFiles.count, 12)) 项")
@@ -515,9 +515,9 @@ struct UsageDetailSection: View {
                         .frame(width: 24, height: 24)
                         .background(Theme.project.opacity(0.12), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("目录详情")
+                        Text(L("目录详情"))
                             .font(.system(size: 13, weight: .semibold))
-                        Text("点击空间构成或排行中的目录，查看文件数、目录数、隐藏文件与大小")
+                        Text(L("点击空间构成或排行中的目录，查看文件数、目录数、隐藏文件与大小"))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
@@ -535,7 +535,7 @@ struct UsageDetailSection: View {
                         Button {
                             Task { await model.toggleUsageDetail(nil) }
                         } label: {
-                            Label("收起", systemImage: "chevron.up")
+                            Label(L("收起"), systemImage: "chevron.up")
                         }
                         .buttonStyle(GhostButtonStyle(tint: Theme.project))
                         .controlSize(.small)
@@ -547,7 +547,7 @@ struct UsageDetailSection: View {
                     Divider()
                     rows(detail)
                 } else {
-                    Text("还没有选中的目录。")
+                    Text(L("还没有选中的目录。"))
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                 }
@@ -598,9 +598,9 @@ struct UsageDetailSection: View {
         }
         return VStack(spacing: 0) {
             HStack(spacing: 8) {
-                Text("名称")
+                Text(L("名称"))
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Text("大小")
+                Text(L("大小"))
                     .frame(width: 90, alignment: .trailing)
             }
             .font(.system(size: 9.5, weight: .medium))
@@ -655,7 +655,7 @@ struct UsagePathRow: View {
                 .help(entry.path)
             Spacer()
             if isDirectory {
-                Text("查看")
+                Text(L("查看"))
                     .font(.system(size: 9))
                     .foregroundStyle(Theme.project)
                     .opacity(hovering ? 1 : 0.55)

@@ -148,7 +148,7 @@ struct ProjectCard: View {
             }
 
             HStack(spacing: 8) {
-                Button("在 Finder 显示") {
+                Button(L("在 Finder 显示")) {
                     model.revealInFinder(group.root)
                 }
                 .buttonStyle(.plain)

@@ -169,11 +169,48 @@ struct Sidebar: View {
             DiskGauge(free: monitor.freeBytes, total: monitor.totalBytes)
                 .padding(.horizontal, 12)
                 .padding(.bottom, 10)
+            languagePicker
+                .padding(.horizontal, 12)
             engineFooter
                 .padding(.horizontal, 12)
                 .padding(.bottom, 14)
         }
         .background(Color(nsColor: .underPageBackgroundColor).opacity(0.55))
+    }
+
+    private var languagePicker: some View {
+        Menu {
+            ForEach(Language.allCases) { language in
+                Button {
+                    Localizer.language = language
+                    model.languageEpoch += 1
+                } label: {
+                    if Localizer.language == language {
+                        Label(language.title, systemImage: "checkmark")
+                    } else {
+                        Text(language.title)
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "globe")
+                    .font(.system(size: 9.5))
+                Text(shortLanguage)
+                    .font(.system(size: 9.5))
+                Spacer()
+            }
+            .foregroundStyle(.tertiary)
+            .padding(.horizontal, 4)
+            .contentShape(Rectangle())
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var shortLanguage: String {
+        Localizer.resolvedCode == "zh-Hans" ? "简体中文" : "English"
     }
 
     private var engineFooter: some View {
@@ -185,7 +222,7 @@ struct Sidebar: View {
                 .font(.system(size: 9.5))
                 .foregroundStyle(.tertiary)
             Spacer()
-            Text("⌘R 扫描")
+            Text(L("⌘R 扫描"))
                 .font(.system(size: 9.5))
                 .foregroundStyle(.tertiary)
         }
@@ -240,7 +277,7 @@ struct DiskGauge: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Label("磁盘", systemImage: "internaldrive.fill")
+                Label(L("磁盘"), systemImage: "internaldrive.fill")
                     .font(.system(size: 9.5, weight: .medium))
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -343,7 +380,7 @@ struct StatusBar: View {
                 Button {
                     model.copySession()
                 } label: {
-                    Label("复制 CLI", systemImage: "terminal")
+                    Label(L("复制 CLI"), systemImage: "terminal")
                         .font(.system(size: 10.5))
                         .foregroundStyle(.secondary)
                 }
@@ -389,7 +426,7 @@ struct EngineWarning: View {
             Image(systemName: "exclamationmark.triangle.fill")
                 .font(.system(size: 11))
                 .foregroundStyle(Theme.warn)
-            Text("未找到清理引擎，请重新构建应用或设置 CLEANX_CLI。")
+            Text(L("未找到清理引擎，请重新构建应用或设置 CLEANX_CLI。"))
                 .font(.system(size: 11))
             Spacer()
         }
@@ -410,7 +447,7 @@ struct StartupSection: View {
                     Image(systemName: "bolt.badge.clock.fill")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(Theme.warn)
-                    Text("开机启动与后台服务")
+                    Text(L("开机启动与后台服务"))
                         .font(.system(size: 13, weight: .semibold))
                     Spacer()
                     Picker("", selection: Binding(
@@ -435,7 +472,7 @@ struct StartupSection: View {
                     .controlSize(.small)
                     .disabled(model.appsLoading)
                 } else if model.filteredStartupItems.isEmpty {
-                    Text("暂无匹配项。")
+                    Text(L("暂无匹配项。"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else {

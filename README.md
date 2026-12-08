@@ -154,6 +154,20 @@ An unsigned DMG will still launch (Gatekeeper may warn), so CI success alone doe
 mean the build is notarized. Check the signature status in the release notes and run
 `spctl -a -vv` / `codesign -dv --verbose=4` on the app before trusting it.
 
+## Languages
+
+The app follows the system language and can be switched at any time from the
+sidebar (globe icon): **简体中文 / English**. All UI strings live in
+`macos-app/Resources/Localization.json`.
+
+Adding or changing a string:
+
+```bash
+python3 -I scripts/extract-strings.py   # collect new Chinese literals
+# fill in the "en" value in scripts/translations-en.json, then merge
+python3 -I scripts/check-localization.py # CI blocks untranslated strings
+```
+
 ## Development
 
 ```bash

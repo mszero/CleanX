@@ -69,11 +69,11 @@ struct AppsView: View {
             ),
             presenting: pendingRemoval
         ) { app in
-            Button("移入废纸篓", role: .destructive) {
+            Button(L("移入废纸篓"), role: .destructive) {
                 Task { await model.uninstall(app) }
                 pendingRemoval = nil
             }
-            Button("取消", role: .cancel) { pendingRemoval = nil }
+            Button(L("取消"), role: .cancel) { pendingRemoval = nil }
         } message: { app in
             Text("应用包与 \(app.leftovers.count) 项残留将移入废纸篓（\(app.sizeLabel) + \(app.leftoversLabel)），可在废纸篓恢复。")
         }
@@ -124,7 +124,7 @@ struct AppsView: View {
                     Image(systemName: "magazine.fill")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(Theme.accent)
-                    Text("应用")
+                    Text(L("应用"))
                         .font(.system(size: 13, weight: .semibold))
                     Spacer()
                     HStack(spacing: 6) {
@@ -155,7 +155,7 @@ struct AppsView: View {
                     }
                 }
                 if model.filteredApps.isEmpty && !model.appsLoading {
-                    Text("没有匹配的应用。")
+                    Text(L("没有匹配的应用。"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .padding(.vertical, 8)
@@ -197,7 +197,7 @@ struct AppRow: View {
                             .padding(.vertical, 1.5)
                             .background(Color.primary.opacity(0.05), in: Capsule())
                         if app.running {
-                            Text("运行中")
+                            Text(L("运行中"))
                                 .font(.system(size: 9))
                                 .foregroundStyle(Theme.warn)
                         }
@@ -218,20 +218,20 @@ struct AppRow: View {
                             .foregroundStyle(Theme.warn)
                     }
                     .buttonStyle(.plain)
-                    .help("查看残留文件")
+                    .help(L("查看残留文件"))
                 }
                 Text(app.sizeLabel)
                     .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                     .monospacedDigit()
                     .frame(width: 74, alignment: .trailing)
                 Menu {
-                    Button("查看详情") { onInspect() }
-                    Button("在 Finder 显示") {
+                    Button(L("查看详情")) { onInspect() }
+                    Button(L("在 Finder 显示")) {
                         model.revealInFinder(app.path)
                     }
-                    Button("移入废纸篓…", role: .destructive, action: onRemove)
+                    Button(L("移入废纸篓…"), role: .destructive, action: onRemove)
                     if !app.receiptIds.isEmpty {
-                        Button("移除 pkg 收据", action: onForget)
+                        Button(L("移除 pkg 收据"), action: onForget)
                     }
                 } label: {
                     Image(systemName: "ellipsis.circle")
@@ -308,7 +308,7 @@ struct StartupRow: View {
             }
             Spacer()
             if item.kind == "login_item" {
-                Text("系统设置管理")
+                Text(L("系统设置管理"))
                     .font(.system(size: 9.5))
                     .foregroundStyle(.tertiary)
             } else {

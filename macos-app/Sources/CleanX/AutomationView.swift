@@ -12,7 +12,7 @@ struct AutomationView: View {
                     subtitle: "为开发缓存、AI 模型与陈旧项目分别设置闲置阈值，按策略自动回收"
                 ) {
                     if model.settingsSaving {
-                        Label("保存中…", systemImage: "arrow.triangle.2.circlepath")
+                        Label(L("保存中…"), systemImage: "arrow.triangle.2.circlepath")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -45,9 +45,9 @@ struct AutomationView: View {
                         .frame(width: 24, height: 24)
                         .background(Theme.ai.opacity(0.12), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("模型厂商参与自动清理")
+                        Text(L("模型厂商参与自动清理"))
                             .font(.system(size: 13, weight: .semibold))
-                        Text("只对勾选的厂商生效，未勾选的模型缓存永远不会被自动清理")
+                        Text(L("只对勾选的厂商生效，未勾选的模型缓存永远不会被自动清理"))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
@@ -83,9 +83,9 @@ struct AutomationView: View {
                         .frame(width: 24, height: 24)
                         .background(Theme.safe.opacity(0.12), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("按策略预演")
+                        Text(L("按策略预演"))
                             .font(.system(size: 13, weight: .semibold))
-                        Text("先预览命中的项目，确认后再执行，全部移入废纸篓")
+                        Text(L("先预览命中的项目，确认后再执行，全部移入废纸篓"))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
@@ -93,14 +93,14 @@ struct AutomationView: View {
                     Button {
                         Task { await model.previewAutoClean() }
                     } label: {
-                        Label("预览", systemImage: "eye")
+                        Label(L("预览"), systemImage: "eye")
                     }
                     .buttonStyle(GhostButtonStyle())
                     .disabled(model.autoRunning)
                     Button {
                         Task { await model.runAutoClean() }
                     } label: {
-                        Label("执行", systemImage: "play.fill")
+                        Label(L("执行"), systemImage: "play.fill")
                     }
                     .buttonStyle(PrimaryButtonStyle(tint: Theme.safe))
                     .disabled(model.autoRunning)
@@ -108,7 +108,7 @@ struct AutomationView: View {
 
                 if let preview = model.autoPreview, let candidates = preview.candidates {
                     if candidates.isEmpty {
-                        Text("当前没有命中的项目。")
+                        Text(L("当前没有命中的项目。"))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     } else {
@@ -170,9 +170,9 @@ struct AutomationView: View {
             Image(systemName: "lock.shield.fill")
                 .foregroundStyle(Theme.safe)
             VStack(alignment: .leading, spacing: 3) {
-                Text("自动清理的三条硬性约束")
+                Text(L("自动清理的三条硬性约束"))
                     .font(.caption.weight(.semibold))
-                Text("只清理 safe 风险项；只清理超过阈值的闲置内容；执行前校验符号链接与受控路径，全部移入废纸篓且写入审计日志。")
+                Text(L("只清理 safe 风险项；只清理超过阈值的闲置内容；执行前校验符号链接与受控路径，全部移入废纸篓且写入审计日志。"))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
@@ -247,7 +247,7 @@ struct PolicyCard: View {
 
     private var thresholdEditor: some View {
         HStack(spacing: 8) {
-            Text("闲置阈值")
+            Text(L("闲置阈值"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Stepper(value: Binding(
@@ -284,7 +284,7 @@ struct PolicyCard: View {
 
     private var minSizeEditor: some View {
         HStack(spacing: 8) {
-            Text("最小体积")
+            Text(L("最小体积"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Stepper(value: Binding(

@@ -43,14 +43,14 @@ struct FDABannerView: View {
                     .font(.system(size: 13))
                     .foregroundStyle(Theme.warn)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("建议开启「完全磁盘访问权限」")
+                    Text(L("建议开启「完全磁盘访问权限」"))
                         .font(.system(size: 11.5, weight: .semibold))
-                    Text("未授权时部分受保护容器会被跳过。CleanX 纯本地运行、零遥测。")
+                    Text(L("未授权时部分受保护容器会被跳过。CleanX 纯本地运行、零遥测。"))
                         .font(.system(size: 10))
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button("前往设置") {
+                Button(L("前往设置")) {
                     manager.openSystemSettings()
                 }
                 .buttonStyle(GhostButtonStyle(tint: Theme.warn))
@@ -62,7 +62,7 @@ struct FDABannerView: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
-                .help("重新检测权限状态")
+                .help(L("重新检测权限状态"))
             }
             .padding(.vertical, 8)
             .padding(.horizontal, 12)
