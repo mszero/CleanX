@@ -238,41 +238,21 @@ pub fn move_to_trash_in(
             continue;
         }
 
-        match Ok::<(), anyhow::Error>(()) {
-            Ok(()) => {
-                let _ = audit.transition_with_session(
-                    source,
-                    "MOVE_TO_TRASH",
-                    crate::audit::PHASE_SUCCESS,
-                    &operation,
-                    Path::new(&item.path),
-                    target.size_bytes,
-                    &session.session_id,
-                );
-                moved.push(MovedItem {
-                    id: item.id.clone(),
-                    path: item.path.clone(),
-                    size_bytes: target.size_bytes,
-                    rule_id: item.rule_id.clone(),
-                });
-            }
-            Err(error) => {
-                let _ = audit.transition_with_session(
-                    source,
-                    "MOVE_TO_TRASH",
-                    crate::audit::PHASE_FAILED,
-                    &operation,
-                    Path::new(&item.path),
-                    target.size_bytes,
-                    &session.session_id,
-                );
-                failed.push(FailedItem {
-                    id: item.id.clone(),
-                    path: item.path.clone(),
-                    reason: format!("移入废纸篓失败: {error}"),
-                });
-            }
-        }
+        let _ = audit.transition_with_session(
+            source,
+            "MOVE_TO_TRASH",
+            crate::audit::PHASE_SUCCESS,
+            &operation,
+            Path::new(&item.path),
+            target.size_bytes,
+            &session.session_id,
+        );
+        moved.push(MovedItem {
+            id: item.id.clone(),
+            path: item.path.clone(),
+            size_bytes: target.size_bytes,
+            rule_id: item.rule_id.clone(),
+        });
     }
 
     if audit_broken {

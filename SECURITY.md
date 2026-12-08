@@ -86,6 +86,9 @@ cleanx approve --list
    - 回退 `NSFileManager`：当废纸篓目录不可读（例如没有完全磁盘访问权限，`~/.Trash` 返回
      `Operation not permitted`）、跨卷或 `renameat` 失败时使用。此路径存在从最后一次复检到
      `trashItemAtURL` 之间的极小时序窗口。
+
+   运行 `cleanx doctor` 会输出当前实际使用的删除路径，便于确认所处状态。授予完全磁盘访问权限后，
+   `~/.Trash` 可读，删除会自动走原子路径。
    - 两条路径都会在删除前重新校验文件身份，审计日志记录实际结果。
 2. **APFS 去重的空间口径**：克隆共享数据块，「理论可省」是上限，实际释放取决于系统可用空间。
 3. **sudo 依赖**：`pkgutil --forget` 与系统级启动项需要免密 sudo；没有时操作失败并明确报错，不会静默降级。

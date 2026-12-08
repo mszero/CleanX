@@ -640,6 +640,7 @@ pub fn doctor() -> Result<String> {
             "未授权，部分目录将被跳过"
         }
     ));
+    out.push_str(&format!("删除路径: {}\n", deletion_path(&home)));
     match Ruleset::embedded() {
         Ok(ruleset) => out.push_str(&format!(
             "内置规则: 正常（{} 条，{} 个项目目标）\n",
@@ -649,6 +650,26 @@ pub fn doctor() -> Result<String> {
         Err(error) => out.push_str(&format!("内置规则: 损坏 ({error})\n")),
     }
     Ok(out)
+}
+
+/// Reports which removal strategy will run: the atomic `renameat` path, or the
+/// NSFileManager fallback.
+pub fn deletion_path(home: &std::path::Path) -> &'static str {
+    let trash = home.join(".Trash");
+    let readable = std::fs::File::open(&trash)
+        .or_else(|_| {
+            use std::os::unix::fs::OpenOptionsExt;
+            std::fs::OpenOptions::new()
+                .read(true)
+                .custom_flags(libc::O_DIRECTORY)
+                .open(&trash)
+        })
+        .is_ok();
+    if readable {
+        "原子 renameat（无路径再解析窗口）"
+    } else {
+        "NSFileManager 回退（存在极小时序窗口）"
+    }
 }
 
 pub fn full_disk_access(home: &std::path::Path) -> bool {

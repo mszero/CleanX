@@ -740,3 +740,23 @@ pub fn trash_dir_for(path: &Path, home: &Path) -> Result<PathBuf> {
     let uid = unsafe { libc::getuid() };
     Ok(current.join(".Trashes").join(uid.to_string()))
 }
+
+#[cfg(test)]
+mod trash_dir_tests {
+    use super::*;
+
+    #[test]
+    fn home_volume_maps_to_user_trash() {
+        let home = tempfile::tempdir().unwrap();
+        let dir = home.path().join("proj");
+        fs::create_dir_all(&dir).unwrap();
+        let resolved = trash_dir_for(&dir, home.path()).unwrap();
+        assert_eq!(resolved, home.path().join(".Trash"));
+    }
+
+    #[test]
+    fn trash_dir_requires_the_path_to_exist() {
+        let home = tempfile::tempdir().unwrap();
+        assert!(trash_dir_for(&home.path().join("missing"), home.path()).is_err());
+    }
+}
