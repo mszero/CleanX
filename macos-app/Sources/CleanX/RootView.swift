@@ -9,7 +9,6 @@ struct RootView: View {
         HStack(spacing: 0) {
             Sidebar()
                 .frame(width: 216)
-            Divider()
             VStack(spacing: 0) {
                 TopBar()
                 DetailContent(permissions: permissions)
@@ -111,16 +110,20 @@ struct TopBar: View {
                         if model.isScanning {
                             ProgressView()
                                 .controlSize(.small)
-                                .scaleEffect(0.7)
+                                .scaleEffect(0.65)
+                                .tint(.white)
                         } else {
                             Image(systemName: "wand.and.stars")
+                                .font(.system(size: 11, weight: .semibold))
                         }
                         Text(model.isScanning ? "扫描中" : "智能扫描")
+                            .font(.system(size: 12.5, weight: .semibold))
                     }
-                    .frame(width: 92)
+                    .frame(minWidth: 92)
                 }
-                .buttonStyle(PrimaryButtonStyle())
+                .buttonStyle(PrimaryButtonStyle(tint: Theme.accent))
                 .disabled(model.isScanning || model.isCleaning)
+                .focusable(false)
                 .keyboardShortcut("r", modifiers: .command)
             }
             .padding(.horizontal, 22)
@@ -216,14 +219,6 @@ struct SidebarRow: View {
                 selected ? Theme.accent.opacity(0.12) : (hovering ? Color.primary.opacity(0.04) : Color.clear),
                 in: RoundedRectangle(cornerRadius: 8, style: .continuous)
             )
-            .overlay(alignment: .leading) {
-                if selected {
-                    RoundedRectangle(cornerRadius: 1.5)
-                        .fill(Theme.accent)
-                        .frame(width: 3, height: 16)
-                        .offset(x: -5)
-                }
-            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

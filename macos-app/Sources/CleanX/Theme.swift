@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum Theme {
-    static let accent = Color(red: 0.24, green: 0.52, blue: 1.0)
+    static let accent = Color(red: 0.0, green: 0.48, blue: 1.0)
     static let ai = Color(red: 0.62, green: 0.38, blue: 0.98)
     static let project = Color(red: 0.12, green: 0.68, blue: 0.62)
     static let safe = Color(red: 0.18, green: 0.71, blue: 0.44)
@@ -189,19 +189,37 @@ struct GhostButtonStyle: ButtonStyle {
 
 struct PrimaryButtonStyle: ButtonStyle {
     var tint: Color = Theme.accent
+    var compact = false
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.callout.weight(.semibold))
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
+        PrimaryButtonLabel(
+            label: configuration.label,
+            tint: tint,
+            compact: compact,
+            isPressed: configuration.isPressed
+        )
+    }
+}
+
+private struct PrimaryButtonLabel<Label: View>: View {
+    let label: Label
+    let tint: Color
+    let compact: Bool
+    let isPressed: Bool
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        label
+            .font(.system(size: compact ? 12 : 13, weight: .semibold))
             .foregroundStyle(.white)
+            .padding(.horizontal, compact ? 11 : 14)
+            .frame(height: compact ? 26 : 30)
             .background(
-                LinearGradient(colors: [tint, tint.opacity(0.82)], startPoint: .top, endPoint: .bottom),
-                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                tint,
+                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
             )
-            .opacity(configuration.isPressed ? 0.86 : 1)
-            .shadow(color: tint.opacity(0.3), radius: 6, y: 2)
+            .opacity(isPressed ? 0.82 : (isEnabled ? 1 : 0.5))
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 }
 

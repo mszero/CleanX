@@ -181,18 +181,24 @@ struct DiskRow: View {
                     .font(.system(size: 11, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
-                if disk.mountPoint != nil {
+                if let target = disk.mountPoint {
                     Button {
-                        if let target = disk.mountPoint {
-                            Task { await model.loadUsageDetail(path: target) }
-                        }
+                        Task { await model.loadUsageDetail(path: target) }
                     } label: {
-                        Image(systemName: "chevron.right.circle.fill")
-                            .font(.system(size: 10))
+                        HStack(spacing: 3) {
+                            Text("查看")
+                                .font(.system(size: 10))
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 8, weight: .bold))
+                        }
+                        .foregroundStyle(Theme.project)
+                        .padding(.horizontal, 8)
+                        .frame(height: 22)
+                        .background(Theme.project.opacity(0.12), in: Capsule())
+                        .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
-                    .foregroundStyle(.tertiary)
-                    .help("查看目录详情")
+                    .help("查看该磁盘的目录详情")
                 }
             }
             PartitionBar(disk: disk, overview: overview)
@@ -663,10 +669,12 @@ struct UsagePathRow: View {
                 model.revealInFinder(entry.path)
             } label: {
                 Image(systemName: "arrow.up.forward.app")
-                    .font(.system(size: 9))
+                    .font(.system(size: 11))
+                    .frame(width: 22, height: 22)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .foregroundStyle(.tertiary)
+            .foregroundStyle(.secondary)
             .opacity(hovering ? 1 : 0)
         }
         .padding(.horizontal, 6)
