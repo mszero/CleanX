@@ -4,11 +4,11 @@ use std::os::unix::fs::{FileTypeExt, MetadataExt};
 use std::path::Path;
 
 use crate::audit::AuditLog;
-use crate::model::{bytes_to_mb, AuditEntry, FailedItem, MovedItem, TrashResult};
+use crate::model::{bytes_to_mb, FailedItem, MovedItem, TrashResult};
 use crate::paths::home_dir;
 use crate::rules::Ruleset;
 use crate::safety::{validate_target, ValidatedTarget};
-use crate::session::{now_rfc3339, ScanSession};
+use crate::session::ScanSession;
 
 pub fn delete_to_trash(path: &std::path::Path) -> Result<()> {
     use trash::macos::{DeleteMethod, TrashContextExtMacos};
@@ -139,16 +139,16 @@ pub fn move_to_trash_in(
             }
         }
 
-        let entry = AuditEntry {
-            timestamp: now_rfc3339(),
-            source: source.to_string(),
-            action: "MOVE_TO_TRASH".to_string(),
-            target_path: item.path.clone(),
-            rule_id: item.rule_id.clone(),
-            reclaimed_bytes: target.size_bytes,
-            session_id: session.session_id.clone(),
-        };
-        if let Err(error) = audit.record(&entry) {
+        let operation = format!("trash:{}", item.path);
+        if let Err(error) = audit.transition_with_session(
+            source,
+            "MOVE_TO_TRASH",
+            crate::audit::PHASE_PREPARE,
+            &operation,
+            Path::new(&item.path),
+            target.size_bytes,
+            &session.session_id,
+        ) {
             audit_broken = true;
             failed.push(FailedItem {
                 id: item.id.clone(),
@@ -160,6 +160,15 @@ pub fn move_to_trash_in(
 
         match delete_to_trash(&target.real_path) {
             Ok(()) => {
+                let _ = audit.transition_with_session(
+                    source,
+                    "MOVE_TO_TRASH",
+                    crate::audit::PHASE_SUCCESS,
+                    &operation,
+                    Path::new(&item.path),
+                    target.size_bytes,
+                    &session.session_id,
+                );
                 moved.push(MovedItem {
                     id: item.id.clone(),
                     path: item.path.clone(),
@@ -167,11 +176,22 @@ pub fn move_to_trash_in(
                     rule_id: item.rule_id.clone(),
                 });
             }
-            Err(error) => failed.push(FailedItem {
-                id: item.id.clone(),
-                path: item.path.clone(),
-                reason: format!("移入废纸篓失败: {error}"),
-            }),
+            Err(error) => {
+                let _ = audit.transition_with_session(
+                    source,
+                    "MOVE_TO_TRASH",
+                    crate::audit::PHASE_FAILED,
+                    &operation,
+                    Path::new(&item.path),
+                    target.size_bytes,
+                    &session.session_id,
+                );
+                failed.push(FailedItem {
+                    id: item.id.clone(),
+                    path: item.path.clone(),
+                    reason: format!("移入废纸篓失败: {error}"),
+                });
+            }
         }
     }
 
@@ -448,9 +468,14 @@ mod tests {
         assert!(!Path::new(&item.path).exists(), "目标应已移走");
 
         let entries = crate::audit::read_audit(home.path(), 10).unwrap();
-        assert_eq!(entries.len(), 1);
-        assert_eq!(entries[0].action, "MOVE_TO_TRASH");
-        assert_eq!(entries[0].source, "TEST");
+        assert_eq!(entries.len(), 2, "应先记录 PREPARE，再记录 SUCCESS");
+        assert_eq!(entries[0].phase, "SUCCESS");
+        assert_eq!(entries[1].phase, "PREPARE");
+        assert!(entries.iter().all(|entry| entry.action == "MOVE_TO_TRASH"));
+        assert!(entries.iter().all(|entry| entry.source == "TEST"));
+        assert!(entries
+            .iter()
+            .all(|entry| entry.operation_id == entries[0].operation_id));
     }
 
     #[test]

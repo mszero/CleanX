@@ -351,6 +351,10 @@
     "en": "Reveal in Finder",
     "zh-Hans": "在 Finder 显示"
   },
+  "备份配置文件失败，已停止写入：\\(path)（\\(reason)）": {
+    "en": "Failed to back up the config; write aborted: \\(path) (\\(reason))",
+    "zh-Hans": "备份配置文件失败，已停止写入：\\(path)（\\(reason)）"
+  },
   "复制 CLI": {
     "en": "Copy CLI",
     "zh-Hans": "复制 CLI"

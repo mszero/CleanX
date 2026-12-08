@@ -187,6 +187,14 @@ pub struct AuditEntry {
     pub rule_id: String,
     pub reclaimed_bytes: u64,
     pub session_id: String,
+    #[serde(default = "default_phase")]
+    pub phase: String,
+    #[serde(default)]
+    pub operation_id: String,
+}
+
+fn default_phase() -> String {
+    "SUCCESS".to_string()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -196,6 +204,8 @@ pub struct DedupAction {
     pub size_bytes: u64,
     #[serde(default)]
     pub shared_master: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backup_path: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -97,6 +97,7 @@ dependencies = [
  "cleanx-core",
  "serde",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]

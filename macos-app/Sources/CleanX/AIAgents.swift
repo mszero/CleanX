@@ -334,17 +334,32 @@ enum AgentInstaller {
             at: url.deletingLastPathComponent(),
             withIntermediateDirectories: true
         )
-        if FileManager.default.fileExists(atPath: url.path) {
-            let backup = url.deletingLastPathComponent()
-                .appendingPathComponent("\(url.lastPathComponent).cleanx-backup")
-            try? FileManager.default.removeItem(at: backup)
-            try? FileManager.default.copyItem(at: url, to: backup)
-        }
         let data = try JSONSerialization.data(
             withJSONObject: object,
             options: [.prettyPrinted, .sortedKeys]
         )
-        try data.write(to: url, options: .atomic)
+
+        var backupURL: URL?
+        if FileManager.default.fileExists(atPath: url.path) {
+            let backup = url.deletingLastPathComponent()
+                .appendingPathComponent("\(url.lastPathComponent).cleanx-backup")
+            try? FileManager.default.removeItem(at: backup)
+            do {
+                try FileManager.default.copyItem(at: url, to: backup)
+                backupURL = backup
+            } catch {
+                throw InstallError.backupFailed(url.path, error.localizedDescription)
+            }
+        }
+
+        do {
+            try data.write(to: url, options: .atomic)
+        } catch {
+            if let backupURL, let original = try? Data(contentsOf: backupURL) {
+                try? original.write(to: url, options: .atomic)
+            }
+            throw error
+        }
     }
 }
 
@@ -355,11 +370,14 @@ enum InstallStatus {
 
 enum InstallError: LocalizedError {
     case invalidJSON(String)
+    case backupFailed(String, String)
 
     var errorDescription: String? {
         switch self {
         case .invalidJSON(let path):
             return L("配置文件格式异常，已停止写入：\(path)")
+        case .backupFailed(let path, let reason):
+            return L("备份配置文件失败，已停止写入：\(path)（\(reason)）")
         }
     }
 }

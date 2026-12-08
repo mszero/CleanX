@@ -112,6 +112,42 @@ fn run(raw: Vec<String>) -> Result<()> {
                 print!("{}", commands::format_browse(&report));
             }
         }
+        Command::Approve(approve) => match &approve.action {
+            args::ApproveAction::List => {
+                let home = cleanx_core::paths::home_dir()?;
+                let items = cleanx_core::approval::pending(&home)?;
+                if approve.json {
+                    println!("{}", serde_json::to_string_pretty(&items)?);
+                } else if items.is_empty() {
+                    println!("暂无待使用的批准令牌");
+                } else {
+                    for item in items {
+                        println!(
+                            "{}  {}  ->  {}",
+                            item.token,
+                            item.operation.as_str(),
+                            item.targets.join(", ")
+                        );
+                    }
+                }
+            }
+            args::ApproveAction::Issue { operation, targets } => {
+                let parsed = cleanx_core::approval::Operation::parse(operation)
+                    .ok_or_else(|| anyhow::anyhow!("未知操作类型: {operation}"))?;
+                if targets.is_empty() {
+                    anyhow::bail!("必须通过 --targets 指定批准的目标");
+                }
+                let home = cleanx_core::paths::home_dir()?;
+                let request = cleanx_core::approval::issue(&home, parsed, targets, "CLI")?;
+                if approve.json {
+                    println!("{}", serde_json::to_string_pretty(&request)?);
+                } else {
+                    println!("批准令牌: {}", request.token);
+                    println!("操作: {}", request.operation.as_str());
+                    println!("有效期: {} 秒", request.expires_at - request.issued_at);
+                }
+            }
+        },
         Command::Apps(apps) => match &apps.action {
             args::AppsAction::List { json } => {
                 let report = commands::apps_scan()?;

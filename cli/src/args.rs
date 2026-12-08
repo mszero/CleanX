@@ -16,6 +16,7 @@ pub enum Command {
     Storage(StorageArgs),
     Usage(StorageArgs),
     Browse(BrowseArgs),
+    Approve(ApproveArgs),
     Apps(AppsArgs),
     Rules,
     Doctor,
@@ -85,6 +86,21 @@ pub struct StorageArgs {
 }
 
 #[derive(Debug, Clone)]
+pub enum ApproveAction {
+    Issue {
+        operation: String,
+        targets: Vec<String>,
+    },
+    List,
+}
+
+#[derive(Debug, Clone)]
+pub struct ApproveArgs {
+    pub action: ApproveAction,
+    pub json: bool,
+}
+
+#[derive(Debug, Clone)]
 pub struct BrowseArgs {
     pub path: Option<String>,
     pub json: bool,
@@ -126,6 +142,8 @@ cleanx 0.9.0 — 开源 macOS 开发环境清理工具
   cleanx storage [--json]
   cleanx usage [--path <目录>] [--json]
   cleanx browse [--path <目录>] [--json]
+  cleanx approve --operation trash|uninstall|dedup|startup|auto_clean|settings --targets <目标,目标> [--json]
+  cleanx approve --list [--json]
   cleanx apps [--json]
   cleanx apps uninstall --ids <ID,ID,...> [--json]
   cleanx apps forget --pkg <收据ID,收据ID> [--json]
@@ -163,6 +181,7 @@ pub fn parse(args: &[String]) -> Result<Command> {
             path: flag_value(rest, "--path"),
         })),
         "browse" | "du" => Ok(Command::Browse(parse_browse(rest)?)),
+        "approve" => Ok(Command::Approve(parse_approve(rest)?)),
         "apps" | "uninstall" => Ok(Command::Apps(parse_apps(rest)?)),
         "rules" => Ok(Command::Rules),
         "doctor" => Ok(Command::Doctor),
@@ -374,6 +393,39 @@ fn parse_settings(args: &[String]) -> Result<SettingsArgs> {
 fn flag_value(args: &[String], flag: &str) -> Option<String> {
     let index = args.iter().position(|arg| arg == flag)?;
     args.get(index + 1).cloned()
+}
+
+fn parse_approve(args: &[String]) -> Result<ApproveArgs> {
+    let mut operation = None;
+    let mut targets = Vec::new();
+    let mut list = false;
+    let mut json = false;
+    let mut iter = args.iter();
+    while let Some(arg) = iter.next() {
+        match arg.as_str() {
+            "--operation" => operation = Some(next_value(&mut iter, "--operation")?),
+            "--targets" | "--target" => {
+                let raw = next_value(&mut iter, "--targets")?;
+                targets.extend(
+                    raw.split(',')
+                        .map(|value| value.trim().to_string())
+                        .filter(|value| !value.is_empty()),
+                );
+            }
+            "--list" => list = true,
+            "--json" => json = true,
+            other => bail!("approve 不支持参数: {other}"),
+        }
+    }
+    let action = if list {
+        ApproveAction::List
+    } else {
+        ApproveAction::Issue {
+            operation: operation.ok_or_else(|| anyhow::anyhow!("必须提供 --operation"))?,
+            targets,
+        }
+    };
+    Ok(ApproveArgs { action, json })
 }
 
 fn parse_browse(args: &[String]) -> Result<BrowseArgs> {

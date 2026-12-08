@@ -40,6 +40,28 @@ CleanX 的设计假设：
 - 系统本身的漏洞（请向 Apple 报告）。
 - 用户明确批准的操作后果。
 
+## 批准令牌（AI Agent 授权）
+
+MCP 的只读工具（扫描、存储分析、审计日志查询）可直接调用。以下有副作用的工具必须携带
+用户在本机生成的 `approval_token`：
+
+| 工具 | 操作类型 | 目标 |
+| --- | --- | --- |
+| `move_items_to_trash` | `trash` | 本次扫描返回的 `item_id` |
+| `uninstall_apps`（`dry_run=false`） | `uninstall` | 应用 ID |
+| `deduplicate_ai_models`（`dry_run=false`） | `dedup` | 模型目录 |
+| `manage_startup_items`（切换开关） | `startup` | 启动项 ID |
+| `update_settings` | `settings` | `settings` |
+| `run_auto_clean`（`dry_run=false`） | `auto_clean` | 命中的 `item_id` |
+
+令牌约束：单次有效、约 120 秒过期、绑定操作类型与目标列表，任一不匹配即拒绝，使用后立即删除。
+客户端自己传入的 `approved: true` 不被接受。
+
+```bash
+cleanx approve --operation trash --targets <item-id>
+cleanx approve --list
+```
+
 ## 已有的安全边界
 
 - 所有清理只走 macOS 原生废纸篓，从不执行 `rm -rf`。
@@ -47,6 +69,7 @@ CleanX 的设计假设：
 - 目标必须真实落在 `$HOME`（或 `$HOME/Library`）内，符号链接本身与符号链接目录逃逸都会被拒绝。
 - 校验与删除之间会重新校验路径与文件身份，检测 TOCTOU。
 - 审计日志不可写时直接熔断，不再执行任何删除。
+- 每个删除、卸载、去重、启动项与策略变更都记录 `PREPARE → SUCCESS/FAILED`，失败也会留痕。
 - 项目清理必须存在对应特征文件（`package.json`、`Cargo.toml` 等），且必须位于本次扫描根目录内。
 
 ## 发布产物的签名与公证

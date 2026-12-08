@@ -4,6 +4,7 @@ use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
+use cleanx_core::approval::{self, Operation};
 use cleanx_core::{
     audit, human_size, move_to_trash_in, paths, run_full_scan, validate_target, Category,
     CleanMode, Ruleset, ScanSession, Scope, Settings, ThresholdUnit,
@@ -113,7 +114,7 @@ impl Server {
                         "protocolVersion": PROTOCOL_VERSION,
                         "capabilities": { "tools": { "listChanged": false } },
                         "serverInfo": { "name": SERVER_NAME, "version": server_version() },
-                        "instructions": "本工具只能将文件移至 macOS 废纸篓。调用 move_items_to_trash 前必须先调用 scan_dev_storage，并且只允许传入本次扫描返回的 item_id。"
+                        "instructions": "本工具只能将文件移至 macOS 废纸篓。只读工具可直接调用；有副作用的工具（清理、卸载、去重、启动项、修改策略、自动清理）必须携带用户在本机生成的 approval_token，令牌单次有效、约 120 秒过期、只覆盖指定目标。调用 move_items_to_trash 前必须先 scan_dev_storage 并只传入本次扫描的 item_id。"
                     })),
                 ))
             }
@@ -319,6 +320,7 @@ impl Server {
             ));
         }
 
+        require_approval(&home, arguments, Operation::Trash, &ids)?;
         let source = "MCP_AGENT";
         match move_to_trash_in(&home, session_id, &ids, source) {
             Ok(result) => {
@@ -373,6 +375,10 @@ impl Server {
             .unwrap_or(500)
             .saturating_mul(1_048_576)
             .max(1);
+        if !dry_run {
+            let targets: Vec<String> = dirs.iter().map(|dir| dir.display().to_string()).collect();
+            require_approval(&home, arguments, Operation::Dedup, &targets)?;
+        }
         match cleanx_core::deduplicate_models_apfs_with_threshold(
             &dirs,
             dry_run,
@@ -408,6 +414,12 @@ impl Server {
 
     fn update_settings(&mut self, arguments: &Value) -> Result<Value, ErrorBody> {
         let home = home().map_err(internal)?;
+        require_approval(
+            &home,
+            arguments,
+            Operation::Settings,
+            &["settings".to_string()],
+        )?;
         let mut settings = Settings::load(&home).map_err(internal)?;
         if let Some(category) = arguments.get("category").and_then(Value::as_str) {
             let category = match category {
@@ -485,6 +497,8 @@ impl Server {
                 "candidates": candidates,
             }));
         }
+        require_approval(&home, arguments, Operation::AutoClean, &ids)
+            .map_err(|error| response_error(error.code, error.message, error.data))?;
         let result =
             move_to_trash_in(&home, &report.session_id, &ids, "MCP_AUTO").map_err(internal)?;
         Ok(json!({
@@ -575,6 +589,13 @@ impl Server {
         if ids.is_empty() {
             return Err(response_error(-32602, "app_ids 不能为空".to_string(), None));
         }
+        let dry_run = arguments
+            .get("dry_run")
+            .and_then(Value::as_bool)
+            .unwrap_or(true);
+        if !dry_run {
+            require_approval(&home, arguments, Operation::Uninstall, &ids)?;
+        }
         let session = cleanx_core::apps::scan_home(&home).map_err(internal)?;
         let dry_run = arguments
             .get("dry_run")
@@ -620,6 +641,7 @@ impl Server {
             .get("enabled")
             .and_then(Value::as_bool)
             .unwrap_or(false);
+        require_approval(&home, arguments, Operation::Startup, &[item_id.to_string()])?;
         let message = cleanx_core::apps::set_startup_enabled(&home, item_id, enabled, "MCP_AGENT")
             .map_err(internal)?;
         Ok(json!({ "message": message, "item_id": item_id, "enabled": enabled }))
@@ -633,6 +655,27 @@ impl Server {
             Err(error) => Err(internal(error)),
         }
     }
+}
+
+fn require_approval(
+    home: &std::path::Path,
+    arguments: &Value,
+    operation: Operation,
+    targets: &[String],
+) -> Result<(), ErrorBody> {
+    let Some(token) = arguments.get("approval_token").and_then(Value::as_str) else {
+        return Err(response_error(
+            -32602,
+            format!(
+                "该操作需要本地批准。请先在 CleanX 中批准 {} 操作，并提供 approval_token",
+                operation.as_str()
+            ),
+            Some(json!({ "operation": operation.as_str(), "targets": targets })),
+        ));
+    };
+    approval::consume(home, token, operation, targets)
+        .map(|_| ())
+        .map_err(|error| response_error(-32602, error.to_string(), None))
 }
 
 fn session_matches(session: &Option<ScanSession>, session_id: &str) -> bool {
@@ -676,25 +719,27 @@ fn tool_definitions() -> Vec<Value> {
         }),
         json!({
             "name": "move_items_to_trash",
-            "description": "将指定 item_id 移至 macOS 废纸篓。仅接受本次扫描返回的 item_id，拒绝任意外部路径。",
+            "description": "将指定 item_id 移至 macOS 废纸篓。仅接受本次扫描返回的 item_id，且必须携带用户在本机批准的 approval_token（见 cleanx approve）。",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "session_id": { "type": "string", "description": "scan_dev_storage 返回的会话 ID" },
-                    "item_ids": { "type": "array", "items": { "type": "string" } }
+                    "item_ids": { "type": "array", "items": { "type": "string" } },
+                    "approval_token": { "type": "string", "description": "用户在本机生成的单次批准令牌" }
                 },
-                "required": ["session_id", "item_ids"]
+                "required": ["session_id", "item_ids", "approval_token"]
             }
         }),
         json!({
             "name": "deduplicate_ai_models",
-            "description": "通过 APFS clonefile 对重复的大模型权重做无损合并，默认仅预览。",
+            "description": "通过 APFS clonefile 对重复的大模型权重做无损合并，默认仅预览；实际执行需 approval_token。",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "dirs": { "type": "array", "items": { "type": "string" } },
                     "dry_run": { "type": "boolean", "default": true },
-                    "min_mb": { "type": "integer", "default": 500 }
+                    "min_mb": { "type": "integer", "default": 500 },
+                    "approval_token": { "type": "string" }
                 }
             }
         }),
@@ -710,24 +755,26 @@ fn tool_definitions() -> Vec<Value> {
         }),
         json!({
             "name": "uninstall_apps",
-            "description": "卸载应用并清理残留。默认只预览，dry_run=false 时移入废纸篓。",
+            "description": "卸载应用并清理残留。默认只预览；dry_run=false 时必须提供 approval_token。",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "app_ids": { "type": "array", "items": { "type": "string" } },
-                    "dry_run": { "type": "boolean", "default": true }
+                    "dry_run": { "type": "boolean", "default": true },
+                    "approval_token": { "type": "string" }
                 },
                 "required": ["app_ids"]
             }
         }),
         json!({
             "name": "manage_startup_items",
-            "description": "列出启动项与后台服务，或启用/禁用一个启动项。",
+            "description": "列出启动项与后台服务；启用或禁用需要 approval_token。",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "item_id": { "type": "string" },
-                    "enabled": { "type": "boolean" }
+                    "enabled": { "type": "boolean" },
+                    "approval_token": { "type": "string" }
                 }
             }
         }),
@@ -738,7 +785,7 @@ fn tool_definitions() -> Vec<Value> {
         }),
         json!({
             "name": "update_settings",
-            "description": "更新自动清理策略。mode 支持 off / notify / auto，阈值可指定天数或月数。",
+            "description": "更新自动清理策略（需要 approval_token）。mode 支持 off / notify / auto。",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -747,16 +794,20 @@ fn tool_definitions() -> Vec<Value> {
                     "threshold_value": { "type": "integer" },
                     "threshold_unit": { "type": "string", "enum": ["days", "months"] },
                     "min_size_mb": { "type": "integer" },
-                    "scan_roots": { "type": "array", "items": { "type": "string" } }
+                    "scan_roots": { "type": "array", "items": { "type": "string" } },
+                    "approval_token": { "type": "string" }
                 }
             }
         }),
         json!({
             "name": "run_auto_clean",
-            "description": "按当前自动清理策略扫描并清理。默认只预览，dry_run=false 时才会移入废纸篓。",
+            "description": "按当前自动清理策略扫描并清理。默认只预览；dry_run=false 时需要 approval_token。",
             "inputSchema": {
                 "type": "object",
-                "properties": { "dry_run": { "type": "boolean", "default": true } }
+                "properties": {
+                    "dry_run": { "type": "boolean", "default": true },
+                    "approval_token": { "type": "string" }
+                }
             }
         }),
         json!({
@@ -768,4 +819,91 @@ fn tool_definitions() -> Vec<Value> {
             }
         }),
     ]
+}
+
+#[cfg(test)]
+mod security {
+    use super::*;
+
+    fn call(server: &mut Server, name: &str, arguments: Value) -> Result<Value, ErrorBody> {
+        server.call_tool(&json!({ "name": name, "arguments": arguments }))
+    }
+
+    fn server() -> Server {
+        Server {
+            initialized: true,
+            session: None,
+        }
+    }
+
+    const SIDE_EFFECT_TOOLS: [&str; 4] = [
+        "uninstall_apps",
+        "deduplicate_ai_models",
+        "manage_startup_items",
+        "update_settings",
+    ];
+
+    #[test]
+    fn side_effect_tools_require_approval() {
+        let home = tempfile::tempdir().unwrap();
+        std::env::set_var("HOME", home.path());
+        let mut server = server();
+
+        for name in SIDE_EFFECT_TOOLS {
+            let arguments = match name {
+                "uninstall_apps" => json!({ "app_ids": ["a"], "dry_run": false }),
+                "deduplicate_ai_models" => json!({ "dry_run": false }),
+                "manage_startup_items" => json!({ "item_id": "x", "enabled": false }),
+                _ => json!({ "category": "ai", "mode": "auto" }),
+            };
+            let error = call(&mut server, name, arguments).unwrap_err();
+            assert!(
+                error.message.contains("批准"),
+                "{name} 必须要求本地批准，实际返回: {}",
+                error.message
+            );
+        }
+    }
+
+    #[test]
+    fn trash_requires_approval_or_valid_session_first() {
+        let home = tempfile::tempdir().unwrap();
+        std::env::set_var("HOME", home.path());
+        let mut server = server();
+        let error = call(
+            &mut server,
+            "move_items_to_trash",
+            json!({ "session_id": "x", "item_ids": ["a"] }),
+        )
+        .unwrap_err();
+        // Either the session check or the approval check must reject the call.
+        assert!(
+            error.message.contains("批准") || error.message.contains("扫描会话"),
+            "意外放行: {}",
+            error.message
+        );
+    }
+
+    #[test]
+    fn read_only_tools_stay_open() {
+        let home = tempfile::tempdir().unwrap();
+        std::env::set_var("HOME", home.path());
+        let mut server = server();
+        // get_settings is read-only and must not require a token.
+        assert!(call(&mut server, "get_settings", json!({})).is_ok());
+    }
+
+    #[test]
+    fn start_items_cannot_be_toggled_without_token() {
+        let home = tempfile::tempdir().unwrap();
+        std::env::set_var("HOME", home.path());
+        let mut server = server();
+        let error = call(
+            &mut server,
+            "manage_startup_items",
+            json!({ "item_id": "launch:test", "enabled": false }),
+        )
+        .unwrap_err();
+        assert!(error.message.contains("批准"));
+    }
 }

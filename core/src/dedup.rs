@@ -4,13 +4,12 @@ use std::ffi::CString;
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom};
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 use crate::audit::AuditLog;
-use crate::model::{bytes_to_mb, AuditEntry, DedupAction, DedupReport, FailedItem};
+use crate::model::{bytes_to_mb, DedupAction, DedupReport, FailedItem};
 use crate::paths::{home_dir, is_strictly_within, normalize_lexical};
-use crate::session::now_rfc3339;
+use crate::safe_fs::{self, FileIdentity};
 
 pub const MIN_MODEL_BYTES: u64 = 500 * 1024 * 1024;
 const SAMPLE_CHUNK: u64 = 4 * 1024 * 1024;
@@ -134,13 +133,14 @@ pub fn deduplicate_models_apfs_with_threshold(
     } else {
         Some(AuditLog::open(&home)?)
     };
-    run_dedup(&mut report, by_size, dry_run, source, audit.as_mut())?;
+    run_dedup(&mut report, &home, by_size, dry_run, source, audit.as_mut())?;
     report.finalize();
     Ok(report)
 }
 
 fn run_dedup(
     report: &mut DedupReport,
+    home: &Path,
     by_size: BTreeMap<u64, Vec<PathBuf>>,
     dry_run: bool,
     source: &str,
@@ -151,55 +151,107 @@ fn run_dedup(
         if paths.len() < 2 {
             continue;
         }
-        report.candidate_groups += 1;
-        let mut by_sample: HashMap<[u8; 32], Vec<PathBuf>> = HashMap::new();
+        let mut guarded: Vec<Guarded> = Vec::new();
         for path in paths {
-            if let Ok(hash) = sample_hash(&path, size) {
-                by_sample.entry(hash).or_default().push(path);
+            match Guarded::capture(&path, home) {
+                Ok(item) if item.size == size => guarded.push(item),
+                Ok(_) => report.failed.push(FailedItem {
+                    id: path.display().to_string(),
+                    path: path.display().to_string(),
+                    reason: "文件在扫描后大小发生变化，已跳过".to_string(),
+                }),
+                Err(error) => report.failed.push(FailedItem {
+                    id: path.display().to_string(),
+                    path: path.display().to_string(),
+                    reason: error.to_string(),
+                }),
             }
         }
-        for group in by_sample.values() {
+        if guarded.len() < 2 {
+            continue;
+        }
+        report.candidate_groups += 1;
+
+        let mut by_sample: HashMap<[u8; 32], Vec<Guarded>> = HashMap::new();
+        for item in guarded {
+            if let Ok(sample) = sample_hash(&item.path, item.size) {
+                by_sample.entry(sample).or_default().push(item);
+            }
+        }
+        let mut by_hash: HashMap<[u8; 32], Vec<Guarded>> = HashMap::new();
+        for group in by_sample.into_values() {
             if group.len() < 2 {
                 continue;
             }
-            let mut by_full: HashMap<[u8; 32], Vec<PathBuf>> = HashMap::new();
-            for path in group {
-                if let Ok(hash) = full_hash(path) {
-                    by_full.entry(hash).or_default().push(path.clone());
-                }
+            for item in group {
+                by_hash.entry(item.hash).or_default().push(item);
             }
-            for dup_paths in by_full.values() {
-                if dup_paths.len() < 2 {
-                    continue;
+        }
+
+        for group in by_hash.values() {
+            if group.len() < 2 {
+                continue;
+            }
+            let master = &group[0];
+            for target in &group[1..] {
+                let operation = format!("dedup:{}", target.path.display());
+                if let Some(log) = audit.as_mut() {
+                    if let Err(error) = log.transition(
+                        source,
+                        "APFS_DEDUP",
+                        "PREPARE",
+                        &operation,
+                        &target.path,
+                        size,
+                    ) {
+                        report.failed.push(FailedItem {
+                            id: target.path.display().to_string(),
+                            path: target.path.display().to_string(),
+                            reason: format!("审计写入失败，已停止: {error}"),
+                        });
+                        report
+                            .warnings
+                            .push("审计日志不可写，去重已中止".to_string());
+                        return Ok(());
+                    }
                 }
-                let master = &dup_paths[0];
-                for target in &dup_paths[1..] {
-                    match apply_clone(master, target, dry_run) {
-                        Ok(()) => {
-                            report.actions.push(DedupAction {
-                                master_path: master.display().to_string(),
-                                target_path: target.display().to_string(),
-                                size_bytes: size,
-                                shared_master: true,
-                            });
-                            if let Some(log) = audit.as_mut() {
-                                let entry = AuditEntry {
-                                    timestamp: now_rfc3339(),
-                                    source: source.to_string(),
-                                    action: "APFS_DEDUP".to_string(),
-                                    target_path: target.display().to_string(),
-                                    rule_id: "dedup".to_string(),
-                                    reclaimed_bytes: size,
-                                    session_id: String::new(),
-                                };
-                                let _ = log.record(&entry);
-                            }
+
+                match apply_clone(master, target, dry_run) {
+                    Ok(backup) => {
+                        report.actions.push(DedupAction {
+                            master_path: master.path.display().to_string(),
+                            target_path: target.path.display().to_string(),
+                            size_bytes: size,
+                            shared_master: true,
+                            backup_path: backup.map(|path| path.display().to_string()),
+                        });
+                        if let Some(log) = audit.as_mut() {
+                            let _ = log.transition(
+                                source,
+                                "APFS_DEDUP",
+                                "SUCCESS",
+                                &operation,
+                                &target.path,
+                                size,
+                            );
                         }
-                        Err(error) => report.failed.push(FailedItem {
-                            id: target.display().to_string(),
-                            path: target.display().to_string(),
+                    }
+                    Err(error) => {
+                        if let Some(log) = audit.as_mut() {
+                            let _ = log.transition(
+                                source,
+                                "APFS_DEDUP",
+                                "FAILED",
+                                &operation,
+                                &target.path,
+                                size,
+                            );
+                        }
+                        report.failed.push(FailedItem {
+                            id: target.path.display().to_string(),
+                            path: target.path.display().to_string(),
                             reason: error.to_string(),
-                        }),
+                        });
                     }
                 }
             }
@@ -226,54 +278,106 @@ fn dedup_within_home(
     } else {
         Some(AuditLog::open(home)?)
     };
-    run_dedup(&mut report, by_size, dry_run, "TEST", audit.as_mut())?;
+    run_dedup(&mut report, home, by_size, dry_run, "TEST", audit.as_mut())?;
     report.finalize();
     Ok(report)
 }
 
-fn snapshot(path: &Path) -> Result<(u64, u64, i64, i64)> {
-    let meta = fs::metadata(path).with_context(|| format!("无法读取 {}", path.display()))?;
-    Ok((meta.dev(), meta.ino(), meta.len() as i64, meta.mtime()))
+fn file_hash(path: &Path) -> Result<[u8; 32]> {
+    full_hash(path)
 }
 
-fn apply_clone(master: &Path, target: &Path, dry_run: bool) -> Result<()> {
-    if dry_run {
-        return Ok(());
+struct Guarded {
+    path: PathBuf,
+    identity: FileIdentity,
+    hash: [u8; 32],
+    size: u64,
+}
+
+impl Guarded {
+    fn capture(path: &Path, home: &Path) -> Result<Self> {
+        let target = safe_fs::guard(path, home, false)?;
+        if target.identity.is_directory() {
+            bail!("模型去重只支持普通文件: {}", path.display());
+        }
+        let hash = file_hash(&target.real)?;
+        Ok(Guarded {
+            path: target.real,
+            identity: target.identity,
+            hash,
+            size: target.size_bytes,
+        })
     }
-    let before_target = snapshot(target)?;
-    let before_master = snapshot(master)?;
-    let parent = target.parent().context("目标缺少上级目录")?;
-    let unique = format!(
-        ".{}.{}.{}.apfs-clone",
-        target
-            .file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or("model"),
-        std::process::id(),
-        crate::session::now_unix_nanos()
-    );
-    let tmp = parent.join(unique);
-    apfs_clonefile(master, &tmp)?;
-    if let Err(error) = fs::rename(&tmp, target) {
-        let _ = fs::remove_file(&tmp);
+
+    fn unchanged(&self) -> Result<()> {
+        let current = FileIdentity::of(&self.path)?;
+        if current != self.identity {
+            bail!("文件在校验后被修改: {}", self.path.display());
+        }
+        Ok(())
+    }
+
+    fn verify_content(&self) -> Result<()> {
+        let hash = file_hash(&self.path)?;
+        if hash != self.hash {
+            bail!("文件内容在操作过程中发生变化: {}", self.path.display());
+        }
+        Ok(())
+    }
+}
+
+fn stage_clone(master: &Guarded, target: &Guarded) -> Result<PathBuf> {
+    let temp = safe_fs::unique_sibling(&target.path, "apfs-clone")?;
+    apfs_clonefile(&master.path, &temp)?;
+
+    let staged = FileIdentity::of(&temp)?;
+    if staged.size != master.size {
+        let _ = fs::remove_file(&temp);
+        bail!("克隆文件大小与基准不一致，已放弃");
+    }
+    let staged_hash = file_hash(&temp)?;
+    if staged_hash != master.hash {
+        let _ = fs::remove_file(&temp);
+        bail!("克隆文件内容与基准不一致，已放弃");
+    }
+    Ok(temp)
+}
+
+fn commit_swap(master: &Guarded, target: &Guarded, staged: &Path) -> Result<PathBuf> {
+    master.unchanged()?;
+    target.unchanged()?;
+    master.verify_content()?;
+
+    let backup = safe_fs::unique_sibling(&target.path, "backup")?;
+    fs::rename(&target.path, &backup)
+        .with_context(|| format!("无法备份目标 {}", target.path.display()))?;
+
+    if let Err(error) = fs::rename(staged, &target.path) {
+        fs::rename(&backup, &target.path).ok();
+        let _ = fs::remove_file(staged);
         return Err(error.into());
     }
-    let after_master = snapshot(master)?;
-    if after_master != before_master {
-        return Err(anyhow::anyhow!(
-            "基准文件在克隆过程中发生变化，已放弃: {}",
-            master.display()
-        ));
+
+    let installed = FileIdentity::of(&target.path)?;
+    if installed.size != master.size {
+        fs::rename(&backup, &target.path).ok();
+        bail!("替换后大小异常，已恢复备份");
     }
-    let after_target = snapshot(target)?;
-    if after_target.2 != before_target.2 {
-        return Err(anyhow::anyhow!(
-            "克隆后目标大小异常（{} -> {}），已放弃",
-            before_target.2,
-            after_target.2
-        ));
+    Ok(backup)
+}
+
+fn apply_clone(master: &Guarded, target: &Guarded, dry_run: bool) -> Result<Option<PathBuf>> {
+    if dry_run {
+        return Ok(None);
     }
-    Ok(())
+    let staged = stage_clone(master, target)?;
+    match commit_swap(master, target, &staged) {
+        Ok(backup) => Ok(Some(backup)),
+        Err(error) => {
+            let _ = fs::remove_file(&staged);
+            Err(error)
+        }
+    }
 }
 
 pub fn dedup_summary(report: &DedupReport) -> String {
@@ -310,5 +414,147 @@ mod integration {
             std::fs::read(b.join("dup.gguf")).unwrap().len(),
             2 * 1024 * 1024
         );
+    }
+}
+
+#[cfg(test)]
+mod hardening {
+    use super::*;
+    use crate::safe_fs::FileIdentity;
+
+    fn model(dir: &Path, name: &str, payload: &[u8]) -> PathBuf {
+        fs::create_dir_all(dir).unwrap();
+        let path = dir.join(name);
+        fs::write(&path, payload).unwrap();
+        path
+    }
+
+    #[test]
+    fn refuses_when_target_changes_before_commit() {
+        let home = tempfile::tempdir().unwrap();
+        let a = home.path().join("a");
+        let b = home.path().join("b");
+        let payload = vec![3u8; 4096];
+        let master_path = model(&a, "m.gguf", &payload);
+        let target_path = model(&b, "m.gguf", &payload);
+
+        let master = Guarded::capture(&master_path, home.path()).unwrap();
+        let target = Guarded::capture(&target_path, home.path()).unwrap();
+
+        // Rewrite the target after it was captured, before the swap happens.
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        fs::write(&target_path, vec![9u8; 4096]).unwrap();
+
+        let staged = stage_clone(&master, &target).unwrap();
+        let result = commit_swap(&master, &target, &staged);
+        let _ = fs::remove_file(&staged);
+
+        assert!(result.is_err(), "目标变化后必须放弃替换");
+        assert_eq!(
+            fs::read(&target_path).unwrap(),
+            vec![9u8; 4096],
+            "原文件必须保留"
+        );
+    }
+
+    #[test]
+    fn refuses_when_master_changes_before_commit() {
+        let home = tempfile::tempdir().unwrap();
+        let a = home.path().join("a");
+        let b = home.path().join("b");
+        let payload = vec![4u8; 4096];
+        let master_path = model(&a, "m.gguf", &payload);
+        let target_path = model(&b, "m.gguf", &payload);
+
+        let master = Guarded::capture(&master_path, home.path()).unwrap();
+        let target = Guarded::capture(&target_path, home.path()).unwrap();
+        let original = fs::read(&target_path).unwrap();
+
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        fs::write(&master_path, vec![8u8; 4096]).unwrap();
+
+        // The master changed, so either staging or the commit check must refuse.
+        let outcome = match stage_clone(&master, &target) {
+            Ok(staged) => {
+                let result = commit_swap(&master, &target, &staged);
+                let _ = fs::remove_file(&staged);
+                result
+            }
+            Err(error) => Err(error),
+        };
+
+        assert!(outcome.is_err(), "基准变化后必须放弃替换");
+        assert_eq!(fs::read(&target_path).unwrap(), original);
+    }
+
+    #[test]
+    fn successful_swap_keeps_backup_with_original_content() {
+        let home = tempfile::tempdir().unwrap();
+        let a = home.path().join("a");
+        let b = home.path().join("b");
+        let payload = vec![5u8; 8192];
+        let master_path = model(&a, "m.gguf", &payload);
+        let target_path = model(&b, "m.gguf", &payload);
+
+        let master = Guarded::capture(&master_path, home.path()).unwrap();
+        let target = Guarded::capture(&target_path, home.path()).unwrap();
+        let backup = apply_clone(&master, &target, false).unwrap().unwrap();
+
+        assert_eq!(fs::read(&target_path).unwrap(), payload, "目标内容保持完整");
+        assert_eq!(fs::read(&backup).unwrap(), payload, "备份可用于恢复");
+
+        let target_id = FileIdentity::of(&target_path).unwrap();
+        let master_id = FileIdentity::of(&master_path).unwrap();
+        assert_eq!(target_id.size, master_id.size);
+    }
+
+    #[test]
+    fn staged_clone_verifies_content() {
+        let home = tempfile::tempdir().unwrap();
+        let a = home.path().join("a");
+        let b = home.path().join("b");
+        let payload = vec![6u8; 4096];
+        let master_path = model(&a, "m.gguf", &payload);
+        let target_path = model(&b, "m.gguf", &payload);
+        let master = Guarded::capture(&master_path, home.path()).unwrap();
+        let target = Guarded::capture(&target_path, home.path()).unwrap();
+
+        let staged = stage_clone(&master, &target).unwrap();
+        let staged_bytes = fs::read(&staged).unwrap();
+        fs::remove_file(&staged).unwrap();
+        assert_eq!(staged_bytes, payload);
+    }
+
+    #[test]
+    fn concurrent_dedup_runs_do_not_crash_or_corrupt() {
+        let home = tempfile::tempdir().unwrap();
+        let a = home.path().join("a");
+        let b = home.path().join("b");
+        let payload = vec![7u8; 16384];
+        model(&a, "m.gguf", &payload);
+        model(&b, "m.gguf", &payload);
+
+        let home_path = home.path().to_path_buf();
+        let handles: Vec<_> = (0..2)
+            .map(|_| {
+                let home_path = home_path.clone();
+                let a = a.clone();
+                let b = b.clone();
+                std::thread::spawn(move || {
+                    let dirs = vec![a, b];
+                    dedup_within_home(&home_path, &dirs, false, 1024)
+                })
+            })
+            .collect();
+
+        let mut completed = 0;
+        for handle in handles {
+            if handle.join().unwrap().is_ok() {
+                completed += 1;
+            }
+        }
+        assert!(completed >= 1, "至少一次去重应完成");
+        assert_eq!(fs::read(a.join("m.gguf")).unwrap(), payload);
+        assert_eq!(fs::read(b.join("m.gguf")).unwrap(), payload);
     }
 }

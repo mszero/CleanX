@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::model::bytes_to_mb;
-use crate::paths::{home_dir, is_strictly_within, normalize_lexical};
+use crate::paths::{home_dir, normalize_lexical};
 use crate::size::dir_size;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -58,6 +58,10 @@ pub struct RemovalReport {
     pub failed: Vec<RemovalFailure>,
     pub reclaimed_bytes: u64,
     pub reclaimed_mb: f64,
+    #[serde(default)]
+    pub audit_broken: bool,
+    #[serde(default)]
+    pub warnings: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -277,7 +281,8 @@ fn leftover_paths(home: &Path, app: &AppItem) -> Vec<PathBuf> {
         }
         if let Ok(read_dir) = fs::read_dir(&group_containers) {
             for entry in read_dir.flatten() {
-                if entry.file_name().to_string_lossy().contains(bundle) {
+                let name = entry.file_name().to_string_lossy().to_string();
+                if name == *bundle || name.starts_with(&format!("{bundle}.")) {
                     paths.push(entry.path());
                 }
             }
@@ -288,7 +293,7 @@ fn leftover_paths(home: &Path, app: &AppItem) -> Vec<PathBuf> {
             for entry in read_dir.flatten() {
                 let file_name = entry.file_name().to_string_lossy().to_string();
                 let stem = file_name.trim_end_matches(".plist");
-                if stem == app.name || stem.starts_with(&app.name) {
+                if stem == app.name {
                     if entry.path() == Path::new(&app.path) {
                         continue;
                     }
@@ -443,15 +448,25 @@ pub fn remove_apps(
     ids: &[String],
     source: &str,
 ) -> Result<RemovalReport> {
-    use crate::audit::AuditLog;
-    use crate::model::AuditEntry;
+    use crate::audit::{AuditLog, PHASE_FAILED, PHASE_PREPARE, PHASE_SUCCESS};
+    use crate::safe_fs;
     use crate::trash_ops::delete_to_trash;
 
     let mut audit = AuditLog::open(home)?;
     let mut removed = Vec::new();
     let mut failed = Vec::new();
     let mut reclaimed = 0u64;
+    let mut warnings = Vec::new();
+    let mut audit_broken = false;
+
     for id in ids {
+        if audit_broken {
+            failed.push(RemovalFailure {
+                path: String::new(),
+                reason: "审计日志不可写，已停止卸载".to_string(),
+            });
+            continue;
+        }
         let Some(app) = session.apps.iter().find(|app| &app.id == id) else {
             failed.push(RemovalFailure {
                 path: String::new(),
@@ -466,65 +481,147 @@ pub fn remove_apps(
             });
             continue;
         }
-        let bundle = normalize_lexical(Path::new(&app.path));
-        if bundle.parent().map(|parent| {
-            parent == Path::new("/Applications") || parent == Path::new("/Applications/Utilities")
-        }) != Some(true)
-        {
+
+        let bundle = match safe_fs::guard(Path::new(&app.path), home, false) {
+            Ok(bundle) => bundle,
+            Err(error) => {
+                failed.push(RemovalFailure {
+                    path: app.path.clone(),
+                    reason: error.to_string(),
+                });
+                continue;
+            }
+        };
+        let parent_ok = bundle
+            .lexical
+            .parent()
+            .map(|parent| {
+                parent == Path::new("/Applications")
+                    || parent == Path::new("/Applications/Utilities")
+            })
+            .unwrap_or(false);
+        if !parent_ok {
             failed.push(RemovalFailure {
                 path: app.path.clone(),
                 reason: "仅允许卸载 Applications 目录中的应用".to_string(),
             });
             continue;
         }
-        if !is_strictly_within(&bundle, Path::new("/Applications")) {
+
+        let operation = format!("uninstall:{}", app.path);
+        if let Err(error) = audit.transition(
+            source,
+            "UNINSTALL_APP",
+            PHASE_PREPARE,
+            &operation,
+            Path::new(&app.path),
+            app.bytes,
+        ) {
+            audit_broken = true;
             failed.push(RemovalFailure {
                 path: app.path.clone(),
-                reason: "应用路径异常".to_string(),
+                reason: format!("审计写入失败，已熔断: {error}"),
             });
             continue;
         }
-        match delete_to_trash(&bundle) {
+
+        if let Err(error) = safe_fs::still_matches(&bundle) {
+            let _ = audit.transition(
+                source,
+                "UNINSTALL_APP",
+                PHASE_FAILED,
+                &operation,
+                Path::new(&app.path),
+                app.bytes,
+            );
+            failed.push(RemovalFailure {
+                path: app.path.clone(),
+                reason: error.to_string(),
+            });
+            continue;
+        }
+
+        match delete_to_trash(&bundle.real) {
             Ok(()) => {
                 removed.push(app.path.clone());
-                reclaimed += app.bytes;
-                let _ = audit.record(&AuditEntry {
-                    timestamp: crate::session::now_rfc3339(),
-                    source: source.to_string(),
-                    action: "UNINSTALL_APP".to_string(),
-                    target_path: app.path.clone(),
-                    rule_id: "app-uninstall".to_string(),
-                    reclaimed_bytes: app.bytes,
-                    session_id: session.session_id.clone(),
-                });
+                reclaimed += bundle.size_bytes;
+                let _ = audit.transition(
+                    source,
+                    "UNINSTALL_APP",
+                    PHASE_SUCCESS,
+                    &operation,
+                    Path::new(&app.path),
+                    bundle.size_bytes,
+                );
+
                 for leftover in &app.leftovers {
-                    let path = normalize_lexical(Path::new(&leftover.path));
-                    if !is_strictly_within(&path, home) {
-                        failed.push(RemovalFailure {
+                    match safe_fs::guard(Path::new(&leftover.path), home, false) {
+                        Ok(item) => {
+                            let op = format!("leftover:{}", leftover.path);
+                            if audit
+                                .transition(
+                                    source,
+                                    "UNINSTALL_LEFTOVER",
+                                    PHASE_PREPARE,
+                                    &op,
+                                    Path::new(&leftover.path),
+                                    item.size_bytes,
+                                )
+                                .is_err()
+                            {
+                                audit_broken = true;
+                                warnings.push("审计日志不可写，残留清理已停止".to_string());
+                                break;
+                            }
+                            if safe_fs::still_matches(&item).is_err()
+                                || delete_to_trash(&item.real).is_err()
+                            {
+                                let _ = audit.transition(
+                                    source,
+                                    "UNINSTALL_LEFTOVER",
+                                    PHASE_FAILED,
+                                    &op,
+                                    Path::new(&leftover.path),
+                                    item.size_bytes,
+                                );
+                                failed.push(RemovalFailure {
+                                    path: leftover.path.clone(),
+                                    reason: "残留文件在校验后被修改，已跳过".to_string(),
+                                });
+                                continue;
+                            }
+                            removed.push(leftover.path.clone());
+                            reclaimed += item.size_bytes;
+                            let _ = audit.transition(
+                                source,
+                                "UNINSTALL_LEFTOVER",
+                                PHASE_SUCCESS,
+                                &op,
+                                Path::new(&leftover.path),
+                                item.size_bytes,
+                            );
+                        }
+                        Err(error) => failed.push(RemovalFailure {
                             path: leftover.path.clone(),
-                            reason: "残留路径不在用户目录内，已跳过".to_string(),
-                        });
-                        continue;
-                    }
-                    if delete_to_trash(&path).is_ok() {
-                        removed.push(leftover.path.clone());
-                        reclaimed += leftover.bytes;
-                        let _ = audit.record(&AuditEntry {
-                            timestamp: crate::session::now_rfc3339(),
-                            source: source.to_string(),
-                            action: "UNINSTALL_LEFTOVER".to_string(),
-                            target_path: leftover.path.clone(),
-                            rule_id: "app-leftover".to_string(),
-                            reclaimed_bytes: leftover.bytes,
-                            session_id: session.session_id.clone(),
-                        });
+                            reason: error.to_string(),
+                        }),
                     }
                 }
             }
-            Err(error) => failed.push(RemovalFailure {
-                path: app.path.clone(),
-                reason: error.to_string(),
-            }),
+            Err(error) => {
+                let _ = audit.transition(
+                    source,
+                    "UNINSTALL_APP",
+                    PHASE_FAILED,
+                    &operation,
+                    Path::new(&app.path),
+                    app.bytes,
+                );
+                failed.push(RemovalFailure {
+                    path: app.path.clone(),
+                    reason: error.to_string(),
+                });
+            }
         }
     }
     Ok(RemovalReport {
@@ -532,12 +629,13 @@ pub fn remove_apps(
         failed,
         reclaimed_bytes: reclaimed,
         reclaimed_mb: bytes_to_mb(reclaimed),
+        audit_broken,
+        warnings,
     })
 }
 
 pub fn forget_packages(packages: &[String], home: &Path, source: &str) -> Result<RemovalReport> {
     use crate::audit::AuditLog;
-    use crate::model::AuditEntry;
 
     let mut audit = AuditLog::open(home)?;
     let mut removed = Vec::new();
@@ -550,21 +648,31 @@ pub fn forget_packages(packages: &[String], home: &Path, source: &str) -> Result
             });
             continue;
         }
+        let operation = format!("pkg-forget:{package}");
+        if let Err(error) = audit.transition(
+            source,
+            "FORGET_PKG",
+            crate::audit::PHASE_PREPARE,
+            &operation,
+            Path::new(package),
+            0,
+        ) {
+            return Err(error.context("审计日志不可写，已停止 pkg 收据移除"));
+        }
         match Command::new("sudo")
             .args(["-n", "pkgutil", "--forget", package])
             .output()
         {
             Ok(output) if output.status.success() => {
                 removed.push(package.clone());
-                let _ = audit.record(&AuditEntry {
-                    timestamp: crate::session::now_rfc3339(),
-                    source: source.to_string(),
-                    action: "FORGET_PKG".to_string(),
-                    target_path: package.clone(),
-                    rule_id: "pkg-uninstall".to_string(),
-                    reclaimed_bytes: 0,
-                    session_id: String::new(),
-                });
+                let _ = audit.transition(
+                    source,
+                    "FORGET_PKG",
+                    crate::audit::PHASE_SUCCESS,
+                    &operation,
+                    Path::new(package),
+                    0,
+                );
             }
             Ok(output) => {
                 let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
@@ -588,6 +696,8 @@ pub fn forget_packages(packages: &[String], home: &Path, source: &str) -> Result
         failed,
         reclaimed_bytes: 0,
         reclaimed_mb: 0.0,
+        audit_broken: false,
+        warnings: Vec::new(),
     })
 }
 
@@ -598,7 +708,6 @@ pub fn remove_pkg(
     source: &str,
 ) -> Result<RemovalReport> {
     use crate::audit::AuditLog;
-    use crate::model::AuditEntry;
 
     let mut audit = AuditLog::open(home)?;
     let mut removed = Vec::new();
@@ -633,15 +742,15 @@ pub fn remove_pkg(
             match output {
                 Ok(output) if output.status.success() => {
                     removed.push(package.clone());
-                    let _ = audit.record(&AuditEntry {
-                        timestamp: crate::session::now_rfc3339(),
-                        source: source.to_string(),
-                        action: "FORGET_PKG".to_string(),
-                        target_path: package.clone(),
-                        rule_id: "pkg-uninstall".to_string(),
-                        reclaimed_bytes: 0,
-                        session_id: session.session_id.clone(),
-                    });
+                    let _ = audit.transition_with_session(
+                        source,
+                        "FORGET_PKG",
+                        crate::audit::PHASE_SUCCESS,
+                        &format!("pkg-forget:{package}"),
+                        Path::new(package),
+                        0,
+                        &session.session_id,
+                    );
                 }
                 Ok(output) => {
                     let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
@@ -666,6 +775,8 @@ pub fn remove_pkg(
         failed,
         reclaimed_bytes: reclaimed,
         reclaimed_mb: 0.0,
+        audit_broken: false,
+        warnings: Vec::new(),
     })
 }
 
@@ -683,7 +794,6 @@ pub fn set_startup_enabled(
     source: &str,
 ) -> Result<String> {
     use crate::audit::AuditLog;
-    use crate::model::AuditEntry;
 
     let (startup, background) = start_items(home)?;
     let item = startup
@@ -709,6 +819,24 @@ pub fn set_startup_enabled(
     } else {
         vec!["disable".to_string(), format!("{domain}/{label}")]
     };
+    {
+        let mut preflight = AuditLog::open(home)?;
+        preflight
+            .transition(
+                source,
+                if enabled {
+                    "ENABLE_STARTUP"
+                } else {
+                    "DISABLE_STARTUP"
+                },
+                crate::audit::PHASE_PREPARE,
+                &format!("startup:{}", item.id),
+                Path::new(&item.path),
+                0,
+            )
+            .context("审计日志不可写，已停止启动项修改")?;
+    }
+
     let mut command = Command::new("launchctl");
     command.args(&args);
     let output = if item.path.starts_with("/Library/LaunchDaemons") {
@@ -726,15 +854,16 @@ pub fn set_startup_enabled(
     } else {
         "DISABLE_STARTUP"
     };
-    let _ = audit.record(&AuditEntry {
-        timestamp: crate::session::now_rfc3339(),
-        source: source.to_string(),
-        action: action.to_string(),
-        target_path: item.path.clone(),
-        rule_id: "startup".to_string(),
-        reclaimed_bytes: 0,
-        session_id: String::new(),
-    });
+    let operation = format!("startup:{}", item.id);
+    let phase = if output.status.success() {
+        crate::audit::PHASE_SUCCESS
+    } else {
+        crate::audit::PHASE_FAILED
+    };
+    audit
+        .transition(source, action, phase, &operation, Path::new(&item.path), 0)
+        .context("审计日志不可写")?;
+
     if output.status.success() {
         Ok(format!(
             "{} 已{}",
@@ -753,4 +882,113 @@ pub fn set_startup_enabled(
 
 pub fn home_path() -> Result<PathBuf> {
     home_dir()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn write(path: &Path, body: &[u8]) {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).unwrap();
+        }
+        std::fs::write(path, body).unwrap();
+    }
+
+    fn app_with(bundle: Option<&str>, name: &str) -> AppItem {
+        AppItem {
+            id: "app-1".into(),
+            name: name.into(),
+            path: "/Applications/Test.app".into(),
+            kind: "app".into(),
+            bytes: 1,
+            mb: 0.0,
+            version: None,
+            bundle_id: bundle.map(str::to_string),
+            receipt_ids: Vec::new(),
+            leftovers: Vec::new(),
+            running: false,
+            description: String::new(),
+        }
+    }
+
+    #[test]
+    fn prefix_named_directories_are_not_leftovers() {
+        let home = tempfile::tempdir().unwrap();
+        write(
+            &home
+                .path()
+                .join("Library/Application Support/Code Helper/data"),
+            b"x",
+        );
+        write(
+            &home.path().join("Library/Application Support/Code/data"),
+            b"x",
+        );
+
+        let app = app_with(None, "Code");
+        let leftovers: Vec<String> = leftover_paths(home.path(), &app)
+            .into_iter()
+            .map(|path| path.display().to_string())
+            .collect();
+
+        assert!(leftovers
+            .iter()
+            .any(|path| path.ends_with("Application Support/Code")));
+        assert!(
+            !leftovers.iter().any(|path| path.contains("Code Helper")),
+            "前缀相同的其他软件不应被识别为残留"
+        );
+    }
+
+    #[test]
+    fn bundle_match_requires_exact_group_container() {
+        let home = tempfile::tempdir().unwrap();
+        write(
+            &home
+                .path()
+                .join("Library/Group Containers/com.example.app.shared/x"),
+            b"x",
+        );
+        write(
+            &home
+                .path()
+                .join("Library/Group Containers/com.example.appother/x"),
+            b"x",
+        );
+
+        let app = app_with(Some("com.example.app"), "Example");
+        let leftovers: Vec<String> = leftover_paths(home.path(), &app)
+            .into_iter()
+            .map(|path| path.display().to_string())
+            .collect();
+
+        assert!(leftovers
+            .iter()
+            .any(|path| path.contains("com.example.app.shared")));
+        assert!(!leftovers
+            .iter()
+            .any(|path| path.contains("com.example.appother")));
+    }
+
+    #[test]
+    fn uninstall_rejects_outside_applications() {
+        let home = tempfile::tempdir().unwrap();
+        let stray = home.path().join("Fake.app");
+        std::fs::create_dir_all(stray.join("Contents")).unwrap();
+        let mut app = app_with(Some("com.example.fake"), "Fake");
+        app.path = stray.display().to_string();
+        let session = AppScanReport {
+            session_id: "s".into(),
+            scanned_at: String::new(),
+            apps: vec![app],
+            startup_items: Vec::new(),
+            background_items: Vec::new(),
+            notes: Vec::new(),
+        };
+        let result = remove_apps(home.path(), &session, &["app-1".to_string()], "TEST").unwrap();
+        assert!(result.removed.is_empty());
+        assert!(!result.failed.is_empty());
+        assert!(stray.exists());
+    }
 }

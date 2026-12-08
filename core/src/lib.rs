@@ -1,3 +1,4 @@
+pub mod approval;
 pub mod apps;
 pub mod audit;
 pub mod browse;
@@ -6,6 +7,7 @@ pub mod estimator;
 pub mod model;
 pub mod paths;
 pub mod rules;
+pub mod safe_fs;
 pub mod safety;
 pub mod scanner;
 pub mod session;
