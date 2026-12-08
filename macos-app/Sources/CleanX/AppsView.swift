@@ -60,6 +60,7 @@ struct AppsView: View {
                     Task { await model.forgetReceipts(app) }
                 }
             )
+            .id(model.languageEpoch)
         }
         .confirmationDialog(
             "卸载 \(pendingRemoval?.name ?? "")？",

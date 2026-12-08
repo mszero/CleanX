@@ -26,6 +26,7 @@ struct RootView: View {
             CleanXReceiptView(result: result) {
                 model.receipt = nil
             }
+            .id(model.languageEpoch)
         }
     }
 }

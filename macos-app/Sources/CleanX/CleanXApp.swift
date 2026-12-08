@@ -34,6 +34,7 @@ struct CleanXApp: App {
 
         MenuBarExtra {
             MenuBarPanel()
+                .id(model.languageEpoch)
                 .environment(model)
                 .environment(monitor)
         } label: {
