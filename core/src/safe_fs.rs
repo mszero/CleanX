@@ -155,6 +155,88 @@ pub fn guard_in(path: &Path, home: &Path, scope: Scope) -> Result<GuardedTarget>
     })
 }
 
+/// Identity captured through a directory file descriptor, so later checks cannot be
+/// redirected by replacing the parent directory.
+pub fn identity_at(parent_fd: std::os::fd::RawFd, name: &str) -> Result<FileIdentity> {
+    use std::ffi::CString;
+
+    let c_name = CString::new(name.as_bytes())?;
+    let mut stat: libc::stat = unsafe { std::mem::zeroed() };
+    let rc = unsafe {
+        libc::fstatat(
+            parent_fd,
+            c_name.as_ptr(),
+            &mut stat,
+            libc::AT_SYMLINK_NOFOLLOW,
+        )
+    };
+    if rc != 0 {
+        return Err(anyhow::anyhow!(
+            "fstatat 失败: {}",
+            std::io::Error::last_os_error()
+        ));
+    }
+    let is_link = (stat.st_mode & 0o170000) == 0o120000;
+    if is_link {
+        anyhow::bail!("条目是符号链接，已拒绝");
+    }
+    Ok(FileIdentity {
+        device: stat.st_dev as u64,
+        inode: stat.st_ino as u64,
+        size: stat.st_size.max(0) as u64,
+        modified_secs: stat.st_mtime as i64,
+        modified_nanos: stat.st_mtime_nsec as i64,
+        mode: stat.st_mode as u32,
+        uid: stat.st_uid as u32,
+    })
+}
+
+/// Opens the parent directory without following symlinks and returns its descriptor.
+pub struct ParentDir {
+    fd: std::os::fd::OwnedFd,
+    pub path: PathBuf,
+}
+
+impl ParentDir {
+    pub fn open(target: &Path) -> Result<Self> {
+        use std::ffi::CString;
+        use std::os::unix::ffi::OsStrExt;
+        use std::os::unix::io::FromRawFd;
+
+        let parent = target.parent().context("目标缺少上级目录")?;
+        let c_path = CString::new(parent.as_os_str().as_bytes())?;
+        let fd = unsafe {
+            libc::open(
+                c_path.as_ptr(),
+                libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC,
+            )
+        };
+        if fd < 0 {
+            return Err(anyhow::anyhow!(
+                "无法以不跟随符号链接的方式打开上级目录 {}: {}",
+                parent.display(),
+                std::io::Error::last_os_error()
+            ));
+        }
+        Ok(ParentDir {
+            fd: unsafe { std::os::fd::OwnedFd::from_raw_fd(fd) },
+            path: parent.to_path_buf(),
+        })
+    }
+
+    pub fn raw(&self) -> std::os::fd::RawFd {
+        std::os::fd::AsRawFd::as_raw_fd(&self.fd)
+    }
+
+    pub fn file_name(target: &Path) -> Result<String> {
+        target
+            .file_name()
+            .and_then(|name| name.to_str())
+            .map(|name| name.to_string())
+            .context("目标缺少文件名")
+    }
+}
+
 pub fn still_matches(target: &GuardedTarget) -> Result<()> {
     let current = FileIdentity::of(&target.real)?;
     if current != target.identity {
@@ -163,6 +245,43 @@ pub fn still_matches(target: &GuardedTarget) -> Result<()> {
             target.real.display()
         );
     }
+    Ok(())
+}
+
+/// Final check before handing a path to a path-based API.
+///
+/// The directory descriptor is opened with `O_NOFOLLOW` and the entry is re-stated
+/// through `fstatat(AT_SYMLINK_NOFOLLOW)`. This removes the window where a parent
+/// directory could be swapped for a symlink between validation and removal; the
+/// remaining window between this call and `NSFileManager` is inherent to path APIs.
+pub fn verify_before_removal(target: &GuardedTarget) -> Result<()> {
+    verify_before_removal_with(target, |_, _| ())
+}
+
+/// Same as [`verify_before_removal`], but lets the caller act on the pinned parent
+/// descriptor before it is released.
+pub fn verify_before_removal_with<F>(target: &GuardedTarget, action: F) -> Result<()>
+where
+    F: FnOnce(&ParentDir, &str),
+{
+    let parent = ParentDir::open(&target.real)?;
+    if normalize_lexical(&parent.path)
+        != normalize_lexical(target.real.parent().unwrap_or(&parent.path))
+    {
+        bail!(
+            "上级目录在解析后发生变化，已拒绝: {}",
+            target.real.display()
+        );
+    }
+    let name = ParentDir::file_name(&target.real)?;
+    let pinned = identity_at(parent.raw(), &name)?;
+    if pinned != target.identity {
+        bail!(
+            "删除前复检失败，目标已被修改或替换: {}",
+            target.real.display()
+        );
+    }
+    action(&parent, &name);
     Ok(())
 }
 
@@ -390,5 +509,84 @@ mod volume_tests {
             Scope::HomeAndApplications
         )
         .is_err());
+    }
+}
+
+#[cfg(test)]
+mod fd_tests {
+    use super::*;
+
+    #[test]
+    fn pinned_identity_matches_unchanged_target() {
+        let home = tempfile::tempdir().unwrap();
+        let file = home.path().join("cache.bin");
+        fs::write(&file, b"payload").unwrap();
+        let target = guard(&file, home.path(), false).unwrap();
+        assert!(verify_before_removal(&target).is_ok());
+    }
+
+    #[test]
+    fn pinned_identity_detects_replacement() {
+        let home = tempfile::tempdir().unwrap();
+        let file = home.path().join("cache.bin");
+        fs::write(&file, b"payload").unwrap();
+        let target = guard(&file, home.path(), false).unwrap();
+
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        fs::remove_file(&file).unwrap();
+        fs::write(&file, b"different").unwrap();
+
+        assert!(
+            verify_before_removal(&target).is_err(),
+            "替换后的目标必须被拒绝"
+        );
+    }
+
+    #[test]
+    fn pinned_identity_detects_symlink_swap() {
+        let home = tempfile::tempdir().unwrap();
+        let file = home.path().join("cache.bin");
+        fs::write(&file, b"payload").unwrap();
+        let target = guard(&file, home.path(), false).unwrap();
+
+        let elsewhere = home.path().join("elsewhere.bin");
+        fs::write(&elsewhere, b"payload").unwrap();
+        fs::remove_file(&file).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, &file).unwrap();
+
+        assert!(
+            verify_before_removal(&target).is_err(),
+            "符号链接替换必须被拒绝"
+        );
+    }
+
+    #[test]
+    fn parent_dir_open_refuses_symlinked_parent() {
+        let home = tempfile::tempdir().unwrap();
+        let real_dir = home.path().join("real");
+        fs::create_dir_all(&real_dir).unwrap();
+        let link_dir = home.path().join("link");
+        std::os::unix::fs::symlink(&real_dir, &link_dir).unwrap();
+
+        let result = ParentDir::open(&link_dir.join("file"));
+        assert!(result.is_err(), "O_NOFOLLOW 必须拒绝符号链接父目录");
+    }
+
+    #[test]
+    fn verify_runs_action_while_parent_is_pinned() {
+        let home = tempfile::tempdir().unwrap();
+        let file = home.path().join("cache.bin");
+        fs::write(&file, b"payload").unwrap();
+        let target = guard(&file, home.path(), false).unwrap();
+
+        let mut observed = None;
+        verify_before_removal_with(&target, |parent, name| {
+            observed = Some((parent.raw(), name.to_string()));
+        })
+        .unwrap();
+
+        let (fd, name) = observed.unwrap();
+        assert!(fd >= 0);
+        assert_eq!(name, "cache.bin");
     }
 }

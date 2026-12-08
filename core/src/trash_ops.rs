@@ -158,6 +158,30 @@ pub fn move_to_trash_in(
             continue;
         }
 
+        let guarded = crate::safe_fs::GuardedTarget {
+            lexical: target.real_path.clone(),
+            real: target.real_path.clone(),
+            identity: crate::safe_fs::FileIdentity::of(&target.real_path)?,
+            size_bytes: target.size_bytes,
+        };
+        if let Err(error) = crate::safe_fs::verify_before_removal(&guarded) {
+            let _ = audit.transition_with_session(
+                source,
+                "MOVE_TO_TRASH",
+                crate::audit::PHASE_FAILED,
+                &operation,
+                Path::new(&item.path),
+                target.size_bytes,
+                &session.session_id,
+            );
+            failed.push(FailedItem {
+                id: item.id.clone(),
+                path: item.path.clone(),
+                reason: error.to_string(),
+            });
+            continue;
+        }
+
         match delete_to_trash(&target.real_path) {
             Ok(()) => {
                 let _ = audit.transition_with_session(
