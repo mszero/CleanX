@@ -69,6 +69,10 @@ struct RootView: View {
                 switch model.route {
                 case .overview:
                     OverviewView()
+                case .storage:
+                    StorageView()
+                case .apps:
+                    AppsView()
                 case .projects:
                     ProjectRadarView()
                 case .automation:

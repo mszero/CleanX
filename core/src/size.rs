@@ -1,5 +1,6 @@
 use jwalk::WalkDir;
 use std::fs;
+use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 use std::time::SystemTime;
 
@@ -10,7 +11,7 @@ pub fn dir_size(path: &Path) -> u64 {
     let meta = fs::symlink_metadata(path);
     if let Ok(meta) = meta {
         if meta.file_type().is_file() || meta.file_type().is_symlink() {
-            return meta.len();
+            return allocated_bytes(&meta);
         }
     }
     WalkDir::new(path)
@@ -21,8 +22,17 @@ pub fn dir_size(path: &Path) -> u64 {
         .filter_map(|entry| entry.ok())
         .filter_map(|entry| entry.metadata().ok())
         .filter(|meta| meta.is_file())
-        .map(|meta| meta.len())
+        .map(|meta| allocated_bytes(&meta))
         .sum()
+}
+
+fn allocated_bytes(meta: &fs::Metadata) -> u64 {
+    let blocks = meta.blocks().saturating_mul(512);
+    if blocks > 0 {
+        blocks.min(meta.len().max(blocks))
+    } else {
+        meta.len()
+    }
 }
 
 pub fn modified_at(path: &Path) -> Option<SystemTime> {

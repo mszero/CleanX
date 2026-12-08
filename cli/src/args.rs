@@ -13,6 +13,9 @@ pub enum Command {
     Settings(SettingsArgs),
     Version,
     AutoClean(AutoCleanArgs),
+    Storage(StorageArgs),
+    Usage(StorageArgs),
+    Apps(AppsArgs),
     Rules,
     Doctor,
     Mcp,
@@ -75,6 +78,25 @@ pub enum SettingsAction {
 }
 
 #[derive(Debug, Clone)]
+pub struct StorageArgs {
+    pub json: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct AppsArgs {
+    pub action: AppsAction,
+}
+
+#[derive(Debug, Clone)]
+pub enum AppsAction {
+    List { json: bool },
+    Uninstall { ids: Vec<String>, json: bool },
+    Forget { packages: Vec<String>, json: bool },
+    Startups { json: bool },
+    Toggle { id: String, enabled: bool },
+}
+
+#[derive(Debug, Clone)]
 pub struct AutoCleanArgs {
     pub dry_run: bool,
     pub json: bool,
@@ -93,6 +115,13 @@ cleanx 0.1.0 — 开源 macOS 开发环境清理工具
   cleanx settings set --category dev|ai|projects [--mode off|notify|auto] [--threshold 14] [--unit days|months] [--min-mb 100]
   cleanx settings roots [--add <目录>] [--remove <目录>]
   cleanx settings vendor --vendor ollama|hugging_face --enable|--disable
+  cleanx storage [--json]
+  cleanx usage [--json]
+  cleanx apps [--json]
+  cleanx apps uninstall --ids <ID,ID,...> [--json]
+  cleanx apps forget --pkg <收据ID,收据ID> [--json]
+  cleanx apps startups [--json]
+  cleanx apps toggle --id <启动项> --enable|--disable
   cleanx settings reset
   cleanx autoclean [--dry-run] [--root <目录>]... [--json]
   cleanx rules
@@ -116,6 +145,13 @@ pub fn parse(args: &[String]) -> Result<Command> {
         "audit" => Ok(Command::Audit(parse_audit(rest)?)),
         "settings" => Ok(Command::Settings(parse_settings(rest)?)),
         "autoclean" | "auto" => Ok(Command::AutoClean(parse_autoclean(rest)?)),
+        "storage" => Ok(Command::Storage(StorageArgs {
+            json: rest.iter().any(|arg| arg == "--json"),
+        })),
+        "usage" => Ok(Command::Usage(StorageArgs {
+            json: rest.iter().any(|arg| arg == "--json"),
+        })),
+        "apps" | "uninstall" => Ok(Command::Apps(parse_apps(rest)?)),
         "rules" => Ok(Command::Rules),
         "doctor" => Ok(Command::Doctor),
         "mcp" | "--mcp" => Ok(Command::Mcp),
@@ -321,6 +357,80 @@ fn parse_settings(args: &[String]) -> Result<SettingsArgs> {
         Some(other) => bail!("未知 settings 子命令: {other}"),
     };
     Ok(SettingsArgs { action, json })
+}
+
+fn parse_apps(args: &[String]) -> Result<AppsArgs> {
+    let json = args.iter().any(|arg| arg == "--json");
+    let filtered: Vec<&str> = args
+        .iter()
+        .map(String::as_str)
+        .filter(|arg| *arg != "--json")
+        .collect();
+    let action = match filtered.first().copied() {
+        None | Some("list") => AppsAction::List { json },
+        Some("uninstall") | Some("remove") => {
+            let mut ids = Vec::new();
+            let mut iter = filtered[1..].iter().copied();
+            while let Some(arg) = iter.next() {
+                match arg {
+                    "--ids" | "--id" => {
+                        let raw = next_owned(&mut iter, "--ids")?;
+                        ids.extend(
+                            raw.split(',')
+                                .map(|value| value.trim().to_string())
+                                .filter(|value| !value.is_empty()),
+                        );
+                    }
+                    other => bail!("apps uninstall 不支持参数: {other}"),
+                }
+            }
+            if ids.is_empty() {
+                bail!("必须通过 --ids 指定扫描返回的应用 ID");
+            }
+            AppsAction::Uninstall { ids, json }
+        }
+        Some("forget") => {
+            let mut packages = Vec::new();
+            let mut iter = filtered[1..].iter().copied();
+            while let Some(arg) = iter.next() {
+                match arg {
+                    "--pkg" | "--packages" => {
+                        let raw = next_owned(&mut iter, "--pkg")?;
+                        packages.extend(
+                            raw.split(',')
+                                .map(|value| value.trim().to_string())
+                                .filter(|value| !value.is_empty()),
+                        );
+                    }
+                    other => bail!("apps forget 不支持参数: {other}"),
+                }
+            }
+            if packages.is_empty() {
+                bail!("必须通过 --pkg 指定 pkg 收据");
+            }
+            AppsAction::Forget { packages, json }
+        }
+        Some("startups") | Some("startup") => AppsAction::Startups { json },
+        Some("toggle") => {
+            let mut id = None;
+            let mut enabled = true;
+            let mut iter = filtered[1..].iter().copied();
+            while let Some(arg) = iter.next() {
+                match arg {
+                    "--id" => id = Some(next_owned(&mut iter, "--id")?),
+                    "--enable" => enabled = true,
+                    "--disable" => enabled = false,
+                    other => bail!("apps toggle 不支持参数: {other}"),
+                }
+            }
+            AppsAction::Toggle {
+                id: id.ok_or_else(|| anyhow::anyhow!("必须提供 --id"))?,
+                enabled,
+            }
+        }
+        Some(other) => bail!("未知 apps 子命令: {other}"),
+    };
+    Ok(AppsArgs { action })
 }
 
 fn parse_autoclean(args: &[String]) -> Result<AutoCleanArgs> {

@@ -160,6 +160,193 @@ pub fn print_audit(limit: usize) -> Result<String> {
     Ok(out)
 }
 
+pub fn usage_report() -> Result<cleanx_core::UsageReport> {
+    let home = paths::home_dir()?;
+    cleanx_core::storage::category_usage(&home)
+}
+
+pub fn human_bytes(bytes: u64) -> String {
+    human_size(bytes)
+}
+
+pub fn storage_overview() -> Result<cleanx_core::StorageOverview> {
+    cleanx_core::storage::overview()
+}
+
+pub fn format_storage(overview: &cleanx_core::StorageOverview) -> String {
+    let mut out = String::new();
+    out.push_str(&format!(
+        "物理容量 {} · 已用 {} · 可用 {} · 可用占 {:.1}%\n",
+        human_size(overview.physical_bytes),
+        human_size(overview.physical_bytes.saturating_sub(overview.free_bytes)),
+        human_size(overview.free_bytes),
+        if overview.physical_bytes > 0 {
+            overview.free_bytes as f64 / overview.physical_bytes as f64 * 100.0
+        } else {
+            0.0
+        }
+    ));
+    out.push_str(&format!(
+        "系统 {} · 数据 {} · 应用 {}\n\n",
+        human_size(overview.system_bytes),
+        human_size(overview.data_bytes),
+        human_size(overview.app_bytes)
+    ));
+    for disk in &overview.disks {
+        out.push_str(&format!(
+            "{}  {}，{} 个分区\n",
+            disk.disk_id,
+            human_size(disk.size_bytes),
+            disk.partitions.len()
+        ));
+        for partition in &disk.partitions {
+            out.push_str(&format!(
+                "  {}  {:>10}  {}{}\n",
+                partition.device_id,
+                human_size(partition.size_bytes),
+                partition.content,
+                partition
+                    .container_id
+                    .as_ref()
+                    .map(|id| format!(" -> {id}"))
+                    .unwrap_or_default()
+            ));
+        }
+    }
+    out.push_str("\nAPFS 容器\n");
+    for container in &overview.containers {
+        out.push_str(&format!(
+            "  {}  已用 {} / {}  可用 {}\n",
+            container.container_id,
+            human_size(container.used_bytes),
+            human_size(container.capacity_bytes),
+            human_size(container.free_bytes)
+        ));
+        for volume in &container.volumes {
+            out.push_str(&format!(
+                "    {:<16} {:>10}  {}\n",
+                volume.name,
+                human_size(volume.used_bytes),
+                volume
+                    .mount_point
+                    .clone()
+                    .unwrap_or_else(|| "未挂载".to_string())
+            ));
+        }
+    }
+    out
+}
+
+fn category_name(category: &str) -> &'static str {
+    match category {
+        "apps" => "应用",
+        "user_files" => "个人文件",
+        "library" => "资源库",
+        "developer" => "开发者",
+        _ => "其他",
+    }
+}
+
+pub fn format_usage(report: &cleanx_core::UsageReport) -> String {
+    let mut out = String::new();
+    out.push_str(&format!(
+        "存储分析：可统计 {}（{} 分类）\n\n",
+        human_size(report.total_bytes),
+        report.categories.len()
+    ));
+    for category in &report.categories {
+        out.push_str(&format!(
+            "{}  {}\n",
+            category_name(&category.category),
+            human_size(category.bytes)
+        ));
+        for entry in category.top.iter().take(8) {
+            out.push_str(&format!(
+                "  {:>10}  {}\n",
+                human_size(entry.bytes),
+                entry.path
+            ));
+        }
+    }
+    for note in &report.notes {
+        out.push_str(&format!("\n提示: {note}\n"));
+    }
+    out
+}
+
+pub fn apps_scan() -> Result<cleanx_core::apps::AppScanReport> {
+    let home = paths::home_dir()?;
+    cleanx_core::apps::scan_home(&home)
+}
+
+pub fn apps_uninstall(ids: &[String]) -> Result<cleanx_core::apps::RemovalReport> {
+    let home = paths::home_dir()?;
+    let session = cleanx_core::apps::scan_home(&home)?;
+    cleanx_core::apps::remove_apps(&home, &session, ids, "CLI")
+}
+
+pub fn apps_forget(packages: &[String]) -> Result<cleanx_core::apps::RemovalReport> {
+    let home = paths::home_dir()?;
+    cleanx_core::apps::forget_packages(packages, &home, "CLI")
+}
+
+pub fn apps_toggle(id: &str, enabled: bool) -> Result<String> {
+    let home = paths::home_dir()?;
+    cleanx_core::apps::set_startup_enabled(&home, id, enabled, "CLI")
+}
+
+pub fn format_apps(report: &cleanx_core::apps::AppScanReport) -> String {
+    let mut out = String::new();
+    out.push_str(&format!("已安装应用 {} 个\n\n", report.apps.len()));
+    for app in &report.apps {
+        let leftovers: u64 = app.leftovers.iter().map(|item| item.bytes).sum();
+        out.push_str(&format!(
+            "  {:>10}  {:<8} {:<34} {}{}{}\n",
+            human_size(app.bytes),
+            app.kind,
+            truncate(&app.name, 34),
+            app.version.clone().unwrap_or_default(),
+            if leftovers > 0 {
+                format!("  残留 {}", human_size(leftovers))
+            } else {
+                String::new()
+            },
+            if app.running { "  运行中" } else { "" }
+        ));
+        out.push_str(&format!("              {}  ({})\n", app.path, app.id));
+    }
+    out.push_str(&format!(
+        "\n启动项 {} 个 · 后台服务 {} 个\n",
+        report.startup_items.len(),
+        report.background_items.len()
+    ));
+    for item in report
+        .startup_items
+        .iter()
+        .chain(report.background_items.iter())
+    {
+        out.push_str(&format!(
+            "  [{}] {:<10} {}  {}\n",
+            if item.enabled { "启用" } else { "禁用" },
+            item.kind,
+            item.name,
+            item.id
+        ));
+    }
+    for note in &report.notes {
+        out.push_str(&format!("\n提示: {note}\n"));
+    }
+    out
+}
+
+fn truncate(value: &str, limit: usize) -> String {
+    let chars: Vec<char> = value.chars().collect();
+    if chars.len() <= limit {
+        return value.to_string();
+    }
+    chars[..limit.saturating_sub(1)].iter().collect::<String>() + "…"
+}
+
 pub fn settings_summary(settings: &Settings) -> String {
     let mut out = String::from("自动清理策略:\n");
     out.push_str(&format!("  引擎版本: {}\n", env!("CARGO_PKG_VERSION")));

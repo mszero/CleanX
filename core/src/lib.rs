@@ -1,3 +1,4 @@
+pub mod apps;
 pub mod audit;
 pub mod dedup;
 pub mod estimator;
@@ -9,6 +10,7 @@ pub mod scanner;
 pub mod session;
 pub mod settings;
 pub mod size;
+pub mod storage;
 pub mod trash_ops;
 
 pub use dedup::{deduplicate_models_apfs, deduplicate_models_apfs_with_threshold, MIN_MODEL_BYTES};
@@ -24,4 +26,5 @@ pub use safety::validate_target;
 pub use scanner::{run_full_scan, run_scan};
 pub use session::{now_rfc3339, ScanSession};
 pub use settings::{apply_to_report, CategoryPolicy, CleanMode, Settings, ThresholdUnit};
+pub use storage::{category_usage, overview, StorageOverview, UsageReport};
 pub use trash_ops::{move_to_trash, move_to_trash_in, UNDO_HINT};

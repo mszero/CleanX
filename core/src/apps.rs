@@ -1,0 +1,760 @@
+use anyhow::{Context, Result};
+use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use crate::model::bytes_to_mb;
+use crate::paths::{home_dir, is_strictly_within, normalize_lexical};
+use crate::size::dir_size;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AppItem {
+    pub id: String,
+    pub name: String,
+    pub path: String,
+    pub kind: String,
+    pub bytes: u64,
+    pub mb: f64,
+    pub version: Option<String>,
+    pub bundle_id: Option<String>,
+    pub receipt_ids: Vec<String>,
+    pub leftovers: Vec<LeftoverItem>,
+    pub running: bool,
+    pub description: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LeftoverItem {
+    pub path: String,
+    pub bytes: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StartItem {
+    pub id: String,
+    pub name: String,
+    pub kind: String,
+    pub path: String,
+    pub source: String,
+    pub enabled: bool,
+    pub description: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AppScanReport {
+    pub session_id: String,
+    pub scanned_at: String,
+    pub apps: Vec<AppItem>,
+    pub startup_items: Vec<StartItem>,
+    pub background_items: Vec<StartItem>,
+    pub notes: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RemovalReport {
+    pub removed: Vec<String>,
+    pub failed: Vec<RemovalFailure>,
+    pub reclaimed_bytes: u64,
+    pub reclaimed_mb: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RemovalFailure {
+    pub path: String,
+    pub reason: String,
+}
+
+pub fn scan_home(home: &Path) -> Result<AppScanReport> {
+    let mut apps = Vec::new();
+    for root in app_roots(home) {
+        if let Ok(read_dir) = fs::read_dir(&root) {
+            for entry in read_dir.flatten() {
+                let path = entry.path();
+                if path.extension().and_then(|ext| ext.to_str()) != Some("app") {
+                    continue;
+                }
+                if let Some(app) = app_from_bundle(&path) {
+                    apps.push(app);
+                }
+            }
+        }
+    }
+    let receipts = receipt_index();
+    let mut notes = Vec::new();
+    for app in &mut apps {
+        if let Some(bundle_id) = &app.bundle_id {
+            if let Some(ids) = receipts.get(bundle_id) {
+                app.receipt_ids = ids.clone();
+                app.kind = "pkg".to_string();
+            }
+        }
+        app.leftovers = leftover_paths(home, app)
+            .into_iter()
+            .map(probe_leftover)
+            .filter(|item| item.bytes > 0)
+            .collect();
+        app.running = app.path.ends_with(".app") && is_running(&app.name);
+    }
+    if receipts.is_empty() {
+        notes.push("未读取到 pkg 收据，安装包识别可能不完整".to_string());
+    }
+    apps.sort_by_key(|app| std::cmp::Reverse(app.bytes));
+    let (startup_items, background_items) = start_items(home)?;
+    Ok(AppScanReport {
+        session_id: uuid::Uuid::new_v4().to_string(),
+        scanned_at: crate::session::now_rfc3339(),
+        apps,
+        startup_items,
+        background_items,
+        notes,
+    })
+}
+
+fn app_roots(home: &Path) -> Vec<PathBuf> {
+    vec![
+        PathBuf::from("/Applications"),
+        home.join("Applications"),
+        PathBuf::from("/Applications/Utilities"),
+    ]
+}
+
+fn app_from_bundle(path: &Path) -> Option<AppItem> {
+    let meta = fs::symlink_metadata(path).ok()?;
+    if meta.file_type().is_symlink() {
+        return None;
+    }
+    if !meta.is_dir() {
+        return None;
+    }
+    if !path.join("Contents").is_dir() {
+        return None;
+    }
+    let plist = read_plist(path.join("Contents/Info.plist"));
+    let dict = plist.as_ref().and_then(|value| value.as_dictionary());
+    let name = dict
+        .and_then(|dict| dict.get("CFBundleDisplayName"))
+        .and_then(|value| value.as_string())
+        .map(|value| value.to_string())
+        .or_else(|| {
+            dict.and_then(|dict| dict.get("CFBundleName"))
+                .and_then(|value| value.as_string())
+                .map(|value| value.to_string())
+        })
+        .unwrap_or_else(|| {
+            path.file_stem()
+                .and_then(|name| name.to_str())
+                .unwrap_or("App")
+                .to_string()
+        });
+    let bundle_id = dict
+        .and_then(|dict| dict.get("CFBundleIdentifier"))
+        .and_then(|value| value.as_string())
+        .map(|value| value.to_string());
+    let version = dict
+        .and_then(|dict| dict.get("CFBundleShortVersionString"))
+        .and_then(|value| value.as_string())
+        .map(|value| value.to_string());
+    let bytes = dir_size(path);
+    Some(AppItem {
+        id: uuid::Uuid::new_v4().simple().to_string(),
+        name,
+        path: path.display().to_string(),
+        kind: "app".to_string(),
+        bytes,
+        mb: bytes_to_mb(bytes),
+        version,
+        bundle_id,
+        receipt_ids: Vec::new(),
+        leftovers: Vec::new(),
+        running: false,
+        description: "应用程序包".to_string(),
+    })
+}
+
+fn read_plist(path: PathBuf) -> Option<plist::Value> {
+    let data = fs::read(path).ok()?;
+    plist::from_bytes::<plist::Value>(&data).ok()
+}
+
+fn receipt_index() -> std::collections::HashMap<String, Vec<String>> {
+    let mut index: std::collections::HashMap<String, Vec<String>> =
+        std::collections::HashMap::new();
+    let Ok(output) = Command::new("pkgutil").args(["--pkgs"]).output() else {
+        return index;
+    };
+    if !output.status.success() {
+        return index;
+    }
+    let packages: Vec<String> = String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .map(|line| line.trim().to_string())
+        .filter(|line| !line.is_empty())
+        .filter(|line| !line.starts_with("com.apple."))
+        .collect();
+    let mut handles = Vec::new();
+    for package in packages {
+        let handle = std::thread::spawn(move || {
+            let info = run_with_timeout("pkgutil", &["--pkg-info", &package], 6)?;
+            if !info.status.success() {
+                return None;
+            }
+            let text = String::from_utf8_lossy(&info.stdout).to_string();
+            text.lines()
+                .find_map(|line| {
+                    line.strip_prefix("location:")
+                        .map(|value| value.trim().to_string())
+                })
+                .filter(|location| !location.is_empty())
+                .map(|location| (location, package))
+        });
+        handles.push(handle);
+        if handles.len() >= 12 {
+            for handle in handles.drain(..) {
+                if let Ok(Some((location, package))) = handle.join() {
+                    index.entry(location).or_default().push(package);
+                }
+            }
+        }
+    }
+    for handle in handles {
+        if let Ok(Some((location, package))) = handle.join() {
+            index.entry(location).or_default().push(package);
+        }
+    }
+    index
+}
+
+fn run_with_timeout(program: &str, args: &[&str], seconds: u64) -> Option<std::process::Output> {
+    let mut child = Command::new(program)
+        .args(args)
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .ok()?;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(seconds);
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => return child.wait_with_output().ok(),
+            Ok(None) => {
+                if std::time::Instant::now() > deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return None;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(40));
+            }
+            Err(_) => return None,
+        }
+    }
+}
+
+fn leftover_paths(home: &Path, app: &AppItem) -> Vec<PathBuf> {
+    let mut paths = Vec::new();
+    let support = home.join("Library/Application Support");
+    let caches = home.join("Library/Caches");
+    let prefs = home.join("Library/Preferences");
+    let containers = home.join("Library/Containers");
+    let group_containers = home.join("Library/Group Containers");
+    let saved_state = home.join("Library/Saved Application State");
+    let logs = home.join("Library/Logs");
+    let appp = home.join("Library/Application Support");
+
+    if let Some(bundle) = &app.bundle_id {
+        let candidates = [
+            caches.join(bundle),
+            prefs.join(format!("{bundle}.plist")),
+            containers.join(bundle),
+            saved_state.join(format!("{bundle}.savedState")),
+            logs.join(&app.name),
+            appp.join(bundle),
+        ];
+        for candidate in candidates {
+            if candidate.exists() {
+                paths.push(candidate);
+            }
+        }
+        if let Ok(read_dir) = fs::read_dir(&group_containers) {
+            for entry in read_dir.flatten() {
+                if entry.file_name().to_string_lossy().contains(bundle) {
+                    paths.push(entry.path());
+                }
+            }
+        }
+    }
+    for root in [&support, &prefs] {
+        if let Ok(read_dir) = fs::read_dir(root) {
+            for entry in read_dir.flatten() {
+                let file_name = entry.file_name().to_string_lossy().to_string();
+                let stem = file_name.trim_end_matches(".plist");
+                if stem == app.name || stem.starts_with(&app.name) {
+                    if entry.path() == Path::new(&app.path) {
+                        continue;
+                    }
+                    paths.push(entry.path());
+                }
+            }
+        }
+    }
+    let mut seen = HashSet::new();
+    paths
+        .into_iter()
+        .filter(|path| {
+            let normalized = normalize_lexical(path);
+            seen.insert(normalized)
+        })
+        .collect()
+}
+
+fn probe_leftover(path: PathBuf) -> LeftoverItem {
+    let bytes = match fs::symlink_metadata(&path) {
+        Ok(meta) if meta.is_dir() => dir_size(&path),
+        Ok(meta) => meta.len(),
+        Err(_) => 0,
+    };
+    LeftoverItem {
+        path: path.display().to_string(),
+        bytes,
+    }
+}
+
+fn is_running(name: &str) -> bool {
+    let Ok(output) = Command::new("pgrep").args(["-x", name]).output() else {
+        return false;
+    };
+    output.status.success()
+}
+
+fn start_items(home: &Path) -> Result<(Vec<StartItem>, Vec<StartItem>)> {
+    let mut startup = Vec::new();
+    let mut background = Vec::new();
+
+    let agents = [
+        home.join("Library/LaunchAgents"),
+        PathBuf::from("/Library/LaunchAgents"),
+        PathBuf::from("/Library/LaunchDaemons"),
+    ];
+    for root in agents {
+        let Ok(read_dir) = fs::read_dir(&root) else {
+            continue;
+        };
+        for entry in read_dir.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|ext| ext.to_str()) != Some("plist") {
+                continue;
+            }
+            let label = plist_label(&path).unwrap_or_else(|| {
+                path.file_stem()
+                    .and_then(|name| name.to_str())
+                    .unwrap_or("LaunchAgent")
+                    .to_string()
+            });
+            let is_daemon = root == Path::new("/Library/LaunchDaemons");
+            let disabled = launchctl_disabled(&label);
+            let item = StartItem {
+                id: format!("launch:{}", label),
+                name: label.clone(),
+                kind: if is_daemon {
+                    "daemon".to_string()
+                } else {
+                    "agent".to_string()
+                },
+                path: path.display().to_string(),
+                source: if root.starts_with(home) {
+                    "user".to_string()
+                } else {
+                    "system".to_string()
+                },
+                enabled: !disabled,
+                description: if is_daemon {
+                    "后台系统服务".to_string()
+                } else {
+                    "登录时自动运行".to_string()
+                },
+            };
+            if is_daemon {
+                background.push(item);
+            } else {
+                startup.push(item);
+            }
+        }
+    }
+
+    if let Some(output) = run_with_timeout("sfltool", &["dumpbtm"], 4) {
+        let text = String::from_utf8_lossy(&output.stdout);
+        let mut current_name: Option<String> = None;
+        let mut current_url: Option<String> = None;
+        let mut current_disabled = false;
+        for line in text.lines() {
+            let trimmed = line.trim();
+            if let Some(value) = trimmed.strip_prefix("Name:") {
+                current_name = Some(value.trim().to_string());
+            } else if let Some(value) = trimmed.strip_prefix("URL:") {
+                current_url = Some(value.trim().to_string());
+            } else if trimmed.contains("Disposition:") {
+                current_disabled = trimmed.contains("disabled");
+            }
+            if trimmed.is_empty() && current_name.is_some() {
+                if let Some(name) = current_name.take() {
+                    startup.push(StartItem {
+                        id: format!("login:{}", name),
+                        name,
+                        kind: "login_item".to_string(),
+                        path: current_url.take().unwrap_or_default(),
+                        source: "user".to_string(),
+                        enabled: !current_disabled,
+                        description: "登录项（由系统后台项数据库管理）".to_string(),
+                    });
+                }
+                current_disabled = false;
+            }
+        }
+    }
+
+    let mut seen = HashSet::new();
+    startup.retain(|item| seen.insert(item.id.clone()));
+    background.retain(|item| seen.insert(item.id.clone()));
+    Ok((startup, background))
+}
+
+fn plist_label(path: &Path) -> Option<String> {
+    let data = fs::read(path).ok()?;
+    let dict = plist::from_bytes::<plist::Value>(&data).ok()?;
+    dict.as_dictionary()?
+        .get("Label")?
+        .as_string()
+        .map(|value| value.to_string())
+}
+
+fn launchctl_disabled(label: &str) -> bool {
+    let Ok(output) = Command::new("launchctl")
+        .args(["print-disabled", &format!("gui/{}", uid())])
+        .output()
+    else {
+        return false;
+    };
+    String::from_utf8_lossy(&output.stdout).contains(&format!("\"{}\" => disabled", label))
+}
+
+fn uid() -> u32 {
+    unsafe { libc::getuid() }
+}
+
+pub fn remove_apps(
+    home: &Path,
+    session: &AppScanReport,
+    ids: &[String],
+    source: &str,
+) -> Result<RemovalReport> {
+    use crate::audit::AuditLog;
+    use crate::model::AuditEntry;
+    use crate::trash_ops::delete_to_trash;
+
+    let mut audit = AuditLog::open(home)?;
+    let mut removed = Vec::new();
+    let mut failed = Vec::new();
+    let mut reclaimed = 0u64;
+    for id in ids {
+        let Some(app) = session.apps.iter().find(|app| &app.id == id) else {
+            failed.push(RemovalFailure {
+                path: String::new(),
+                reason: "应用不在本次扫描结果中".to_string(),
+            });
+            continue;
+        };
+        if app.running {
+            failed.push(RemovalFailure {
+                path: app.path.clone(),
+                reason: "应用正在运行，请先退出".to_string(),
+            });
+            continue;
+        }
+        let bundle = normalize_lexical(Path::new(&app.path));
+        if bundle.parent().map(|parent| {
+            parent == Path::new("/Applications") || parent == Path::new("/Applications/Utilities")
+        }) != Some(true)
+        {
+            failed.push(RemovalFailure {
+                path: app.path.clone(),
+                reason: "仅允许卸载 Applications 目录中的应用".to_string(),
+            });
+            continue;
+        }
+        if !is_strictly_within(&bundle, Path::new("/Applications")) {
+            failed.push(RemovalFailure {
+                path: app.path.clone(),
+                reason: "应用路径异常".to_string(),
+            });
+            continue;
+        }
+        match delete_to_trash(&bundle) {
+            Ok(()) => {
+                removed.push(app.path.clone());
+                reclaimed += app.bytes;
+                let _ = audit.record(&AuditEntry {
+                    timestamp: crate::session::now_rfc3339(),
+                    source: source.to_string(),
+                    action: "UNINSTALL_APP".to_string(),
+                    target_path: app.path.clone(),
+                    rule_id: "app-uninstall".to_string(),
+                    reclaimed_bytes: app.bytes,
+                    session_id: session.session_id.clone(),
+                });
+                for leftover in &app.leftovers {
+                    let path = normalize_lexical(Path::new(&leftover.path));
+                    if !is_strictly_within(&path, home) {
+                        failed.push(RemovalFailure {
+                            path: leftover.path.clone(),
+                            reason: "残留路径不在用户目录内，已跳过".to_string(),
+                        });
+                        continue;
+                    }
+                    if delete_to_trash(&path).is_ok() {
+                        removed.push(leftover.path.clone());
+                        reclaimed += leftover.bytes;
+                        let _ = audit.record(&AuditEntry {
+                            timestamp: crate::session::now_rfc3339(),
+                            source: source.to_string(),
+                            action: "UNINSTALL_LEFTOVER".to_string(),
+                            target_path: leftover.path.clone(),
+                            rule_id: "app-leftover".to_string(),
+                            reclaimed_bytes: leftover.bytes,
+                            session_id: session.session_id.clone(),
+                        });
+                    }
+                }
+            }
+            Err(error) => failed.push(RemovalFailure {
+                path: app.path.clone(),
+                reason: error.to_string(),
+            }),
+        }
+    }
+    Ok(RemovalReport {
+        removed,
+        failed,
+        reclaimed_bytes: reclaimed,
+        reclaimed_mb: bytes_to_mb(reclaimed),
+    })
+}
+
+pub fn forget_packages(packages: &[String], home: &Path, source: &str) -> Result<RemovalReport> {
+    use crate::audit::AuditLog;
+    use crate::model::AuditEntry;
+
+    let mut audit = AuditLog::open(home)?;
+    let mut removed = Vec::new();
+    let mut failed = Vec::new();
+    for package in packages {
+        if !valid_package(package) {
+            failed.push(RemovalFailure {
+                path: package.clone(),
+                reason: "收据标识非法".to_string(),
+            });
+            continue;
+        }
+        match Command::new("sudo")
+            .args(["-n", "pkgutil", "--forget", package])
+            .output()
+        {
+            Ok(output) if output.status.success() => {
+                removed.push(package.clone());
+                let _ = audit.record(&AuditEntry {
+                    timestamp: crate::session::now_rfc3339(),
+                    source: source.to_string(),
+                    action: "FORGET_PKG".to_string(),
+                    target_path: package.clone(),
+                    rule_id: "pkg-uninstall".to_string(),
+                    reclaimed_bytes: 0,
+                    session_id: String::new(),
+                });
+            }
+            Ok(output) => {
+                let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+                failed.push(RemovalFailure {
+                    path: package.clone(),
+                    reason: if stderr.is_empty() {
+                        "需要管理员权限（sudo）".to_string()
+                    } else {
+                        stderr
+                    },
+                });
+            }
+            Err(error) => failed.push(RemovalFailure {
+                path: package.clone(),
+                reason: error.to_string(),
+            }),
+        }
+    }
+    Ok(RemovalReport {
+        removed,
+        failed,
+        reclaimed_bytes: 0,
+        reclaimed_mb: 0.0,
+    })
+}
+
+pub fn remove_pkg(
+    session: &AppScanReport,
+    ids: &[String],
+    home: &Path,
+    source: &str,
+) -> Result<RemovalReport> {
+    use crate::audit::AuditLog;
+    use crate::model::AuditEntry;
+
+    let mut audit = AuditLog::open(home)?;
+    let mut removed = Vec::new();
+    let mut failed = Vec::new();
+    let reclaimed = 0u64;
+    for id in ids {
+        let Some(app) = session.apps.iter().find(|app| &app.id == id) else {
+            failed.push(RemovalFailure {
+                path: String::new(),
+                reason: "安装包不在本次扫描结果中".to_string(),
+            });
+            continue;
+        };
+        if app.receipt_ids.is_empty() {
+            failed.push(RemovalFailure {
+                path: app.path.clone(),
+                reason: "没有对应的 pkg 收据".to_string(),
+            });
+            continue;
+        }
+        for package in &app.receipt_ids {
+            if !valid_package(package) {
+                failed.push(RemovalFailure {
+                    path: package.clone(),
+                    reason: "收据标识非法".to_string(),
+                });
+                continue;
+            }
+            let output = Command::new("sudo")
+                .args(["-n", "pkgutil", "--forget", package])
+                .output();
+            match output {
+                Ok(output) if output.status.success() => {
+                    removed.push(package.clone());
+                    let _ = audit.record(&AuditEntry {
+                        timestamp: crate::session::now_rfc3339(),
+                        source: source.to_string(),
+                        action: "FORGET_PKG".to_string(),
+                        target_path: package.clone(),
+                        rule_id: "pkg-uninstall".to_string(),
+                        reclaimed_bytes: 0,
+                        session_id: session.session_id.clone(),
+                    });
+                }
+                Ok(output) => {
+                    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+                    failed.push(RemovalFailure {
+                        path: package.clone(),
+                        reason: if stderr.is_empty() {
+                            "需要管理员权限（sudo）".to_string()
+                        } else {
+                            stderr
+                        },
+                    });
+                }
+                Err(error) => failed.push(RemovalFailure {
+                    path: package.clone(),
+                    reason: error.to_string(),
+                }),
+            }
+        }
+    }
+    Ok(RemovalReport {
+        removed,
+        failed,
+        reclaimed_bytes: reclaimed,
+        reclaimed_mb: 0.0,
+    })
+}
+
+fn valid_package(package: &str) -> bool {
+    !package.is_empty()
+        && package
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || ".-_".contains(ch))
+}
+
+pub fn set_startup_enabled(
+    home: &Path,
+    item_id: &str,
+    enabled: bool,
+    source: &str,
+) -> Result<String> {
+    use crate::audit::AuditLog;
+    use crate::model::AuditEntry;
+
+    let (startup, background) = start_items(home)?;
+    let item = startup
+        .iter()
+        .chain(background.iter())
+        .find(|item| item.id == item_id)
+        .context("未找到该启动项")?;
+    if item.kind == "login_item" {
+        anyhow::bail!("登录项需要系统权限管理，请在「系统设置 › 通用 › 登录项」中调整");
+    }
+    if !item.path.starts_with("/Library") && !item.path.starts_with(&home.display().to_string()) {
+        anyhow::bail!("启动项路径不在受控范围");
+    }
+    let uid = uid();
+    let domain = if item.path.contains("/LaunchDaemons/") {
+        "system".to_string()
+    } else {
+        format!("gui/{uid}")
+    };
+    let label = item.name.clone();
+    let args = if enabled {
+        vec!["enable".to_string(), format!("{domain}/{label}")]
+    } else {
+        vec!["disable".to_string(), format!("{domain}/{label}")]
+    };
+    let mut command = Command::new("launchctl");
+    command.args(&args);
+    let output = if item.path.starts_with("/Library/LaunchDaemons") {
+        Command::new("sudo")
+            .args(["-n", "launchctl"])
+            .args(&args)
+            .output()
+    } else {
+        command.output()
+    };
+    let output = output.context("无法执行 launchctl")?;
+    let mut audit = AuditLog::open(home)?;
+    let action = if enabled {
+        "ENABLE_STARTUP"
+    } else {
+        "DISABLE_STARTUP"
+    };
+    let _ = audit.record(&AuditEntry {
+        timestamp: crate::session::now_rfc3339(),
+        source: source.to_string(),
+        action: action.to_string(),
+        target_path: item.path.clone(),
+        rule_id: "startup".to_string(),
+        reclaimed_bytes: 0,
+        session_id: String::new(),
+    });
+    if output.status.success() {
+        Ok(format!(
+            "{} 已{}",
+            label,
+            if enabled { "启用" } else { "禁用" }
+        ))
+    } else {
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        anyhow::bail!(if stderr.is_empty() {
+            "需要管理员权限".to_string()
+        } else {
+            stderr
+        })
+    }
+}
+
+pub fn home_path() -> Result<PathBuf> {
+    home_dir()
+}

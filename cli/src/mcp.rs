@@ -143,6 +143,10 @@ impl Server {
             "get_settings" => self.get_settings(),
             "update_settings" => self.update_settings(&arguments),
             "run_auto_clean" => self.run_auto_clean(&arguments),
+            "analyze_storage" => self.analyze_storage(),
+            "list_apps" => self.list_apps(),
+            "uninstall_apps" => self.uninstall_apps(&arguments),
+            "manage_startup_items" => self.manage_startup_items(&arguments),
             other => Err(response_error(-32602, format!("未知工具: {other}"), None)),
         };
 
@@ -491,6 +495,130 @@ impl Server {
         }))
     }
 
+    fn analyze_storage(&mut self) -> Result<Value, ErrorBody> {
+        let overview = cleanx_core::storage::overview().map_err(internal)?;
+        Ok(json!({
+            "physical_human": human_size(overview.physical_bytes),
+            "used_human": human_size(overview.physical_bytes.saturating_sub(overview.free_bytes)),
+            "free_human": human_size(overview.free_bytes),
+            "system_human": human_size(overview.system_bytes),
+            "data_human": human_size(overview.data_bytes),
+            "disks": overview.disks.iter().map(|disk| json!({
+                "id": disk.disk_id,
+                "name": disk.volume_name,
+                "size_human": human_size(disk.size_bytes),
+                "free_human": human_size(disk.free_bytes),
+                "removable": disk.removable,
+                "partitions": disk.partitions.iter().map(|partition| json!({
+                    "id": partition.device_id,
+                    "content": partition.content,
+                    "size_human": human_size(partition.size_bytes),
+                })).collect::<Vec<_>>(),
+            })).collect::<Vec<_>>(),
+            "containers": overview.containers.iter().map(|container| json!({
+                "id": container.container_id,
+                "used_human": human_size(container.used_bytes),
+                "capacity_human": human_size(container.capacity_bytes),
+                "free_human": human_size(container.free_bytes),
+                "volumes": container.volumes.iter().map(|volume| json!({
+                    "name": volume.name,
+                    "mount": volume.mount_point,
+                    "used_human": human_size(volume.used_bytes),
+                    "boot": volume.is_boot,
+                    "data": volume.is_data,
+                })).collect::<Vec<_>>(),
+            })).collect::<Vec<_>>(),
+        }))
+    }
+
+    fn list_apps(&mut self) -> Result<Value, ErrorBody> {
+        let home = home().map_err(internal)?;
+        let report = cleanx_core::apps::scan_home(&home).map_err(internal)?;
+        Ok(json!({
+            "session_id": report.session_id,
+            "apps": report.apps.iter().map(|app| json!({
+                "id": app.id,
+                "name": app.name,
+                "path": app.path,
+                "kind": app.kind,
+                "size_human": human_size(app.bytes),
+                "version": app.version,
+                "running": app.running,
+                "leftover_count": app.leftovers.len(),
+                "leftover_human": human_size(app.leftovers.iter().map(|item| item.bytes).sum()),
+                "pkg_receipts": app.receipt_ids,
+            })).collect::<Vec<_>>(),
+            "startup": report.startup_items,
+            "background": report.background_items,
+        }))
+    }
+
+    fn uninstall_apps(&mut self, arguments: &Value) -> Result<Value, ErrorBody> {
+        let home = home().map_err(internal)?;
+        let ids: Vec<String> = arguments
+            .get("app_ids")
+            .and_then(Value::as_array)
+            .map(|values| {
+                values
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_string)
+                    .collect()
+            })
+            .unwrap_or_default();
+        if ids.is_empty() {
+            return Err(response_error(-32602, "app_ids 不能为空".to_string(), None));
+        }
+        let session = cleanx_core::apps::scan_home(&home).map_err(internal)?;
+        let dry_run = arguments
+            .get("dry_run")
+            .and_then(Value::as_bool)
+            .unwrap_or(true);
+        if dry_run {
+            let selected: Vec<Value> = session
+                .apps
+                .iter()
+                .filter(|app| ids.contains(&app.id))
+                .map(|app| {
+                    json!({
+                        "id": app.id,
+                        "name": app.name,
+                        "path": app.path,
+                        "size_human": human_size(app.bytes),
+                        "leftovers": app.leftovers,
+                    })
+                })
+                .collect();
+            return Ok(json!({ "dry_run": true, "apps": selected }));
+        }
+        let report =
+            cleanx_core::apps::remove_apps(&home, &session, &ids, "MCP_AGENT").map_err(internal)?;
+        Ok(json!({
+            "dry_run": false,
+            "removed": report.removed,
+            "failed": report.failed,
+            "reclaimed_human": human_size(report.reclaimed_bytes),
+        }))
+    }
+
+    fn manage_startup_items(&mut self, arguments: &Value) -> Result<Value, ErrorBody> {
+        let home = home().map_err(internal)?;
+        let Some(item_id) = arguments.get("item_id").and_then(Value::as_str) else {
+            let report = cleanx_core::apps::scan_home(&home).map_err(internal)?;
+            return Ok(json!({
+                "startup": report.startup_items,
+                "background": report.background_items,
+            }));
+        };
+        let enabled = arguments
+            .get("enabled")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let message = cleanx_core::apps::set_startup_enabled(&home, item_id, enabled, "MCP_AGENT")
+            .map_err(internal)?;
+        Ok(json!({ "message": message, "item_id": item_id, "enabled": enabled }))
+    }
+
     fn get_audit_log(&mut self, arguments: &Value) -> Result<Value, ErrorBody> {
         let home = home().map_err(internal)?;
         let limit = arguments.get("limit").and_then(Value::as_u64).unwrap_or(20) as usize;
@@ -561,6 +689,39 @@ fn tool_definitions() -> Vec<Value> {
                     "dirs": { "type": "array", "items": { "type": "string" } },
                     "dry_run": { "type": "boolean", "default": true },
                     "min_mb": { "type": "integer", "default": 500 }
+                }
+            }
+        }),
+        json!({
+            "name": "analyze_storage",
+            "description": "只读分析物理磁盘、分区、APFS 容器与各卷的占用情况。",
+            "inputSchema": { "type": "object", "properties": {} }
+        }),
+        json!({
+            "name": "list_apps",
+            "description": "只读列出已安装应用、残留文件、pkg 收据，以及启动项和后台服务。",
+            "inputSchema": { "type": "object", "properties": {} }
+        }),
+        json!({
+            "name": "uninstall_apps",
+            "description": "卸载应用并清理残留。默认只预览，dry_run=false 时移入废纸篓。",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "app_ids": { "type": "array", "items": { "type": "string" } },
+                    "dry_run": { "type": "boolean", "default": true }
+                },
+                "required": ["app_ids"]
+            }
+        }),
+        json!({
+            "name": "manage_startup_items",
+            "description": "列出启动项与后台服务，或启用/禁用一个启动项。",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "item_id": { "type": "string" },
+                    "enabled": { "type": "boolean" }
                 }
             }
         }),

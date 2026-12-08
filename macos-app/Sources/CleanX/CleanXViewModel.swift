@@ -27,6 +27,15 @@ final class CleanXViewModel {
     var agentStatuses: [AgentKind: InstallStatus] = [:]
     var lastMessage: String?
     var searchText = ""
+    var storage: StorageOverview?
+    var usage: UsageReport?
+    var appsReport: AppScanReport?
+    var storageLoading = false
+    var usageLoading = false
+    var appsLoading = false
+    var appQuery = ""
+    var startupFilter: StartupFilter = .all
+    var removalReport: RemovalReport?
 
     var items: [CleanableItem] { report?.items ?? [] }
 
@@ -257,6 +266,97 @@ final class CleanXViewModel {
         autoRunning = false
     }
 
+    var filteredApps: [AppItem] {
+        let query = appQuery.trimmingCharacters(in: .whitespaces).lowercased()
+        guard let appsReport else { return [] }
+        guard !query.isEmpty else { return appsReport.apps }
+        return appsReport.apps.filter {
+            $0.name.lowercased().contains(query) || $0.path.lowercased().contains(query)
+        }
+    }
+
+    var filteredStartupItems: [StartItem] {
+        guard let appsReport else { return [] }
+        switch startupFilter {
+        case .all: return appsReport.startupItems
+        case .enabled: return appsReport.startupItems.filter(\.enabled)
+        case .disabled: return appsReport.startupItems.filter { !$0.enabled }
+        case .background: return appsReport.backgroundItems
+        }
+    }
+
+    func loadStorage() async {
+        guard !storageLoading else { return }
+        storageLoading = true
+        do {
+            storage = try await EngineBridge.storage()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+        storageLoading = false
+    }
+
+    func loadUsage() async {
+        guard !usageLoading else { return }
+        usageLoading = true
+        do {
+            usage = try await EngineBridge.usage()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+        usageLoading = false
+    }
+
+    func loadApps() async {
+        guard !appsLoading else { return }
+        appsLoading = true
+        do {
+            appsReport = try await EngineBridge.apps()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+        appsLoading = false
+    }
+
+    func uninstall(_ app: AppItem) async {
+        guard let session = appsReport else { return }
+        do {
+            let report = try await EngineBridge.uninstallApps(ids: [app.id])
+            removalReport = report
+            statusLine = "已卸载 \(app.name)，释放 \(report.reclaimedLabel)"
+            appsReport = try? await EngineBridge.apps()
+            await refreshAudit()
+            _ = session
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func forgetReceipts(_ app: AppItem) async {
+        guard !app.receiptIds.isEmpty else { return }
+        do {
+            let report = try await EngineBridge.forgetPackages(receipts: app.receiptIds)
+            removalReport = report
+            statusLine = report.removed.isEmpty
+                ? "未能移除 pkg 收据"
+                : "已移除 \(report.removed.count) 个 pkg 收据"
+            appsReport = try? await EngineBridge.apps()
+            await refreshAudit()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func toggleStartup(_ item: StartItem) async {
+        do {
+            let message = try await EngineBridge.toggleStartup(id: item.id, enabled: !item.enabled)
+            statusLine = message.trimmingCharacters(in: .whitespacesAndNewlines)
+            appsReport = try? await EngineBridge.apps()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
     func installAgent(_ kind: AgentKind) {
         guard let binary = EngineBridge.resolveBinary()?.path else {
             lastMessage = "未找到清理引擎，无法写入配置"
@@ -338,6 +438,8 @@ final class CleanXViewModel {
 
 enum AppRoute: String, CaseIterable, Identifiable {
     case overview
+    case storage
+    case apps
     case projects
     case automation
     case integrations
@@ -347,6 +449,8 @@ enum AppRoute: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .overview: return "智能扫描"
+        case .storage: return "存储可视化"
+        case .apps: return "软件卸载"
         case .projects: return "项目雷达"
         case .automation: return "自动清理"
         case .integrations: return "AI 集成"
@@ -356,6 +460,8 @@ enum AppRoute: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .overview: return "sparkles.rectangle.stack.fill"
+        case .storage: return "chart.pie.fill"
+        case .apps: return "trash.square.fill"
         case .projects: return "dot.radiowaves.left.and.right"
         case .automation: return "clock.arrow.circlepath"
         case .integrations: return "link.badge.plus"
@@ -365,6 +471,8 @@ enum AppRoute: String, CaseIterable, Identifiable {
     var tagline: String {
         switch self {
         case .overview: return "开发缓存、AI 残留与陈旧项目一览"
+        case .storage: return "磁盘、容器与分区拆解"
+        case .apps: return "卸载应用与清理启动项"
         case .projects: return "找出吃硬盘的僵尸项目"
         case .automation: return "按闲置阈值自动治理"
         case .integrations: return "接入各家 AI 编程助手"

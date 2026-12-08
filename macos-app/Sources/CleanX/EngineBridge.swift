@@ -211,6 +211,38 @@ struct EngineBridge {
         return try decode(AutoCleanPayload.self, from: data)
     }
 
+    static func storage() async throws -> StorageOverview {
+        let data = try await run(["storage", "--json"])
+        return try decode(StorageOverview.self, from: data)
+    }
+
+    static func usage() async throws -> UsageReport {
+        let data = try await run(["usage", "--json"])
+        return try decode(UsageReport.self, from: data)
+    }
+
+    static func apps() async throws -> AppScanReport {
+        let data = try await run(["apps", "--json"])
+        return try decode(AppScanReport.self, from: data)
+    }
+
+    static func uninstallApps(ids: [String]) async throws -> RemovalReport {
+        let data = try await run(["apps", "uninstall", "--ids", ids.joined(separator: ","), "--json"])
+        return try decode(RemovalReport.self, from: data)
+    }
+
+    static func toggleStartup(id: String, enabled: Bool) async throws -> String {
+        var arguments = ["apps", "toggle", "--id", id]
+        arguments.append(enabled ? "--enable" : "--disable")
+        let data = try await run(arguments)
+        return String(data: data, encoding: .utf8) ?? ""
+    }
+
+    static func forgetPackages(receipts: [String]) async throws -> RemovalReport {
+        let data = try await run(["apps", "forget", "--pkg", receipts.joined(separator: ","), "--json"])
+        return try decode(RemovalReport.self, from: data)
+    }
+
     static func doctor() async throws -> String {
         let data = try await run(["doctor"])
         return String(data: data, encoding: .utf8) ?? ""

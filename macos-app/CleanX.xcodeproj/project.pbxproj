@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		B00000000000000000000005 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000004 /* Assets.xcassets */; };
 		B00000000000000000000064 /* CleanXApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000064 /* CleanXApp.swift */; };
 		B00000000000000000000065 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000065 /* Models.swift */; };
 		B00000000000000000000066 /* EngineBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000066 /* EngineBridge.swift */; };
@@ -21,6 +22,9 @@
 		B00000000000000000000072 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000072 /* RootView.swift */; };
 		B00000000000000000000073 /* OverviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000073 /* OverviewView.swift */; };
 		B00000000000000000000074 /* AutomationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000074 /* AutomationView.swift */; };
+		B00000000000000000000075 /* StorageModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000075 /* StorageModels.swift */; };
+		B00000000000000000000076 /* StorageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000076 /* StorageView.swift */; };
+		B00000000000000000000077 /* AppsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000077 /* AppsView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -36,11 +40,15 @@
 		F00000000000000000000001 /* CleanX.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CleanX.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		F00000000000000000000002 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		F00000000000000000000003 /* CleanX.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = CleanX.entitlements; sourceTree = "<group>"; };
+		F00000000000000000000004 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Resources/Assets.xcassets; sourceTree = "<group>"; };
 		F00000000000000000000070 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		F00000000000000000000071 /* AIAgents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIAgents.swift; sourceTree = "<group>"; };
 		F00000000000000000000072 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		F00000000000000000000073 /* OverviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OverviewView.swift; sourceTree = "<group>"; };
 		F00000000000000000000074 /* AutomationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutomationView.swift; sourceTree = "<group>"; };
+		F00000000000000000000075 /* StorageModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StorageModels.swift; sourceTree = "<group>"; };
+		F00000000000000000000076 /* StorageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StorageView.swift; sourceTree = "<group>"; };
+		F00000000000000000000077 /* AppsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppsView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -67,6 +75,10 @@
 			isa = PBXGroup;
 			children = (
 				F00000000000000000000064 /* CleanXApp.swift */,
+				F00000000000000000000075 /* StorageModels.swift */,
+				F00000000000000000000076 /* StorageView.swift */,
+				F00000000000000000000077 /* AppsView.swift */,
+
 				F00000000000000000000070 /* Theme.swift */,
 				F00000000000000000000071 /* AIAgents.swift */,
 				F00000000000000000000072 /* RootView.swift */,
@@ -94,6 +106,7 @@
 			children = (
 				F00000000000000000000002 /* Info.plist */,
 				F00000000000000000000003 /* CleanX.entitlements */,
+				F00000000000000000000004 /* Assets.xcassets */,
 			);
 			sourceTree = "<group>";
 		};
@@ -164,6 +177,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B00000000000000000000005 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -197,6 +211,10 @@
 			buildActionMask = 2147483647;
 			files = (
 				B00000000000000000000064 /* CleanXApp.swift in Sources */,
+				B00000000000000000000075 /* StorageModels.swift in Sources */,
+				B00000000000000000000076 /* StorageView.swift in Sources */,
+				B00000000000000000000077 /* AppsView.swift in Sources */,
+
 				B00000000000000000000070 /* Theme.swift in Sources */,
 				B00000000000000000000071 /* AIAgents.swift in Sources */,
 				B00000000000000000000072 /* RootView.swift in Sources */,

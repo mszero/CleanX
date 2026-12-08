@@ -12,6 +12,8 @@ MIT License · Zero Telemetry · Native SwiftUI + CLI + MCP
 - AI 时代差异化：Claude Code / Cursor 残留治理，Ollama / LM Studio / HuggingFace 缓存，以及基于 APFS clonefile 的大模型零删除去重。
 - 重建代价估算：不只告诉你占用多少，还告诉你清掉之后重新构建要花多久、要不要联网。
 - 自动清理：开发缓存、AI 模型、陈旧项目可分别设置「关闭 / 仅提醒 / 自动清理」，自定义闲置阈值与最小体积，模型厂商可单独选择是否参与。
+- 存储可视化：按物理磁盘、APFS 容器与分区拆解空间，分区与多卷叠加统计，不再只读 `/` 单个容器。
+- 软件卸载：应用包 + 残留 + pkg 收据移除，登录项与后台服务可启停。
 - 多厂商 AI 接入：Claude Code、Codex CLI、Cursor、Windsurf、Zed、Cline、Gemini CLI、Qwen Code、OpenCode、Kimi、Copilot CLI、Roo Code、Kilo Code、Continue、Trae 一键写入 MCP 配置。
 
 ## 快速开始
@@ -27,6 +29,11 @@ cargo build --release
 ./target/release/cleanx settings set --category ai --mode auto --threshold 2 --unit months --min-mb 300
 ./target/release/cleanx settings vendor --vendor ollama --enable
 ./target/release/cleanx autoclean --dry-run
+./target/release/cleanx storage
+./target/release/cleanx usage
+./target/release/cleanx apps
+./target/release/cleanx apps uninstall --ids <应用ID>
+./target/release/cleanx apps startups
 ```
 
 Homebrew：
@@ -67,6 +74,10 @@ MCP 暴露的工具：
 | `move_items_to_trash` | 仅接受本次扫描返回的 `item_id`，强制移入废纸篓 |
 | `get_settings` / `update_settings` | 读取与修改自动清理策略 |
 | `run_auto_clean` | 按策略清理，默认仅预览 |
+| `analyze_storage` | 只读分析磁盘、分区与 APFS 容器占用 |
+| `list_apps` | 只读列出应用、残留、pkg 收据与启动项 |
+| `uninstall_apps` | 卸载应用与残留，默认仅预览 |
+| `manage_startup_items` | 列出或启停启动项与后台服务 |
 | `deduplicate_ai_models` | APFS clonefile 无损去重，默认仅预览 |
 | `get_audit_log` | 读取本地审计日志 |
 

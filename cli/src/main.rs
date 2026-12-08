@@ -80,6 +80,85 @@ fn run(raw: Vec<String>) -> Result<()> {
                 }
             }
         }
+        Command::Storage(storage) => {
+            let overview = commands::storage_overview()?;
+            if storage.json {
+                println!("{}", serde_json::to_string_pretty(&overview)?);
+            } else {
+                print!("{}", commands::format_storage(&overview));
+            }
+        }
+        Command::Usage(usage) => {
+            let report = commands::usage_report()?;
+            if usage.json {
+                println!("{}", serde_json::to_string_pretty(&report)?);
+            } else {
+                print!("{}", commands::format_usage(&report));
+            }
+        }
+        Command::Apps(apps) => match &apps.action {
+            args::AppsAction::List { json } => {
+                let report = commands::apps_scan()?;
+                if *json {
+                    println!("{}", serde_json::to_string_pretty(&report)?);
+                } else {
+                    print!("{}", commands::format_apps(&report));
+                }
+            }
+            args::AppsAction::Uninstall { ids, json } => {
+                let report = commands::apps_uninstall(ids)?;
+                if *json {
+                    println!("{}", serde_json::to_string_pretty(&report)?);
+                } else {
+                    println!(
+                        "已卸载 {} 项，释放 {}",
+                        report.removed.len(),
+                        commands::human_bytes(report.reclaimed_bytes)
+                    );
+                    for failure in &report.failed {
+                        println!("  跳过 {}: {}", failure.path, failure.reason);
+                    }
+                }
+            }
+            args::AppsAction::Forget { packages, json } => {
+                let report = commands::apps_forget(packages)?;
+                if *json {
+                    println!("{}", serde_json::to_string_pretty(&report)?);
+                } else {
+                    println!("已移除 {} 个 pkg 收据", report.removed.len());
+                    for failure in &report.failed {
+                        println!("  跳过 {}: {}", failure.path, failure.reason);
+                    }
+                }
+            }
+            args::AppsAction::Startups { json } => {
+                let report = commands::apps_scan()?;
+                if *json {
+                    let payload = serde_json::json!({
+                        "startup": report.startup_items,
+                        "background": report.background_items,
+                    });
+                    println!("{}", serde_json::to_string_pretty(&payload)?);
+                } else {
+                    for item in report
+                        .startup_items
+                        .iter()
+                        .chain(report.background_items.iter())
+                    {
+                        println!(
+                            "[{}] {:<10} {}  {}",
+                            if item.enabled { "启用" } else { "禁用" },
+                            item.kind,
+                            item.name,
+                            item.id
+                        );
+                    }
+                }
+            }
+            args::AppsAction::Toggle { id, enabled } => {
+                println!("{}", commands::apps_toggle(id, *enabled)?);
+            }
+        },
         Command::Audit(audit) => {
             if audit.json {
                 println!(

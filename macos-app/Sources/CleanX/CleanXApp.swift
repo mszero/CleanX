@@ -7,7 +7,7 @@ struct CleanXApp: App {
     @State private var monitor = DiskMonitor()
 
     var body: some Scene {
-        WindowGroup("CleanX") {
+        WindowGroup("CleanX", id: "main") {
             RootView(permissions: permissions)
                 .environment(model)
                 .environment(monitor)
@@ -19,6 +19,7 @@ struct CleanXApp: App {
                 }
                 .task {
                     await model.loadSettings()
+                    await model.loadStorage()
                     await model.scanNow()
                     await model.refreshAudit()
                     await model.refreshDoctor()
@@ -33,7 +34,7 @@ struct CleanXApp: App {
                 .environment(model)
                 .environment(monitor)
         } label: {
-            Image(systemName: monitor.isLow ? "exclamationmark.triangle.fill" : "sparkles.rectangle.stack")
+            MenuBarIcon(isLow: monitor.isLow)
         }
         .menuBarExtraStyle(.window)
     }
@@ -42,6 +43,7 @@ struct CleanXApp: App {
 struct MenuBarPanel: View {
     @Environment(CleanXViewModel.self) private var model
     @Environment(DiskMonitor.self) private var monitor
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -53,6 +55,7 @@ struct MenuBarPanel: View {
                     .foregroundStyle(Theme.warn)
             }
             Button {
+                openWindow(id: "main")
                 NSApp.activate(ignoringOtherApps: true)
             } label: {
                 Label("打开 CleanX", systemImage: "macwindow")

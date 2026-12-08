@@ -8,7 +8,7 @@ use crate::rules::Ruleset;
 use crate::safety::validate_target;
 use crate::session::{now_rfc3339, ScanSession};
 
-fn delete_to_trash(path: &std::path::Path) -> Result<()> {
+pub fn delete_to_trash(path: &std::path::Path) -> Result<()> {
     use trash::macos::{DeleteMethod, TrashContextExtMacos};
     let mut context = trash::TrashContext::default();
     context.set_delete_method(DeleteMethod::NsFileManager);
