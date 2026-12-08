@@ -40,15 +40,13 @@ struct FDABannerView: View {
         if manager.hasChecked && !manager.hasFullDiskAccess {
             HStack(spacing: 12) {
                 Image(systemName: "lock.shield.fill")
-                    .font(.system(size: 16))
+                    .font(.system(size: 13))
                     .foregroundStyle(Theme.warn)
-                    .frame(width: 30, height: 30)
-                    .background(Theme.warn.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
                     Text("建议开启「完全磁盘访问权限」")
-                        .font(.system(size: 12, weight: .semibold))
-                    Text("未授权时，部分受保护的应用容器会被安全跳过。CleanX 纯本地运行、零遥测。")
-                        .font(.caption2)
+                        .font(.system(size: 11.5, weight: .semibold))
+                    Text("未授权时部分受保护容器会被跳过。CleanX 纯本地运行、零遥测。")
+                        .font(.system(size: 10))
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -66,12 +64,14 @@ struct FDABannerView: View {
                 .foregroundStyle(.secondary)
                 .help("重新检测权限状态")
             }
-            .padding(11)
-            .background(Theme.warn.opacity(0.07), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(.vertical, 8)
+            .padding(.horizontal, 12)
+            .background(Theme.warn.opacity(0.06), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(Theme.warn.opacity(0.2), lineWidth: 1)
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .strokeBorder(Theme.warn.opacity(0.16), lineWidth: 1)
             )
+            .padding(.bottom, 4)
         }
     }
 }

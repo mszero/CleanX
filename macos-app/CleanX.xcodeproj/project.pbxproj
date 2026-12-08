@@ -201,7 +201,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "export PATH=\"$HOME/.cargo/bin:$PATH\"\nif [ ! -x \"$HOME/.cargo/bin/cargo\" ]; then\n  echo \"warning: cargo not found; keeping bundled cleanx\"\n  exit 0\nfi\nif [ \"${CONFIGURATION}\" = \"Release\" ]; then\n  PROFILE_DIR=release\n  cargo build --release --bin cleanx\nelse\n  PROFILE_DIR=debug\n  cargo build --bin cleanx\nfi\nmkdir -p \"${BUILT_PRODUCTS_DIR}/${EXECUTABLE_FOLDER_PATH}\"\ncp \"${SRCROOT}/../target/${PROFILE_DIR}/cleanx\" \"${BUILT_PRODUCTS_DIR}/${EXECUTABLE_FOLDER_PATH}/cleanx\"\nchmod +x \"${BUILT_PRODUCTS_DIR}/${EXECUTABLE_FOLDER_PATH}/cleanx\"\n";
+			shellScript = "export PATH=\"$HOME/.cargo/bin:$PATH\"\nif [ ! -x \"$HOME/.cargo/bin/cargo\" ]; then\n  echo \"warning: cargo not found; keeping bundled cleanx\"\n  exit 0\nfi\nif [ \"${CONFIGURATION}\" = \"Release\" ]; then\n  PROFILE_DIR=release\n  cargo build --release --bin cleanx\nelse\n  PROFILE_DIR=debug\n  cargo build --bin cleanx\nfi\nmkdir -p \"${BUILT_PRODUCTS_DIR}/${EXECUTABLE_FOLDER_PATH}\"\ncp \"${SRCROOT}/../target/${PROFILE_DIR}/cleanx\" \"${BUILT_PRODUCTS_DIR}/${EXECUTABLE_FOLDER_PATH}/cleanx-cli\"\nchmod +x \"${BUILT_PRODUCTS_DIR}/${EXECUTABLE_FOLDER_PATH}/cleanx-cli\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

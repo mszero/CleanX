@@ -29,13 +29,13 @@ xcodebuild -project macos-app/${APP_NAME}.xcodeproj \
   archive
 
 APP_PATH="${BUILD_DIR}/${APP_NAME}.xcarchive/Products/Applications/${APP_NAME}.app"
-cp "${BUILD_DIR}/universal/cleanx" "${APP_PATH}/Contents/MacOS/cleanx"
+cp "${BUILD_DIR}/universal/cleanx" "${APP_PATH}/Contents/MacOS/cleanx-cli"
 
 echo "3/6 对内置 Rust 二进制与主程序签名..."
 if [ -n "${SIGN_IDENTITY}" ]; then
   codesign --force --options runtime --timestamp \
     --sign "${SIGN_IDENTITY}" \
-    "${APP_PATH}/Contents/MacOS/cleanx"
+    "${APP_PATH}/Contents/MacOS/cleanx-cli"
   codesign --force --deep --options runtime --timestamp \
     --entitlements macos-app/${APP_NAME}.entitlements \
     --sign "${SIGN_IDENTITY}" \

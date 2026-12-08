@@ -53,7 +53,7 @@ struct EngineBridge {
             }
         }
         if let executable = Bundle.main.executableURL {
-            let bundled = executable.deletingLastPathComponent().appendingPathComponent("cleanx")
+            let bundled = executable.deletingLastPathComponent().appendingPathComponent("cleanx-cli")
             if FileManager.default.isExecutableFile(atPath: bundled.path) {
                 return bundled
             }

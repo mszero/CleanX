@@ -15,7 +15,7 @@ cask "cleanx" do
   depends_on macos: :sonoma
 
   app "CleanX.app"
-  binary "#{appdir}/CleanX.app/Contents/MacOS/cleanx", target: "cleanx"
+  binary "#{appdir}/CleanX.app/Contents/MacOS/cleanx-cli", target: "cleanx"
 
   zap trash: [
     "~/.cleanx",

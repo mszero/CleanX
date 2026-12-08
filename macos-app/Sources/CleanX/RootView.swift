@@ -5,29 +5,17 @@ struct RootView: View {
     let permissions: PermissionManager
 
     var body: some View {
-        NavigationSplitView {
+        HStack(spacing: 0) {
             Sidebar()
-                .navigationSplitViewColumnWidth(min: 190, ideal: 210, max: 240)
-        } detail: {
-            ZStack {
-                LinearGradient(
-                    colors: [Theme.accent.opacity(0.05), Color.clear],
-                    startPoint: .top,
-                    endPoint: .center
-                )
-                .ignoresSafeArea()
-                detail
+                .frame(width: 216)
+            Divider()
+            VStack(spacing: 0) {
+                TopBar()
+                DetailContent(permissions: permissions)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .navigationTitle("CleanX")
-        .toolbar {
-            ToolbarItem(placement: .navigation) {
-                ScanScopePicker()
-            }
-            ToolbarItem(placement: .primaryAction) {
-                ScanButton()
-            }
-        }
+        .background(Color(nsColor: .windowBackgroundColor))
         .task {
             await model.refreshAudit()
         }
@@ -40,31 +28,25 @@ struct RootView: View {
             }
         }
     }
+}
 
-    @ViewBuilder
-    private var detail: some View {
+struct DetailContent: View {
+    @Environment(CleanXViewModel.self) private var model
+    let permissions: PermissionManager
+
+    var body: some View {
         VStack(spacing: 0) {
             if let error = model.errorMessage, !error.isEmpty {
                 ErrorBanner(message: error) {
                     model.errorMessage = nil
                 }
             }
-            VStack(spacing: 10) {
-                FDABannerView(manager: permissions)
-                    .padding(.horizontal, 24)
-                if !EngineBridge.isEngineAvailable {
-                    HStack(spacing: 8) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundStyle(Theme.warn)
-                        Text("未找到清理引擎，请重新构建应用或设置 CLEANX_CLI。")
-                            .font(.caption)
-                        Spacer()
-                    }
-                    .padding(10)
-                    .background(Theme.warn.opacity(0.1), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .padding(.horizontal, 24)
-                }
+            if !EngineBridge.isEngineAvailable {
+                EngineWarning()
             }
+            FDABannerView(manager: permissions)
+                .padding(.horizontal, 22)
+                .padding(.top, 10)
             Group {
                 switch model.route {
                 case .overview:
@@ -87,37 +69,73 @@ struct RootView: View {
     }
 }
 
+struct TopBar: View {
+    @Environment(CleanXViewModel.self) private var model
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 14) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(model.route.title)
+                        .font(.system(size: 15, weight: .semibold))
+                    Text(model.route.tagline)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                ScanScopePicker()
+                Button {
+                    Task { await model.scanNow() }
+                } label: {
+                    HStack(spacing: 6) {
+                        if model.isScanning {
+                            ProgressView()
+                                .controlSize(.small)
+                                .scaleEffect(0.7)
+                        } else {
+                            Image(systemName: "wand.and.stars")
+                        }
+                        Text(model.isScanning ? "扫描中" : "智能扫描")
+                    }
+                    .frame(width: 92)
+                }
+                .buttonStyle(PrimaryButtonStyle())
+                .disabled(model.isScanning || model.isCleaning)
+                .keyboardShortcut("r", modifiers: .command)
+            }
+            .padding(.horizontal, 22)
+            .frame(height: 54)
+            Divider()
+        }
+    }
+}
+
 struct Sidebar: View {
     @Environment(CleanXViewModel.self) private var model
     @Environment(DiskMonitor.self) private var monitor
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 9) {
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 30, height: 30)
-                        .background(
-                            LinearGradient(colors: [Theme.accent, Theme.ai], startPoint: .topLeading, endPoint: .bottomTrailing),
-                            in: RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        )
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text("CleanX")
-                            .font(.system(size: 17, weight: .bold, design: .rounded))
-                        Text("v\(model.engineVersion)")
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(.tertiary)
-                    }
+            HStack(spacing: 9) {
+                Image(nsImage: NSImage(named: "AppIcon") ?? NSImage())
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: 30, height: 30)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("CleanX")
+                        .font(.system(size: 16, weight: .bold, design: .rounded))
+                    Text("v\(model.engineVersion)")
+                        .font(.system(size: 9.5, weight: .medium))
+                        .foregroundStyle(.tertiary)
                 }
-                DiskGauge(free: monitor.freeBytes, total: monitor.totalBytes)
+                Spacer()
             }
             .padding(.horizontal, 16)
             .padding(.top, 18)
-            .padding(.bottom, 16)
+            .padding(.bottom, 14)
 
-            VStack(spacing: 3) {
+            VStack(spacing: 2) {
                 ForEach(AppRoute.allCases) { route in
                     SidebarRow(route: route, selected: model.route == route) {
                         model.route = route
@@ -126,36 +144,31 @@ struct Sidebar: View {
             }
             .padding(.horizontal, 10)
 
-            Spacer()
-
-            VStack(alignment: .leading, spacing: 8) {
-                if let settings = model.settings {
-                    let active = [settings.devTools, settings.ai, settings.projects].filter { $0.mode != .off }.count
-                    HStack(spacing: 6) {
-                        Circle()
-                            .fill(active > 0 ? Theme.safe : Color.secondary.opacity(0.4))
-                            .frame(width: 6, height: 6)
-                        Text(active > 0 ? "\(active) 项自动清理策略生效" : "自动清理未启用")
-                            .font(.system(size: 10))
-                            .foregroundStyle(.tertiary)
-                    }
-                    .padding(.horizontal, 16)
-                }
-                Button {
-                    Task { await model.scanNow() }
-                } label: {
-                    Label(model.isScanning ? "扫描中…" : "立即扫描", systemImage: "arrow.triangle.2.circlepath")
-                        .font(.callout.weight(.medium))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
-                }
-                .buttonStyle(PrimaryButtonStyle())
-                .disabled(model.isScanning)
+            Spacer(minLength: 12)
+            DiskGauge(free: monitor.freeBytes, total: monitor.totalBytes)
                 .padding(.horizontal, 12)
-            }
-            .padding(.bottom, 16)
+                .padding(.bottom, 10)
+            engineFooter
+                .padding(.horizontal, 12)
+                .padding(.bottom, 14)
         }
-        .background(Color(nsColor: .windowBackgroundColor).opacity(0.6))
+        .background(Color(nsColor: .underPageBackgroundColor).opacity(0.55))
+    }
+
+    private var engineFooter: some View {
+        HStack(spacing: 5) {
+            Circle()
+                .fill(EngineBridge.isEngineAvailable ? Theme.safe : Theme.danger)
+                .frame(width: 5, height: 5)
+            Text(EngineBridge.isEngineAvailable ? "引擎就绪" : "引擎不可用")
+                .font(.system(size: 9.5))
+                .foregroundStyle(.tertiary)
+            Spacer()
+            Text("⌘R 扫描")
+                .font(.system(size: 9.5))
+                .foregroundStyle(.tertiary)
+        }
+        .padding(.horizontal, 4)
     }
 }
 
@@ -163,34 +176,38 @@ struct SidebarRow: View {
     let route: AppRoute
     let selected: Bool
     let action: () -> Void
+    @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 10) {
+            HStack(spacing: 9) {
                 Image(systemName: route.symbol)
-                    .font(.system(size: 13, weight: .semibold))
-                    .frame(width: 20)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(route.title)
-                        .font(.system(size: 13, weight: selected ? .semibold : .regular))
-                    if selected {
-                        Text(route.tagline)
-                            .font(.system(size: 9.5))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                }
-                Spacer()
+                    .font(.system(size: 12, weight: .semibold))
+                    .frame(width: 18, height: 18)
+                    .foregroundStyle(selected ? Theme.accent : .secondary)
+                Text(route.title)
+                    .font(.system(size: 12.5, weight: selected ? .semibold : .regular))
+                    .foregroundStyle(selected ? Color.primary : .secondary)
+                Spacer(minLength: 0)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, selected ? 8 : 7)
-            .foregroundStyle(selected ? Color.primary : .secondary)
+            .padding(.horizontal, 9)
+            .frame(height: 32)
             .background(
-                selected ? Theme.accent.opacity(0.13) : Color.clear,
-                in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+                selected ? Theme.accent.opacity(0.12) : (hovering ? Color.primary.opacity(0.04) : Color.clear),
+                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
             )
+            .overlay(alignment: .leading) {
+                if selected {
+                    RoundedRectangle(cornerRadius: 1.5)
+                        .fill(Theme.accent)
+                        .frame(width: 3, height: 16)
+                        .offset(x: -5)
+                }
+            }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .onHover { hovering = $0 }
     }
 }
 
@@ -211,11 +228,11 @@ struct DiskGauge: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Label("磁盘", systemImage: "internaldrive.fill")
-                    .font(.system(size: 10, weight: .medium))
+                    .font(.system(size: 9.5, weight: .medium))
                     .foregroundStyle(.secondary)
                 Spacer()
                 Text(ByteFormat.string(free) + " 可用")
-                    .font(.system(size: 10, design: .rounded))
+                    .font(.system(size: 9.5, design: .rounded))
                     .foregroundStyle(low ? Theme.warn : .secondary)
             }
             GeometryReader { proxy in
@@ -226,13 +243,13 @@ struct DiskGauge: View {
                         .frame(width: max(6, proxy.size.width * usedFraction))
                 }
             }
-            .frame(height: 6)
-            Text("已使用 \(Int(usedFraction * 100))%")
+            .frame(height: 5)
+            Text("已使用 \(Int(usedFraction * 100))% · 共 \(ByteFormat.string(total))")
                 .font(.system(size: 9))
                 .foregroundStyle(.tertiary)
         }
         .padding(10)
-        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
     }
 }
 
@@ -240,37 +257,26 @@ struct ScanScopePicker: View {
     @Environment(CleanXViewModel.self) private var model
 
     var body: some View {
-        Picker("范围", selection: Binding(
-            get: { model.scope },
-            set: { model.scope = $0 }
-        )) {
+        HStack(spacing: 2) {
             ForEach(ScanScope.allCases) { scope in
-                Text(scope.title).tag(scope)
+                Button {
+                    model.scope = scope
+                } label: {
+                    Text(scope.title)
+                        .font(.system(size: 11, weight: model.scope == scope ? .semibold : .regular))
+                        .foregroundStyle(model.scope == scope ? Color.primary : .secondary)
+                        .padding(.horizontal, 10)
+                        .frame(height: 26)
+                        .background(
+                            model.scope == scope ? Color.primary.opacity(0.09) : Color.clear,
+                            in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        )
+                }
+                .buttonStyle(.plain)
             }
         }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .frame(width: 220)
-    }
-}
-
-struct ScanButton: View {
-    @Environment(CleanXViewModel.self) private var model
-
-    var body: some View {
-        Button {
-            Task { await model.scanNow() }
-        } label: {
-            if model.isScanning {
-                ProgressView().controlSize(.small).frame(width: 64)
-            } else {
-                Label("扫描", systemImage: "wand.and.stars")
-            }
-        }
-        .buttonStyle(PrimaryButtonStyle())
-        .disabled(model.isScanning || model.isCleaning)
-        .keyboardShortcut("r", modifiers: .command)
-        .help("⌘R 重新扫描")
+        .padding(2)
+        .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 }
 
@@ -281,30 +287,31 @@ struct StatusBar: View {
         HStack(spacing: 10) {
             Circle()
                 .fill(model.isScanning || model.isCleaning ? Theme.warn : Theme.safe)
-                .frame(width: 7, height: 7)
+                .frame(width: 6, height: 6)
             Text(model.statusLine)
-                .font(.caption)
+                .font(.system(size: 10.5))
                 .foregroundStyle(.secondary)
+                .lineLimit(1)
             if let lastMessage = model.lastMessage {
-                Text("·")
-                    .foregroundStyle(.tertiary)
-                Text(lastMessage)
-                    .font(.caption)
+                Text("· \(lastMessage)")
+                    .font(.system(size: 10.5))
                     .foregroundStyle(Theme.accent)
                     .lineLimit(1)
             }
             Spacer()
             if model.selectedBytes > 0 {
                 Text("已选 \(model.selectedLabel)")
-                    .font(.caption.monospacedDigit())
+                    .font(.system(size: 10.5).monospacedDigit())
                     .foregroundStyle(.secondary)
                 Button {
                     Task { await model.cleanSelected() }
                 } label: {
-                    Label(model.isCleaning ? "清理中…" : "清理所选", systemImage: "trash")
+                    Text(model.isCleaning ? "清理中…" : "清理所选")
+                        .font(.system(size: 11, weight: .medium))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
                 }
                 .buttonStyle(PrimaryButtonStyle(tint: Theme.safe))
-                .controlSize(.small)
                 .disabled(model.isCleaning)
             }
             if model.hasSession {
@@ -312,15 +319,16 @@ struct StatusBar: View {
                     model.copySession()
                 } label: {
                     Label("复制 CLI", systemImage: "terminal")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
-                .font(.caption)
-                .foregroundStyle(.secondary)
             }
         }
         .padding(.horizontal, 22)
-        .padding(.vertical, 10)
+        .frame(height: 32)
         .background(.bar)
+        .overlay(alignment: .top) { Divider() }
     }
 }
 
@@ -331,19 +339,37 @@ struct ErrorBanner: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "exclamationmark.octagon.fill")
+                .font(.system(size: 11))
                 .foregroundStyle(Theme.danger)
             Text(message)
-                .font(.caption)
+                .font(.system(size: 11))
                 .lineLimit(2)
             Spacer()
             Button(action: dismiss) {
                 Image(systemName: "xmark.circle.fill")
+                    .font(.system(size: 11))
             }
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
         }
         .padding(.horizontal, 22)
-        .padding(.vertical, 9)
+        .padding(.vertical, 7)
         .background(Theme.danger.opacity(0.08))
+    }
+}
+
+struct EngineWarning: View {
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 11))
+                .foregroundStyle(Theme.warn)
+            Text("未找到清理引擎，请重新构建应用或设置 CLEANX_CLI。")
+                .font(.system(size: 11))
+            Spacer()
+        }
+        .padding(.horizontal, 22)
+        .padding(.vertical, 7)
+        .background(Theme.warn.opacity(0.09))
     }
 }
