@@ -11,7 +11,7 @@ use cleanx_core::{
 
 const PROTOCOL_VERSION: &str = "2025-06-18";
 const SERVER_NAME: &str = "cleanx";
-const SERVER_VERSION: &str = "0.1.0";
+const SERVER_VERSION: &str = "0.9.0";
 
 #[derive(Debug, Deserialize)]
 struct Request {

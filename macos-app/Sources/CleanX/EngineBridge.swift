@@ -42,7 +42,7 @@ struct AutoCleanCandidate: Decodable, Identifiable {
 
 struct EngineBridge {
     static var version: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1.0"
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.9.0"
     }
 
     static func resolveBinary() -> URL? {

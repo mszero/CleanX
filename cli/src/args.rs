@@ -112,7 +112,7 @@ pub struct AutoCleanArgs {
 }
 
 pub const USAGE: &str = "\
-cleanx 0.1.0 — 开源 macOS 开发环境清理工具
+cleanx 0.9.0 — 开源 macOS 开发环境清理工具
 
 用法:
   cleanx scan [--scope all|global|projects] [--root <路径>]... [--json]
