@@ -18,8 +18,8 @@ struct IntegrationsView: View {
             VStack(alignment: .leading, spacing: 22) {
                 FrameHeader(
                     eyebrow: "AI Integrations",
-                    title: "AI 集成",
-                    subtitle: "把 CleanX 的 MCP Server 接入主流 AI 编程助手，之后用自然语言清理磁盘"
+                    title: L("AI 集成"),
+                    subtitle: L("把 CleanX 的 MCP Server 接入主流 AI 编程助手，之后用自然语言清理磁盘")
                 ) {
                     Picker("", selection: $filter) {
                         Text(L("全部")).tag(AgentFilter.all)
@@ -101,7 +101,7 @@ struct IntegrationsView: View {
                         .font(.caption2)
                         .foregroundStyle(Theme.safe)
                 }
-                Button(SkillInstaller.isInstalled ? "重新安装" : "安装") {
+                Button(SkillInstaller.isInstalled ? L("重新安装") : L("安装")) {
                     model.installSkill()
                 }
                 .buttonStyle(GhostButtonStyle(tint: Theme.ai))
@@ -137,9 +137,9 @@ struct IntegrationsView: View {
 
                 if let report = model.dedupReport {
                     HStack(spacing: 20) {
-                        stat("模型文件", "\(report.scannedFiles)")
-                        stat("疑似重复组", "\(report.candidateGroups)")
-                        stat(report.dryRun ? "理论可省" : "已合并", report.referenceLabel)
+                        stat(L("模型文件"), "\(report.scannedFiles)")
+                        stat(L("疑似重复组"), "\(report.candidateGroups)")
+                        stat(report.dryRun ? L("理论可省") : L("已合并"), report.referenceLabel)
                     }
                     ForEach(report.actions.prefix(5)) { action in
                         HStack(spacing: 8) {
@@ -252,7 +252,7 @@ struct IntegrationsView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 }
-                Text(model.doctorReport.isEmpty ? "正在读取引擎状态…" : model.doctorReport)
+                Text(model.doctorReport.isEmpty ? L("正在读取引擎状态…") : model.doctorReport)
                     .font(.system(size: 10.5, design: .monospaced))
                     .foregroundStyle(.secondary)
                     .textSelection(.enabled)
@@ -326,7 +326,7 @@ struct AgentCard: View {
                 .truncationMode(.middle)
             Spacer(minLength: 4)
             HStack(spacing: 8) {
-                Button(status == .installed ? "重新写入" : "一键接入") {
+                Button(status == .installed ? L("重新写入") : L("一键接入")) {
                     model.installAgent(agent)
                 }
                 .buttonStyle(GhostButtonStyle(tint: agentTint))

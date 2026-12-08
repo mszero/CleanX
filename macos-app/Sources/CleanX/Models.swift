@@ -14,8 +14,8 @@ enum RiskLevel: String, Codable, Hashable {
 
     var label: String {
         switch self {
-        case .safe: return "安全"
-        case .review: return "需确认"
+        case .safe: return L("安全")
+        case .review: return L("需确认")
         }
     }
 }
@@ -29,17 +29,17 @@ enum ItemCategory: String, Codable, Hashable, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .devTools: return "开发缓存"
-        case .ai: return "AI 残留"
-        case .projects: return "陈旧项目"
+        case .devTools: return L("开发缓存")
+        case .ai: return L("AI 残留")
+        case .projects: return L("陈旧项目")
         }
     }
 
     var settingTitle: String {
         switch self {
-        case .devTools: return "开发缓存"
-        case .ai: return "AI 模型与残留"
-        case .projects: return "陈旧项目"
+        case .devTools: return L("开发缓存")
+        case .ai: return L("AI 模型与残留")
+        case .projects: return L("陈旧项目")
         }
     }
 
@@ -89,17 +89,17 @@ struct CleanableItem: Codable, Identifiable, Hashable {
 
     var ageLabel: String? {
         guard let ageDays else { return nil }
-        if ageDays == 0 { return "今天更新" }
-        if ageDays < 30 { return "\(ageDays) 天未动" }
-        if ageDays < 365 { return "\(ageDays / 30) 个月未动" }
-        return "\(ageDays / 365) 年未动"
+        if ageDays == 0 { return L("今天更新") }
+        if ageDays < 30 { return L("\(ageDays) 天未动") }
+        if ageDays < 365 { return L("\(ageDays / 30) 个月未动") }
+        return L("\(ageDays / 365) 年未动")
     }
 
     var rebuildLabel: String {
         let seconds = estimatedSeconds
-        if seconds < 60 { return "\(seconds) 秒" }
-        if seconds < 3600 { return "\(seconds / 60) 分钟" }
-        return String(format: "%.1f 小时", Double(seconds) / 3600)
+        if seconds < 60 { return L("\(seconds) 秒") }
+        if seconds < 3600 { return L("\(seconds / 60) 分钟") }
+        return String(format: L("%.1f 小时"), Double(seconds) / 3600)
     }
 
     var projectRoot: String {
@@ -128,9 +128,9 @@ enum ScanScope: String, Codable, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .all: return "全部"
-        case .global: return "开发缓存"
-        case .projects: return "项目目录"
+        case .all: return L("全部")
+        case .global: return L("开发缓存")
+        case .projects: return L("项目目录")
         }
     }
 }
@@ -247,7 +247,7 @@ struct AuditEntry: Codable, Identifiable {
 
     var id: String { "\(timestamp)-\(targetPath)" }
     var reclaimedLabel: String { ByteFormat.string(reclaimedBytes) }
-    var actionLabel: String { action == "APFS_DEDUP" ? "无损去重" : "移至废纸篓" }
+    var actionLabel: String { action == "APFS_DEDUP" ? L("无损去重") : L("移至废纸篓") }
 }
 
 enum CleanMode: String, Codable, CaseIterable, Identifiable {
@@ -259,9 +259,9 @@ enum CleanMode: String, Codable, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .off: return "关闭"
-        case .notify: return "仅提醒"
-        case .auto: return "自动清理"
+        case .off: return L("关闭")
+        case .notify: return L("仅提醒")
+        case .auto: return L("自动清理")
         }
     }
 
@@ -282,8 +282,8 @@ enum ThresholdUnit: String, Codable, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .days: return "天"
-        case .months: return "个月"
+        case .days: return L("天")
+        case .months: return L("个月")
         }
     }
 }

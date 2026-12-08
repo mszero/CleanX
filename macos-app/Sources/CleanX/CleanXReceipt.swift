@@ -13,7 +13,7 @@ struct CleanXReceiptView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(L("清理完成"))
                         .font(.system(size: 19, weight: .bold, design: .rounded))
-                    Text("释放 \(result.reclaimedLabel) · \(result.moved.count) 项已移入废纸篓")
+                    Text(L("释放 \(result.reclaimedLabel) · \(result.moved.count) 项已移入废纸篓"))
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }

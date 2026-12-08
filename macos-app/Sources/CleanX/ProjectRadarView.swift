@@ -14,33 +14,33 @@ struct ProjectRadarView: View {
             VStack(alignment: .leading, spacing: 22) {
                 FrameHeader(
                     eyebrow: "Project Radar",
-                    title: "项目雷达",
-                    subtitle: "按项目聚合构建产物，闲置越久越适合回收"
+                    title: L("项目雷达"),
+                    subtitle: L("按项目聚合构建产物，闲置越久越适合回收")
                 ) {
-                    Toggle("只看 14 天未动", isOn: $staleOnly)
+                    Toggle(L("只看 14 天未动"), isOn: $staleOnly)
                         .toggleStyle(.switch)
                         .controlSize(.small)
                 }
 
                 HStack(spacing: 12) {
                     MetricCard(
-                        label: "识别到项目",
+                        label: L("识别到项目"),
                         value: "\(model.report?.projectGroups.count ?? 0)",
                         detail: nil,
                         symbol: "folder.fill",
                         tint: Theme.project
                     )
                     MetricCard(
-                        label: "构建产物",
+                        label: L("构建产物"),
                         value: ByteFormat.string(model.report?.projectBytes ?? 0),
                         detail: nil,
                         symbol: "shippingbox.fill",
                         tint: Theme.accent
                     )
                     MetricCard(
-                        label: "可回收",
+                        label: L("可回收"),
                         value: model.selectedLabel,
-                        detail: "\(model.selectedItems.count) 项",
+                        detail: L("\(model.selectedItems.count) 项"),
                         symbol: "arrow.down.circle.fill",
                         tint: Theme.safe
                     )
@@ -49,10 +49,10 @@ struct ProjectRadarView: View {
                 if groups.isEmpty {
                     PlaceholderCard(
                         symbol: "dot.radiowaves.left.and.right",
-                        title: model.report == nil ? "尚未扫描" : "没有匹配的项目",
+                        title: model.report == nil ? L("尚未扫描") : L("没有匹配的项目"),
                         message: model.report == nil
-                            ? "扫描后这里会按项目卡片展示构建产物与闲置天数。"
-                            : "切换筛选条件，或在智能扫描页添加更多代码根目录。"
+                            ? L("扫描后这里会按项目卡片展示构建产物与闲置天数。")
+                            : L("切换筛选条件，或在智能扫描页添加更多代码根目录。")
                     )
                 } else {
                     LazyVGrid(
@@ -99,7 +99,7 @@ struct ProjectCard: View {
                     Text(group.bytesLabel)
                         .font(.system(size: 18, weight: .bold, design: .rounded))
                         .monospacedDigit()
-                    Text(selectedBytes > 0 ? "已选 \(ByteFormat.string(selectedBytes))" : "未选择")
+                    Text(selectedBytes > 0 ? L("已选 \(ByteFormat.string(selectedBytes))") : L("未选择"))
                         .font(.system(size: 10))
                         .foregroundStyle(selectedBytes > 0 ? Theme.safe : .secondary)
                 }
@@ -109,11 +109,11 @@ struct ProjectCard: View {
                 Image(systemName: stale ? "moon.zzz.fill" : "bolt.fill")
                     .font(.system(size: 9))
                     .foregroundStyle(stale ? Theme.warn : Theme.safe)
-                Text(stale ? "\(group.newestAge) 天未动" : "近期仍在使用")
+                Text(stale ? L("\(group.newestAge) 天未动") : L("近期仍在使用"))
                     .font(.system(size: 10.5))
                     .foregroundStyle(.secondary)
                 Spacer()
-                Text("\(group.items.count) 个产物")
+                Text(L("\(group.items.count) 个产物"))
                     .font(.system(size: 10))
                     .foregroundStyle(.tertiary)
             }
@@ -155,7 +155,7 @@ struct ProjectCard: View {
                 .font(.system(size: 10.5))
                 .foregroundStyle(.secondary)
                 Spacer()
-                Button(selectedBytes == group.totalBytes ? "全部取消" : "全部选中") {
+                Button(selectedBytes == group.totalBytes ? L("全部取消") : L("全部选中")) {
                     for item in group.items { model.toggle(item) }
                 }
                 .buttonStyle(GhostButtonStyle(tint: Theme.project))

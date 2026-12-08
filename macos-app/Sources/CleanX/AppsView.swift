@@ -10,13 +10,13 @@ struct AppsView: View {
             VStack(alignment: .leading, spacing: 22) {
                 FrameHeader(
                     eyebrow: "Uninstall",
-                    title: "软件卸载",
-                    subtitle: "卸载应用、清理残留、移除 pkg 收据，并管理登录项与后台服务"
+                    title: L("软件卸载"),
+                    subtitle: L("卸载应用、清理残留、移除 pkg 收据，并管理登录项与后台服务")
                 ) {
                     Button {
                         Task { await model.loadApps() }
                     } label: {
-                        Label(model.appsLoading ? "扫描中…" : "重新扫描", systemImage: "arrow.clockwise")
+                        Label(model.appsLoading ? L("扫描中…") : L("重新扫描"), systemImage: "arrow.clockwise")
                     }
                     .buttonStyle(GhostButtonStyle())
                     .disabled(model.appsLoading)
@@ -27,8 +27,8 @@ struct AppsView: View {
                 if model.appsLoading && model.appsReport == nil {
                     PlaceholderCard(
                         symbol: "shippingbox.fill",
-                        title: "正在扫描应用",
-                        message: "正在读取 Applications 目录、pkg 收据与残留文件。"
+                        title: L("正在扫描应用"),
+                        message: L("正在读取 Applications 目录、pkg 收据与残留文件。")
                     )
                 } else {
                     appList
@@ -63,7 +63,7 @@ struct AppsView: View {
             .id(model.languageEpoch)
         }
         .confirmationDialog(
-            "卸载 \(pendingRemoval?.name ?? "")？",
+            L("卸载确认标题"),
             isPresented: Binding(
                 get: { pendingRemoval != nil },
                 set: { if !$0 { pendingRemoval = nil } }
@@ -76,35 +76,35 @@ struct AppsView: View {
             }
             Button(L("取消"), role: .cancel) { pendingRemoval = nil }
         } message: { app in
-            Text("应用包与 \(app.leftovers.count) 项残留将移入废纸篓（\(app.sizeLabel) + \(app.leftoversLabel)），可在废纸篓恢复。")
+            Text(L("应用包与 \(app.leftovers.count) 项残留将移入废纸篓（\(app.sizeLabel) + \(app.leftoversLabel)），可在废纸篓恢复。"))
         }
     }
 
     private var appStats: some View {
         HStack(spacing: 12) {
             MetricCard(
-                label: "已安装应用",
+                label: L("已安装应用"),
                 value: "\(model.appsReport?.apps.count ?? 0)",
                 detail: nil,
                 symbol: "app.dashed",
                 tint: Theme.accent
             )
             MetricCard(
-                label: "可回收空间",
+                label: L("可回收空间"),
                 value: appsBytes,
                 detail: nil,
                 symbol: "externaldrive.fill",
                 tint: Theme.project
             )
             MetricCard(
-                label: "启动项",
+                label: L("启动项"),
                 value: "\(model.appsReport?.startupItems.count ?? 0)",
                 detail: nil,
                 symbol: "play.circle.fill",
                 tint: Theme.ai
             )
             MetricCard(
-                label: "后台服务",
+                label: L("后台服务"),
                 value: "\(model.appsReport?.backgroundItems.count ?? 0)",
                 detail: nil,
                 symbol: "gearshape.2.fill",
@@ -132,7 +132,7 @@ struct AppsView: View {
                         Image(systemName: "magnifyingglass")
                             .font(.system(size: 10))
                             .foregroundStyle(.tertiary)
-                        TextField("搜索应用", text: Binding(
+                        TextField(L("搜索应用"), text: Binding(
                             get: { model.appQuery },
                             set: { model.appQuery = $0 }
                         ))
@@ -214,7 +214,7 @@ struct AppRow: View {
                     Button {
                         expanded.toggle()
                     } label: {
-                        Text("残留 \(app.leftoversLabel)")
+                        Text(L("残留 \(app.leftoversLabel)"))
                             .font(.system(size: 9.5, weight: .medium))
                             .foregroundStyle(Theme.warn)
                     }
@@ -297,7 +297,7 @@ struct StartupRow: View {
                         .padding(.horizontal, 5)
                         .padding(.vertical, 1)
                         .background(Color.primary.opacity(0.05), in: Capsule())
-                    Text(item.source == "system" ? "系统" : "用户")
+                    Text(item.source == "system" ? L("系统") : L("用户"))
                         .font(.system(size: 9))
                         .foregroundStyle(.tertiary)
                 }
@@ -320,7 +320,7 @@ struct StartupRow: View {
                 .toggleStyle(.switch)
                 .controlSize(.mini)
                 .labelsHidden()
-                .help(item.enabled ? "点击禁用" : "点击启用")
+                .help(item.enabled ? L("点击禁用") : L("点击启用"))
             }
         }
         .padding(.vertical, 5)

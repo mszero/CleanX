@@ -40,7 +40,7 @@ struct AppDetailSheet: View {
                                 .foregroundStyle(Theme.warn)
                         }
                         if !app.receiptIds.isEmpty {
-                            Text("\(app.receiptIds.count) 个 pkg 收据")
+                            Text(L("\(app.receiptIds.count) 个 pkg 收据"))
                                 .font(.system(size: 9, weight: .medium))
                                 .foregroundStyle(Theme.ai)
                         }
@@ -87,7 +87,7 @@ struct AppDetailSheet: View {
                     Text(L("关联文件与残留"))
                         .font(.system(size: 11.5, weight: .semibold))
                     Spacer()
-                    Text("\(app.leftovers.count) 项 · \(app.leftoversLabel)")
+                    Text(L("\(app.leftovers.count) 项 · \(app.leftoversLabel)"))
                         .font(.system(size: 10.5, design: .rounded))
                         .foregroundStyle(.secondary)
                 }
@@ -154,7 +154,7 @@ struct AppDetailSheet: View {
                     .buttonStyle(GhostButtonStyle())
                 Button(L("取消"), action: onClose)
                     .buttonStyle(GhostButtonStyle())
-                Button(app.running ? "请先退出应用" : "卸载") {
+                Button(app.running ? L("请先退出应用") : L("卸载")) {
                     onUninstall()
                 }
                 .buttonStyle(PrimaryButtonStyle(tint: Theme.danger))

@@ -15,11 +15,11 @@ struct OverviewView: View {
             VStack(alignment: .leading, spacing: 22) {
                 FrameHeader(
                     eyebrow: "Smart Scan",
-                    title: "磁盘体检",
-                    subtitle: "扫描开发缓存、AI 残留与陈旧项目，安全清理全部走废纸篓"
+                    title: L("磁盘体检"),
+                    subtitle: L("扫描开发缓存、AI 残留与陈旧项目，安全清理全部走废纸篓")
                 ) {
                     HStack(spacing: 8) {
-                        Toggle("仅已选", isOn: $showOnlySelected)
+                        Toggle(L("仅已选"), isOn: $showOnlySelected)
                             .toggleStyle(.switch)
                             .controlSize(.small)
                     }
@@ -30,15 +30,15 @@ struct OverviewView: View {
                 if model.report == nil {
                     PlaceholderCard(
                         symbol: "externaldrive.badge.questionmark",
-                        title: model.isScanning ? "正在扫描磁盘" : "还没有扫描结果",
-                        message: "点击右上角「扫描」或按 ⌘R，找出可以安全回收的空间。"
+                        title: model.isScanning ? L("正在扫描磁盘") : L("还没有扫描结果"),
+                        message: L("点击右上角「扫描」或按 ⌘R，找出可以安全回收的空间。")
                     )
                 } else if model.items.isEmpty {
                     VStack(alignment: .leading, spacing: 18) {
                         PlaceholderCard(
                             symbol: "checkmark.seal.fill",
-                            title: "磁盘很干净",
-                            message: "本次扫描没有发现值得清理的内容，可以切换扫描范围或添加自定义目录。"
+                            title: L("磁盘很干净"),
+                            message: L("本次扫描没有发现值得清理的内容，可以切换扫描范围或添加自定义目录。")
                         )
                         StartupSection()
                         RootsCard()
@@ -63,30 +63,30 @@ struct OverviewView: View {
     private var metrics: some View {
         HStack(spacing: 12) {
             MetricCard(
-                label: "可释放",
+                label: L("可释放"),
                 value: model.totalLabel,
-                detail: "\(model.items.count) 项",
+                detail: L("\(model.items.count) 项"),
                 symbol: "externaldrive.fill",
                 tint: Theme.accent
             )
             MetricCard(
-                label: "开发缓存",
+                label: L("开发缓存"),
                 value: ByteFormat.string(model.report?.globalBytes ?? 0),
                 detail: nil,
                 symbol: "hammer.fill",
                 tint: Theme.ai
             )
             MetricCard(
-                label: "陈旧项目",
+                label: L("陈旧项目"),
                 value: ByteFormat.string(model.report?.projectBytes ?? 0),
                 detail: nil,
                 symbol: "shippingbox.fill",
                 tint: Theme.project
             )
             MetricCard(
-                label: "已勾选",
+                label: L("已勾选"),
                 value: model.selectedLabel,
-                detail: "\(model.selectedItems.count) 项",
+                detail: L("\(model.selectedItems.count) 项"),
                 symbol: "checkmark.circle.fill",
                 tint: Theme.safe
             )
@@ -101,7 +101,7 @@ struct SearchField: View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(.tertiary)
-            TextField("搜索路径、规则或厂商", text: Binding(
+            TextField(L("搜索路径、规则或厂商"), text: Binding(
                 get: { model.searchText },
                 set: { model.searchText = $0 }
             ))
@@ -148,7 +148,7 @@ struct CategorySection: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(category.title)
                             .font(.system(size: 14, weight: .semibold))
-                        Text("\(items.count) 项 · \(ByteFormat.string(bytes))")
+                        Text(L("\(items.count) 项 · \(ByteFormat.string(bytes))"))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
@@ -222,7 +222,7 @@ struct ItemRow: View {
                     if let age = item.ageLabel {
                         Text(age)
                             .font(.system(size: 10))
-                            .foregroundStyle(age.contains("今天") ? .secondary : .tertiary)
+                            .foregroundStyle(age.contains(L("今天")) ? .secondary : .tertiary)
                     }
                 }
                 Text(item.shortPath)
@@ -239,7 +239,7 @@ struct ItemRow: View {
                     .font(.system(size: 13, weight: .semibold, design: .rounded))
                     .monospacedDigit()
                     .contentTransition(.numericText())
-                Text("重建 \(item.rebuildLabel)")
+                Text(L("重建 \(item.rebuildLabel)"))
                     .font(.system(size: 9.5))
                     .foregroundStyle(.tertiary)
             }
@@ -310,7 +310,7 @@ struct RootsCard: View {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
-        panel.message = "选择需要扫描陈旧构建产物的代码根目录"
+        panel.message = L("选择需要扫描陈旧构建产物的代码根目录")
         if panel.runModal() == .OK, let url = panel.url {
             Task { await model.addRoot(url.path) }
         }

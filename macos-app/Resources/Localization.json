@@ -247,10 +247,6 @@
     "en": "Uninstall",
     "zh-Hans": "卸载"
   },
-  "卸载 \\(pendingRemoval?.name ?? ": {
-    "en": "Uninstall \\(pendingRemoval?.name ?? ",
-    "zh-Hans": "卸载 \\(pendingRemoval?.name ?? "
-  },
   "卸载会把应用包与上述残留一并移入废纸篓。": {
     "en": "Uninstalling moves the bundle and these leftovers to the Trash.",
     "zh-Hans": "卸载会把应用包与上述残留一并移入废纸篓。"
@@ -262,6 +258,10 @@
   "卸载应用与清理启动项": {
     "en": "Uninstall apps and startup items",
     "zh-Hans": "卸载应用与清理启动项"
+  },
+  "卸载确认标题": {
+    "en": "Confirm uninstall",
+    "zh-Hans": "卸载确认标题"
   },
   "发现 \\(result.items.count) 项，可释放 \\(result.totalLabel)": {
     "en": "\\(result.items.count) items, \\(result.totalLabel) reclaimable",

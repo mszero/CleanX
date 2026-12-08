@@ -78,8 +78,8 @@ struct ProjectsContainer: View {
             ScrollView {
                 PlaceholderCard(
                     symbol: "dot.radiowaves.left.and.right",
-                    title: "尚未扫描",
-                    message: "点击右上角「智能扫描」后，这里会按项目卡片展示构建产物与闲置天数。"
+                    title: L("尚未扫描"),
+                    message: L("点击右上角「智能扫描」后，这里会按项目卡片展示构建产物与闲置天数。")
                 )
                 .padding(22)
             }
@@ -117,7 +117,7 @@ struct TopBar: View {
                             Image(systemName: "wand.and.stars")
                                 .font(.system(size: 11, weight: .semibold))
                         }
-                        Text(model.isScanning ? "扫描中" : "智能扫描")
+                        Text(model.isScanning ? L("扫描中") : L("智能扫描"))
                             .font(.system(size: 12.5, weight: .semibold))
                     }
                     .frame(minWidth: 92)
@@ -170,9 +170,10 @@ struct Sidebar: View {
             DiskGauge(free: monitor.freeBytes, total: monitor.totalBytes)
                 .padding(.horizontal, 12)
                 .padding(.bottom, 10)
-            languagePicker
-                .padding(.horizontal, 12)
             engineFooter
+                .padding(.horizontal, 12)
+                .padding(.bottom, 8)
+            languagePicker
                 .padding(.horizontal, 12)
                 .padding(.bottom, 14)
         }
@@ -194,40 +195,45 @@ struct Sidebar: View {
                 }
             }
         } label: {
-            HStack(spacing: 5) {
+            HStack(spacing: 6) {
                 Image(systemName: "globe")
-                    .font(.system(size: 9.5))
+                    .font(.system(size: 10))
+                    .frame(width: 14)
                 Text(shortLanguage)
-                    .font(.system(size: 9.5))
-                Spacer()
+                    .font(.system(size: 10))
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.system(size: 7, weight: .semibold))
             }
-            .foregroundStyle(.tertiary)
-            .padding(.horizontal, 4)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 8)
+            .frame(height: 24)
+            .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             .contentShape(Rectangle())
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
-        .fixedSize(horizontal: false, vertical: true)
     }
 
     private var shortLanguage: String {
-        Localizer.resolvedCode == "zh-Hans" ? "简体中文" : "English"
+        Localizer.resolvedCode == "zh-Hans" ? L("简体中文") : "English"
     }
 
     private var engineFooter: some View {
-        HStack(spacing: 5) {
+        HStack(spacing: 6) {
             Circle()
                 .fill(EngineBridge.isEngineAvailable ? Theme.safe : Theme.danger)
                 .frame(width: 5, height: 5)
-            Text(EngineBridge.isEngineAvailable ? "引擎就绪" : "引擎不可用")
+            Text(EngineBridge.isEngineAvailable ? L("引擎就绪") : L("引擎不可用"))
                 .font(.system(size: 9.5))
                 .foregroundStyle(.tertiary)
-            Spacer()
+            Spacer(minLength: 0)
             Text(L("⌘R 扫描"))
                 .font(.system(size: 9.5))
                 .foregroundStyle(.tertiary)
         }
-        .padding(.horizontal, 4)
+        .padding(.horizontal, 8)
+        .frame(height: 18)
     }
 }
 
@@ -282,7 +288,7 @@ struct DiskGauge: View {
                     .font(.system(size: 9.5, weight: .medium))
                     .foregroundStyle(.secondary)
                 Spacer()
-                Text(ByteFormat.string(free) + " 可用")
+                Text(ByteFormat.string(free) + L(" 可用"))
                     .font(.system(size: 9.5, design: .rounded))
                     .foregroundStyle(low ? Theme.warn : .secondary)
             }
@@ -295,7 +301,7 @@ struct DiskGauge: View {
                 }
             }
             .frame(height: 5)
-            Text("已使用 \(Int(usedFraction * 100))% · 共 \(ByteFormat.string(total))")
+            Text(L("已使用 \(Int(usedFraction * 100))% · 共 \(ByteFormat.string(total))"))
                 .font(.system(size: 9))
                 .foregroundStyle(.tertiary)
         }
@@ -353,14 +359,14 @@ struct StatusBar: View {
             }
             Spacer()
             if model.selectedBytes > 0 {
-                Text("已选 \(model.selectedLabel)")
+                Text(L("已选 \(model.selectedLabel)"))
                     .font(.system(size: 10.5).monospacedDigit())
                     .foregroundStyle(.secondary)
                     .padding(.trailing, 2)
                 Button {
                     Task { await model.cleanSelected() }
                 } label: {
-                    Text(model.isCleaning ? "清理中…" : "清理所选")
+                    Text(model.isCleaning ? L("清理中…") : L("清理所选"))
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 12)
@@ -467,7 +473,7 @@ struct StartupSection: View {
                     Button {
                         Task { await model.loadApps() }
                     } label: {
-                        Label(model.appsLoading ? "读取中…" : "读取启动项", systemImage: "arrow.clockwise")
+                        Label(model.appsLoading ? L("读取中…") : L("读取启动项"), systemImage: "arrow.clockwise")
                     }
                     .buttonStyle(GhostButtonStyle(tint: Theme.warn))
                     .controlSize(.small)

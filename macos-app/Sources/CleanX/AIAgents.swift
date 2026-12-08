@@ -213,7 +213,7 @@ enum AgentInstaller {
                 try writeObject(url, config)
                 return AgentInstallResult(
                     agent: kind,
-                    message: "已写入 \(kind.name) 配置，重启应用后生效",
+                    message: L("已写入 \(kind.name) 配置，重启应用后生效"),
                     success: true
                 )
             }
@@ -224,13 +224,13 @@ enum AgentInstaller {
             try writeObject(url, config)
             return AgentInstallResult(
                 agent: kind,
-                message: "已写入 \(kind.name) 配置，重启应用后生效",
+                message: L("已写入 \(kind.name) 配置，重启应用后生效"),
                 success: true
             )
         } catch {
             return AgentInstallResult(
                 agent: kind,
-                message: "\(kind.name) 配置写入失败：\(error.localizedDescription)",
+                message: L("\(kind.name) 配置写入失败：\(error.localizedDescription)"),
                 success: false
             )
         }
@@ -244,16 +244,16 @@ enum AgentInstaller {
         do {
             var config = try readObject(url)
             guard var servers = config[kind.format.key] as? [String: Any] else {
-                return AgentInstallResult(agent: kind, message: "\(kind.name) 未配置", success: true)
+                return AgentInstallResult(agent: kind, message: L("\(kind.name) 未配置"), success: true)
             }
             servers.removeValue(forKey: serverKey)
             config[kind.format.key] = servers
             try writeObject(url, config)
-            return AgentInstallResult(agent: kind, message: "已移除 \(kind.name) 配置", success: true)
+            return AgentInstallResult(agent: kind, message: L("已移除 \(kind.name) 配置"), success: true)
         } catch {
             return AgentInstallResult(
                 agent: kind,
-                message: "\(kind.name) 配置移除失败：\(error.localizedDescription)",
+                message: L("\(kind.name) 配置移除失败：\(error.localizedDescription)"),
                 success: false
             )
         }
@@ -268,9 +268,9 @@ enum AgentInstaller {
             text = text.trimmingCharacters(in: .whitespacesAndNewlines) + "\n" + block
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try text.write(to: url, atomically: true, encoding: .utf8)
-            return AgentInstallResult(agent: kind, message: "已写入 \(kind.name) 配置，重启应用后生效", success: true)
+            return AgentInstallResult(agent: kind, message: L("已写入 \(kind.name) 配置，重启应用后生效"), success: true)
         } catch {
-            return AgentInstallResult(agent: kind, message: "\(kind.name) 配置写入失败：\(error.localizedDescription)", success: false)
+            return AgentInstallResult(agent: kind, message: L("\(kind.name) 配置写入失败：\(error.localizedDescription)"), success: false)
         }
     }
 
@@ -279,9 +279,9 @@ enum AgentInstaller {
         do {
             let text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
             try removeCodexSection(text).write(to: url, atomically: true, encoding: .utf8)
-            return AgentInstallResult(agent: kind, message: "已移除 \(kind.name) 配置", success: true)
+            return AgentInstallResult(agent: kind, message: L("已移除 \(kind.name) 配置"), success: true)
         } catch {
-            return AgentInstallResult(agent: kind, message: "\(kind.name) 配置移除失败：\(error.localizedDescription)", success: false)
+            return AgentInstallResult(agent: kind, message: L("\(kind.name) 配置移除失败：\(error.localizedDescription)"), success: false)
         }
     }
 
@@ -359,7 +359,7 @@ enum InstallError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .invalidJSON(let path):
-            return "配置文件格式异常，已停止写入：\(path)"
+            return L("配置文件格式异常，已停止写入：\(path)")
         }
     }
 }
@@ -432,9 +432,9 @@ enum SkillInstaller {
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             try contents.write(to: file, atomically: true, encoding: .utf8)
-            return "已安装 Agent 技能包"
+            return L("已安装 Agent 技能包")
         } catch {
-            return "技能包安装失败：\(error.localizedDescription)"
+            return L("技能包安装失败：\(error.localizedDescription)")
         }
     }
 }

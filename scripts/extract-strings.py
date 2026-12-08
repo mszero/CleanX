@@ -23,20 +23,34 @@ def collect() -> list[str]:
                 continue
             for match in LITERAL.finditer(line):
                 value = match.group(1)
-                if CHINESE.search(value) and not value.startswith("\\("):
+                if CHINESE.search(value):
                     found.add(value)
     return sorted(found)
 
 
 def main() -> int:
     values = collect()
-    table = {value: value for value in values}
+    existing: dict[str, dict[str, str]] = {}
+    if OUTPUT.exists():
+        existing = json.loads(OUTPUT.read_text(encoding="utf-8"))
+
+    table: dict[str, dict[str, str]] = {}
+    for value in values:
+        entry = existing.get(value) or {}
+        table[value] = {
+            "zh-Hans": value,
+            "en": entry.get("en", value),
+        }
+
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT.write_text(
         json.dumps(table, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
     )
+    pending = [value for value, entry in table.items() if entry["en"] == value]
     print(f"{len(values)} strings -> {OUTPUT.relative_to(ROOT)}")
+    if pending:
+        print(f"{len(pending)} still need an English translation")
     return 0
 
 

@@ -137,7 +137,7 @@ struct MenuBarIcon: View {
             .interpolation(.high)
             .aspectRatio(contentMode: .fit)
             .frame(width: 18, height: 18)
-            .accessibilityLabel(isLow ? "CleanX 磁盘空间偏低" : "CleanX")
+            .accessibilityLabel(isLow ? L("CleanX 磁盘空间偏低") : "CleanX")
     }
 }
 
@@ -149,9 +149,9 @@ struct DiskPulseView: View {
             Image(systemName: monitor.isLow ? "exclamationmark.triangle.fill" : "internaldrive.fill")
                 .foregroundStyle(monitor.isLow ? Theme.warn : .secondary)
             VStack(alignment: .leading, spacing: 1) {
-                Text("可用空间 \(monitor.freeLabel)")
+                Text(L("可用空间 \(monitor.freeLabel)"))
                     .font(.callout.monospacedDigit())
-                Text("共 \(monitor.totalLabel)")
+                Text(L("共 \(monitor.totalLabel)"))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }

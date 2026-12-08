@@ -9,13 +9,13 @@ enum EngineError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .binaryMissing:
-            return "未找到清理引擎，请重新构建应用"
+            return L("未找到清理引擎，请重新构建应用")
         case .launchFailed(let message):
-            return "无法启动清理引擎：\(message)"
+            return L("无法启动清理引擎：\(message)")
         case .commandFailed(let message):
             return message.trimmingCharacters(in: .whitespacesAndNewlines)
         case .decoding(let message):
-            return "无法解析引擎输出：\(message)"
+            return L("无法解析引擎输出：\(message)")
         }
     }
 }
@@ -137,7 +137,7 @@ struct EngineBridge {
             let message = String(data: errorOutput, encoding: .utf8) ?? ""
             return .failure(
                 EngineError.commandFailed(
-                    message.isEmpty ? "清理引擎退出码 \(process.terminationStatus)" : message
+                    message.isEmpty ? L("清理引擎退出码 \(process.terminationStatus)") : message
                 )
             )
         }

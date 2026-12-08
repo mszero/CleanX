@@ -214,7 +214,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -e\nexport PATH=\"$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\"\nDEST=\"${BUILT_PRODUCTS_DIR}/${EXECUTABLE_FOLDER_PATH}\"\nmkdir -p \"$DEST\"\nif [ \"${CONFIGURATION}\" = \"Release\" ]; then\n  PROFILE_DIR=release\n  CARGO_FLAGS=--release\nelse\n  PROFILE_DIR=debug\n  CARGO_FLAGS=\"\"\nfi\nBIN=\"${SRCROOT}/../target/${PROFILE_DIR}/cleanx\"\nif [ -x \"$BIN\" ]; then\n  echo \"Using prebuilt engine: $BIN\"\nelse\n  if ! command -v cargo >/dev/null 2>&1; then\n    echo \"error: cargo not found and no prebuilt engine at $BIN (build the CLI before xcodebuild)\"\n    exit 1\n  fi\n  export CLEANX_BUILD_VERSION=\"${CLEANX_VERSION}\"\n  ( cd \"${SRCROOT}/..\" && cargo build $CARGO_FLAGS --bin cleanx )\nfi\nif [ ! -x \"$BIN\" ]; then\n  echo \"error: engine binary missing at $BIN\"\n  exit 1\nfi\ncp \"$BIN\" \"$DEST/cleanx-cli\"\nchmod +x \"$DEST/cleanx-cli\"\necho \"Bundled engine: $DEST/cleanx-cli\"\n";
+			shellScript = "set -e\nexport PATH=\"$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\"\nROOT=\"${SRCROOT}/..\"\nDEST=\"${BUILT_PRODUCTS_DIR}/${EXECUTABLE_FOLDER_PATH}\"\nmkdir -p \"$DEST\"\nVERSION=\"$(cd \"$ROOT\" && ./scripts/version.sh)\"\nif [ -z \"$VERSION\" ]; then\n  VERSION=\"${CLEANX_VERSION}\"\nfi\nif [ \"${CONFIGURATION}\" = \"Release\" ]; then\n  PROFILE_DIR=release\n  CARGO_FLAGS=--release\nelse\n  PROFILE_DIR=debug\n  CARGO_FLAGS=\"\"\nfi\nBIN=\"$ROOT/target/${PROFILE_DIR}/cleanx\"\nNEEDS_BUILD=1\nif [ -x \"$BIN\" ]; then\n  BUILT_VERSION=\"$($BIN version 2>/dev/null | awk '{print $2}')\"\n  if [ \"$BUILT_VERSION\" = \"$VERSION\" ]; then\n    NEEDS_BUILD=0\n    echo \"Reusing engine built at $BUILT_VERSION\"\n  fi\nfi\nif [ \"$NEEDS_BUILD\" = \"1\" ]; then\n  if ! command -v cargo >/dev/null 2>&1; then\n    echo \"error: engine at $BIN is stale or missing and cargo is unavailable\"\n    exit 1\n  fi\n  echo \"Building engine $VERSION\"\n  ( cd \"$ROOT\" && CLEANX_BUILD_VERSION=\"$VERSION\" cargo build $CARGO_FLAGS --bin cleanx )\nfi\ncp \"$BIN\" \"$DEST/cleanx-cli\"\nchmod +x \"$DEST/cleanx-cli\"\necho \"Bundled engine: $DEST/cleanx-cli ($VERSION)\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -314,7 +314,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
-				CURRENT_PROJECT_VERSION = "$(CLEANX_BUILD_NUMBER:default=1)";
+				CURRENT_PROJECT_VERSION = "$(CLEANX_BUILD_NUMBER)";
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Info.plist;
@@ -322,7 +322,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = "$(CLEANX_VERSION:default=0.9.0)";
+				MARKETING_VERSION = "$(CLEANX_VERSION)";
 				PRODUCT_BUNDLE_IDENTIFIER = com.opensource.cleanx;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -342,7 +342,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
-				CURRENT_PROJECT_VERSION = "$(CLEANX_BUILD_NUMBER:default=1)";
+				CURRENT_PROJECT_VERSION = "$(CLEANX_BUILD_NUMBER)";
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Info.plist;
@@ -350,7 +350,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = "$(CLEANX_VERSION:default=0.9.0)";
+				MARKETING_VERSION = "$(CLEANX_VERSION)";
 				PRODUCT_BUNDLE_IDENTIFIER = com.opensource.cleanx;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;

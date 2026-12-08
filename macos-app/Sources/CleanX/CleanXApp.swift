@@ -68,7 +68,7 @@ struct MenuBarPanel: View {
             Button {
                 Task { await model.scanNow() }
             } label: {
-                Label(model.isScanning ? "扫描中…" : "快速扫描", systemImage: "wand.and.stars")
+                Label(model.isScanning ? L("扫描中…") : L("快速扫描"), systemImage: "wand.and.stars")
             }
             .buttonStyle(MenuRowStyle(prominent: true))
             .disabled(model.isScanning)

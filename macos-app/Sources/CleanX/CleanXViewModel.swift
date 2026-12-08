@@ -13,7 +13,7 @@ final class CleanXViewModel {
     var isCleaning = false
     var receipt: TrashResult?
     var errorMessage: String?
-    var statusLine = "尚未扫描"
+    var statusLine = L("尚未扫描")
     var lastScanDate: Date?
     var dedupReport: DedupReport?
     var dedupRunning = false
@@ -108,19 +108,19 @@ final class CleanXViewModel {
         }
         isScanning = true
         errorMessage = nil
-        statusLine = "正在扫描…"
+        statusLine = L("正在扫描…")
         do {
             let roots = settings?.scanRoots ?? []
             let result = try await EngineBridge.scan(scope: scope, roots: roots)
             report = result
             selectedIds = Set(result.items.filter(\.defaultSelected).map(\.id))
             lastScanDate = Date()
-            statusLine = "发现 \(result.items.count) 项，可释放 \(result.totalLabel)"
+            statusLine = L("发现 \(result.items.count) 项，可释放 \(result.totalLabel)")
         } catch {
             report = nil
             selectedIds = []
             errorMessage = error.localizedDescription
-            statusLine = "扫描失败"
+            statusLine = L("扫描失败")
         }
         isScanning = false
         if pendingScan {
@@ -133,7 +133,7 @@ final class CleanXViewModel {
         guard let report, !selectedIds.isEmpty, !isCleaning else { return }
         isCleaning = true
         errorMessage = nil
-        statusLine = "正在移至废纸篓…"
+        statusLine = L("正在移至废纸篓…")
         let ids = Array(selectedIds)
         do {
             let result = try await EngineBridge.trash(sessionId: report.sessionId, ids: ids)
@@ -143,11 +143,11 @@ final class CleanXViewModel {
                 self.report = rebuild(report: report, removing: movedIds)
                 selectedIds.subtract(movedIds)
             }
-            statusLine = "已释放 \(result.reclaimedLabel)"
+            statusLine = L("已释放 \(result.reclaimedLabel)")
             await refreshAudit()
         } catch {
             errorMessage = error.localizedDescription
-            statusLine = "清理中断"
+            statusLine = L("清理中断")
         }
         isCleaning = false
     }
@@ -265,13 +265,13 @@ final class CleanXViewModel {
                     reclaimedMb: Double(moved.reduce(0) { $0 + $1.sizeBytes }) / 1_048_576.0,
                     source: "AUTO",
                     sessionId: "",
-                    undoHint: result.undoHint ?? "所有项目已移至废纸篓。",
+                    undoHint: result.undoHint ?? L("所有项目已移至废纸篓。"),
                     auditBroken: false,
                     warnings: []
                 )
-                statusLine = "自动清理完成"
+                statusLine = L("自动清理完成")
             } else {
-                statusLine = "自动清理没有匹配项"
+                statusLine = L("自动清理没有匹配项")
             }
             autoPreview = result
             await refreshAudit()
@@ -339,7 +339,7 @@ final class CleanXViewModel {
         do {
             let report = try await EngineBridge.uninstallApps(ids: [app.id])
             removalReport = report
-            statusLine = "已卸载 \(app.name)，释放 \(report.reclaimedLabel)"
+            statusLine = L("已卸载 \(app.name)，释放 \(report.reclaimedLabel)")
             appsReport = try? await EngineBridge.apps()
             await refreshAudit()
             _ = session
@@ -354,8 +354,8 @@ final class CleanXViewModel {
             let report = try await EngineBridge.forgetPackages(receipts: app.receiptIds)
             removalReport = report
             statusLine = report.removed.isEmpty
-                ? "未能移除 pkg 收据"
-                : "已移除 \(report.removed.count) 个 pkg 收据"
+                ? L("未能移除 pkg 收据")
+                : L("已移除 \(report.removed.count) 个 pkg 收据")
             appsReport = try? await EngineBridge.apps()
             await refreshAudit()
         } catch {
@@ -407,7 +407,7 @@ final class CleanXViewModel {
 
     func installAgent(_ kind: AgentKind) {
         guard let binary = EngineBridge.resolveBinary()?.path else {
-            lastMessage = "未找到清理引擎，无法写入配置"
+            lastMessage = L("未找到清理引擎，无法写入配置")
             return
         }
         let result = AgentInstaller.install(kind, binary: binary)
@@ -480,7 +480,7 @@ final class CleanXViewModel {
         guard let report else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString("cleanx trash --session \(report.sessionId)", forType: .string)
-        statusLine = "已复制清理命令"
+        statusLine = L("已复制清理命令")
     }
 }
 
@@ -496,12 +496,12 @@ enum AppRoute: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .overview: return "智能扫描"
-        case .storage: return "存储可视化"
-        case .apps: return "软件卸载"
-        case .projects: return "项目雷达"
-        case .automation: return "自动清理"
-        case .integrations: return "AI 集成"
+        case .overview: return L("智能扫描")
+        case .storage: return L("存储可视化")
+        case .apps: return L("软件卸载")
+        case .projects: return L("项目雷达")
+        case .automation: return L("自动清理")
+        case .integrations: return L("AI 集成")
         }
     }
 
@@ -518,12 +518,12 @@ enum AppRoute: String, CaseIterable, Identifiable {
 
     var tagline: String {
         switch self {
-        case .overview: return "开发缓存、AI 残留与陈旧项目一览"
-        case .storage: return "磁盘、容器与分区拆解"
-        case .apps: return "卸载应用与清理启动项"
-        case .projects: return "找出吃硬盘的僵尸项目"
-        case .automation: return "按闲置阈值自动治理"
-        case .integrations: return "接入各家 AI 编程助手"
+        case .overview: return L("开发缓存、AI 残留与陈旧项目一览")
+        case .storage: return L("磁盘、容器与分区拆解")
+        case .apps: return L("卸载应用与清理启动项")
+        case .projects: return L("找出吃硬盘的僵尸项目")
+        case .automation: return L("按闲置阈值自动治理")
+        case .integrations: return L("接入各家 AI 编程助手")
         }
     }
 }

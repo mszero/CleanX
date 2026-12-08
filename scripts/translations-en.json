@@ -67,6 +67,7 @@
   "卸载会把应用包与上述残留一并移入废纸篓。": "Uninstalling moves the bundle and these leftovers to the Trash.",
   "卸载应用、清理残留、移除 pkg 收据，并管理登录项与后台服务": "Uninstall apps, clean leftovers, forget pkgs and manage startup agents",
   "卸载应用与清理启动项": "Uninstall apps and startup items",
+  "卸载确认标题": "Confirm uninstall",
   "发现 \\(result.items.count) 项，可释放 \\(result.totalLabel)": "\\(result.items.count) items, \\(result.totalLabel) reclaimable",
   "取消": "Cancel",
   "只对勾选的厂商生效，未勾选的模型缓存永远不会被自动清理": "Only selected vendors are auto-cleaned; unchecked caches are never touched",

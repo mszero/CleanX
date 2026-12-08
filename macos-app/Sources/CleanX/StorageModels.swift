@@ -17,13 +17,13 @@ struct VolumeInfo: Codable, Identifiable, Hashable {
     var capacityLabel: String { ByteFormat.string(capacityBytes) }
 
     var roleLabel: String {
-        if isBoot { return "系统" }
-        if isData { return "数据" }
+        if isBoot { return L("系统") }
+        if isData { return L("数据") }
         switch name {
-        case "Preboot": return "引导"
-        case "Recovery": return "恢复"
-        case "VM": return "虚拟内存"
-        case "Update": return "更新"
+        case "Preboot": return L("引导")
+        case "Recovery": return L("恢复")
+        case "VM": return L("虚拟内存")
+        case "Update": return L("更新")
         default: return name
         }
     }
@@ -73,9 +73,9 @@ struct PartitionInfo: Codable, Identifiable {
     var title: String {
         if let volumeName, !volumeName.isEmpty { return volumeName }
         switch content {
-        case "Apple_APFS_ISC": return "iSC 预启动"
-        case "Apple_APFS_Recovery": return "恢复分区"
-        case "Apple_APFS": return "APFS 容器"
+        case "Apple_APFS_ISC": return L("iSC 预启动")
+        case "Apple_APFS_Recovery": return L("恢复分区")
+        case "Apple_APFS": return L("APFS 容器")
         case "EF57347C-0000-11AA-AA11-00306543ECAC": return "APFS"
         default: return content
         }
@@ -98,7 +98,7 @@ struct DiskInfo: Codable, Identifiable {
 
     var displayName: String {
         if let volumeName, !volumeName.isEmpty { return volumeName }
-        if diskId == "disk0" { return "内置磁盘" }
+        if diskId == "disk0" { return L("内置磁盘") }
         return diskId
     }
 
@@ -161,10 +161,10 @@ struct CategoryUsage: Codable, Identifiable {
 
     var title: String {
         switch category {
-        case "apps": return "应用"
-        case "user_files": return "个人文件"
-        case "library": return "资源库"
-        case "developer": return "开发者"
+        case "apps": return L("应用")
+        case "user_files": return L("个人文件")
+        case "library": return L("资源库")
+        case "developer": return L("开发者")
         default: return category
         }
     }
@@ -269,9 +269,9 @@ struct AppItem: Codable, Identifiable, Hashable {
     var leftoversLabel: String { ByteFormat.string(leftoversBytes) }
     var kindLabel: String {
         switch kind {
-        case "pkg": return "pkg 安装"
-        case "dmg": return "拖拽安装"
-        default: return "应用"
+        case "pkg": return L("pkg 安装")
+        case "dmg": return L("拖拽安装")
+        default: return L("应用")
         }
     }
 }
@@ -292,9 +292,9 @@ struct StartItem: Codable, Identifiable, Hashable {
 
     var kindLabel: String {
         switch kind {
-        case "login_item": return "登录项"
-        case "daemon": return "后台服务"
-        case "agent": return "启动代理"
+        case "login_item": return L("登录项")
+        case "daemon": return L("后台服务")
+        case "agent": return L("启动代理")
         default: return kind
         }
     }
@@ -349,10 +349,10 @@ enum StartupFilter: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .all: return "全部"
-        case .enabled: return "已启用"
-        case .disabled: return "已禁用"
-        case .background: return "后台服务"
+        case .all: return L("全部")
+        case .enabled: return L("已启用")
+        case .disabled: return L("已禁用")
+        case .background: return L("后台服务")
         }
     }
 }

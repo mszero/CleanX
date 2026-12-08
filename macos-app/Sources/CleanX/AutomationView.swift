@@ -8,8 +8,8 @@ struct AutomationView: View {
             VStack(alignment: .leading, spacing: 22) {
                 FrameHeader(
                     eyebrow: "Automation",
-                    title: "自动清理",
-                    subtitle: "为开发缓存、AI 模型与陈旧项目分别设置闲置阈值，按策略自动回收"
+                    title: L("自动清理"),
+                    subtitle: L("为开发缓存、AI 模型与陈旧项目分别设置闲置阈值，按策略自动回收")
                 ) {
                     if model.settingsSaving {
                         Label(L("保存中…"), systemImage: "arrow.triangle.2.circlepath")
@@ -26,7 +26,7 @@ struct AutomationView: View {
                     autoPreviewSection
                     safetyNote
                 } else {
-                    ProgressView("读取设置…")
+                    ProgressView(L("读取设置…"))
                         .frame(maxWidth: .infinity)
                         .padding(40)
                 }
@@ -114,10 +114,10 @@ struct AutomationView: View {
                     } else {
                         Divider()
                         HStack {
-                            Text("命中 \(candidates.count) 项")
+                            Text(L("命中 \(candidates.count) 项"))
                                 .font(.caption.weight(.medium))
                             Spacer()
-                            Text("合计 \(ByteFormat.string(candidates.reduce(0) { $0 + itemBytes($1) }))")
+                            Text(L("合计 \(ByteFormat.string(candidates.reduce(0) { $0 + itemBytes($1) }))"))
                                 .font(.caption.monospacedDigit())
                                 .foregroundStyle(Theme.safe)
                         }
@@ -132,7 +132,7 @@ struct AutomationView: View {
                                     .truncationMode(.middle)
                                 Spacer()
                                 if let age = candidate.ageDays {
-                                    Text("\(age) 天")
+                                    Text(L("\(age) 天"))
                                         .font(.system(size: 10))
                                         .foregroundStyle(.tertiary)
                                 }
@@ -237,11 +237,11 @@ struct PolicyCard: View {
     private var summary: String {
         switch policy.mode {
         case .off:
-            return "未启用，不会自动处理任何内容"
+            return L("未启用，不会自动处理任何内容")
         case .notify:
-            return "超过 \(policy.thresholdLabel) 时在扫描结果中提示"
+            return L("超过 \(policy.thresholdLabel) 时在扫描结果中提示")
         case .auto:
-            return "超过 \(policy.thresholdLabel) 且不小于 \(policy.minSizeMb) MB 时自动移入废纸篓"
+            return L("超过 \(policy.thresholdLabel) 且不小于 \(policy.minSizeMb) MB 时自动移入废纸篓")
         }
     }
 
@@ -309,7 +309,7 @@ struct PolicyCard: View {
             Circle()
                 .fill(policy.mode.tint)
                 .frame(width: 6, height: 6)
-            Text(policy.mode == .auto ? "自动执行" : "人工确认")
+            Text(policy.mode == .auto ? L("自动执行") : L("人工确认"))
                 .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(policy.mode.tint)
         }

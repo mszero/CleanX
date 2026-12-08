@@ -10,8 +10,8 @@ struct StorageView: View {
             VStack(alignment: .leading, spacing: 18) {
                 FrameHeader(
                     eyebrow: "Visualize",
-                    title: "存储可视化",
-                    subtitle: "按物理磁盘、APFS 容器与分区拆解空间，一眼看清谁在吃硬盘"
+                    title: L("存储可视化"),
+                    subtitle: L("按物理磁盘、APFS 容器与分区拆解空间，一眼看清谁在吃硬盘")
                 ) {
                     Button {
                         Task { await model.loadStorage() }
@@ -31,8 +31,8 @@ struct StorageView: View {
                 } else {
                     PlaceholderCard(
                         symbol: "chart.pie.fill",
-                        title: model.storageLoading ? "正在读取存储结构" : "尚未读取",
-                        message: "点击「重新读取」加载磁盘、容器与分区信息。"
+                        title: model.storageLoading ? L("正在读取存储结构") : L("尚未读取"),
+                        message: L("点击「重新读取」加载磁盘、容器与分区信息。")
                     )
                 }
             }
@@ -60,7 +60,7 @@ struct DiskOverviewCard: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(L("全部磁盘"))
                             .font(.system(size: 13, weight: .semibold))
-                        Text("物理容量 \(overview.physicalLabel) · 已用 \(overview.usedLabel)")
+                        Text(L("物理容量 \(overview.physicalLabel) · 已用 \(overview.usedLabel)"))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -70,7 +70,7 @@ struct DiskOverviewCard: View {
                             .font(.system(size: 24, weight: .bold, design: .rounded))
                             .monospacedDigit()
                             .foregroundStyle(freeFraction < 0.1 ? Theme.warn : Theme.safe)
-                        Text("可用 (\(Int(freeFraction * 100))%)")
+                        Text(L("可用 (\(Int(freeFraction * 100))%)"))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
@@ -79,13 +79,13 @@ struct DiskOverviewCard: View {
                 SegmentedBar(segments: overview.segments)
 
                 HStack(spacing: 18) {
-                    legend("系统", overview.systemLabel, Theme.accent)
-                    legend("数据", overview.dataLabel, Theme.project)
-                    legend("应用", overview.appLabel, Theme.ai)
+                    legend(L("系统"), overview.systemLabel, Theme.accent)
+                    legend(L("数据"), overview.dataLabel, Theme.project)
+                    legend(L("应用"), overview.appLabel, Theme.ai)
                     if overview.otherBytes > 0 {
-                        legend("其他", ByteFormat.string(overview.otherBytes), .secondary)
+                        legend(L("其他"), ByteFormat.string(overview.otherBytes), .secondary)
                     }
-                    legend("可用", overview.freeLabel, Color.primary.opacity(0.12))
+                    legend(L("可用"), overview.freeLabel, Color.primary.opacity(0.12))
                 }
 
                 Divider()
@@ -261,7 +261,7 @@ struct ContainerSection: View {
                     Text(L("APFS 容器与分区"))
                         .font(.system(size: 13, weight: .semibold))
                     Spacer()
-                    Text("\(overview.containers.count) 个容器")
+                    Text(L("\(overview.containers.count) 个容器"))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
@@ -294,7 +294,7 @@ struct ContainerRow: View {
                     .font(.system(size: 10.5, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
-                Text("可用 \(container.freeLabel)")
+                Text(L("可用 \(container.freeLabel)"))
                     .font(.system(size: 9.5))
                     .foregroundStyle(.tertiary)
             }
@@ -456,7 +456,7 @@ struct UsageRankSection: View {
                         Text(L("占用排行"))
                             .font(.system(size: 13, weight: .semibold))
                         Spacer()
-                        Text("前 \(min(usage.largestFiles.count, 12)) 项")
+                        Text(L("前 \(min(usage.largestFiles.count, 12)) 项"))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
@@ -525,7 +525,7 @@ struct UsageDetailSection: View {
                     if model.usageDetailLoading {
                         ProgressView().controlSize(.mini)
                     }
-                    Toggle("显示隐藏项", isOn: Binding(
+                    Toggle(L("显示隐藏项"), isOn: Binding(
                         get: { model.showHiddenFiles },
                         set: { model.showHiddenFiles = $0 }
                     ))
@@ -573,9 +573,9 @@ struct UsageDetailSection: View {
                     .monospacedDigit()
             }
             HStack(spacing: 18) {
-                stat("文件", "\(detail.fileCount ?? 0)", Theme.accent)
-                stat("目录", "\(detail.dirCount ?? 0)", Theme.project)
-                stat("隐藏文件", "\(detail.hiddenFileCount ?? 0)", Theme.warn)
+                stat(L("文件"), "\(detail.fileCount ?? 0)", Theme.accent)
+                stat(L("目录"), "\(detail.dirCount ?? 0)", Theme.project)
+                stat(L("隐藏文件"), "\(detail.hiddenFileCount ?? 0)", Theme.warn)
             }
         }
     }
@@ -614,7 +614,7 @@ struct UsageDetailSection: View {
                 }
             }
             if entries.isEmpty {
-                Text(model.showHiddenFiles ? "空目录" : "没有可见条目（可开启「显示隐藏项」）")
+                Text(model.showHiddenFiles ? L("空目录") : L("没有可见条目（可开启「显示隐藏项」）"))
                     .font(.system(size: 10.5))
                     .foregroundStyle(.secondary)
                     .padding(.vertical, 10)
