@@ -830,6 +830,13 @@ fn tool_definitions() -> Vec<Value> {
 #[cfg(test)]
 mod security {
     use super::*;
+    use std::sync::{Mutex, OnceLock};
+
+    /// These tests mutate the process-wide HOME, so they must run one at a time.
+    fn env_lock() -> &'static Mutex<()> {
+        static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+        LOCK.get_or_init(|| Mutex::new(()))
+    }
 
     fn call(server: &mut Server, name: &str, arguments: Value) -> Result<Value, ErrorBody> {
         server.call_tool(&json!({ "name": name, "arguments": arguments }))
@@ -851,6 +858,7 @@ mod security {
 
     #[test]
     fn side_effect_tools_require_approval() {
+        let _guard = env_lock().lock().unwrap();
         let home = tempfile::tempdir().unwrap();
         std::env::set_var("HOME", home.path());
         let mut server = server();
@@ -873,6 +881,7 @@ mod security {
 
     #[test]
     fn trash_requires_approval_or_valid_session_first() {
+        let _guard = env_lock().lock().unwrap();
         let home = tempfile::tempdir().unwrap();
         std::env::set_var("HOME", home.path());
         let mut server = server();
@@ -892,6 +901,7 @@ mod security {
 
     #[test]
     fn read_only_tools_stay_open() {
+        let _guard = env_lock().lock().unwrap();
         let home = tempfile::tempdir().unwrap();
         std::env::set_var("HOME", home.path());
         let mut server = server();
@@ -901,6 +911,7 @@ mod security {
 
     #[test]
     fn start_items_cannot_be_toggled_without_token() {
+        let _guard = env_lock().lock().unwrap();
         let home = tempfile::tempdir().unwrap();
         std::env::set_var("HOME", home.path());
         let mut server = server();

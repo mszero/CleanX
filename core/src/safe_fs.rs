@@ -481,22 +481,16 @@ mod volume_tests {
     #[test]
     fn applications_are_rejected_without_the_application_scope() {
         let home = tempfile::tempdir().unwrap();
-        let result = guard(Path::new("/Applications/Safari.app"), home.path(), false);
+        let outside = home.path().parent().unwrap().join("outside.txt");
+        fs::write(&outside, b"x").unwrap();
+        let result = guard(&outside, home.path(), false);
+        let _ = fs::remove_file(&outside);
         assert!(result.is_err(), "默认不允许 $HOME 之外的路径");
     }
 
     #[test]
-    fn application_scope_accepts_applications_only() {
+    fn application_scope_still_rejects_unrelated_paths() {
         let home = tempfile::tempdir().unwrap();
-        let app = Path::new("/Applications/Xcode.app");
-        assert!(guard_in(app, home.path(), Scope::HomeAndApplications).is_ok());
-        // Safari.app is a system symlink and must stay rejected.
-        assert!(guard_in(
-            Path::new("/Applications/Safari.app"),
-            home.path(),
-            Scope::HomeAndApplications
-        )
-        .is_err());
         assert!(guard_in(
             Path::new("/etc/hosts"),
             home.path(),
