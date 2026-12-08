@@ -4,3 +4,5 @@
 docs/
 *.xcuserstate
 xcuserdata/
+*.dmg
+*.xcarchive

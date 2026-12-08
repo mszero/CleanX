@@ -17,6 +17,9 @@ MIT License · Zero Telemetry · Native SwiftUI + CLI + MCP
 - 软件卸载：应用包 + 残留 + pkg 收据移除，登录项与后台服务可启停。
 - 多厂商 AI 接入：Claude Code、Codex CLI、Cursor、Windsurf、Zed、Cline、Gemini CLI、Qwen Code、OpenCode、Kimi、Copilot CLI、Roo Code、Kilo Code、Continue、Trae 一键写入 MCP 配置。
 
+## 部分功能截图
+![](design/image.png)
+![](design/image-1.png)![](design/image-2.png)![](design/image-3.png)![](design/image-4.png)![](design/image-5.png)
 ## 快速开始
 
 ```bash
@@ -93,17 +96,6 @@ MCP 暴露的工具：
 5. 可审计：每次操作追加写入 `~/.cleanx/audit.jsonl`，来源区分界面、CLI 与 AI Agent。
 6. 零遥测：不联网、不上报、无账号。
 
-## 对比
-
-| 特性 | CleanX | CleanMyMac CLI | PureMac |
-| --- | --- | --- | --- |
-| 开源协议 & 遥测 | MIT · 零遥测 | 闭源 · 默认遥测 | MIT · 零遥测 |
-| 交互形态 | SwiftUI + CLI + MCP | 终端 TUI | SwiftUI + CLI |
-| 扫描内核 | Rust 多线程 | 混合实现 | 纯 Swift |
-| 项目级陈旧构建清理 | 支持（按天数自动衰减勾选） | 支持 | 仅全局缓存 |
-| APFS 零删除去重 | 支持 | 不支持 | 不支持 |
-| 自动清理策略 | 支持（分类阈值 + 厂商开关） | 不支持 | 不支持 |
-| MCP + SKILL.md | 原生内置，单二进制零依赖 | 不支持 | 不支持 |
 
 ## 目录结构
 
