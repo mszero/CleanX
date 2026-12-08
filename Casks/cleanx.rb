@@ -1,6 +1,6 @@
 cask "cleanx" do
-  version "0.9.4"
-  sha256 "b9b345ea0e6f3b85962f0680c9edb251b86185199982be8d28963a4e671793a0"
+  version "0.9.9"
+  sha256 "3249d1f748747f8894c7c7a4e5c3c8dfe84d4f7ef3922211f7de448bb1c0e8b6"
 
   url "https://github.com/mszero/CleanX/releases/download/v#{version}/CleanX-#{version}-Universal.dmg"
   name "CleanX"
