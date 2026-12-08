@@ -51,28 +51,65 @@ final class DiskMonitor {
               let disks = root["AllDisksAndPartitions"] as? [[String: Any]] else {
             return fallbackCapacity()
         }
+
         var total: UInt64 = 0
         var free: UInt64 = 0
+        var apfsContainers: [String] = []
+
         for disk in disks {
-            let identifiers = disk["Partitions"] as? [[String: Any]] ?? []
-            let containers = disk["APFSVolumes"] as? [[String: Any]] ?? []
-            if containers.isEmpty {
-                if let size = disk["Size"] as? UInt64, disk["Content"] as? String == "GUID_partition_scheme" {
-                    total &+= size
+            let partitions = disk["Partitions"] as? [[String: Any]] ?? []
+            let volumes = disk["APFSVolumes"] as? [[String: Any]] ?? []
+            let identifier = disk["DeviceIdentifier"] as? String ?? ""
+
+            if !partitions.isEmpty {
+                total &+= disk["Size"] as? UInt64 ?? 0
+                for partition in partitions where partition["Content"] as? String == "Apple_APFS" {
+                    if let id = partition["DeviceIdentifier"] as? String {
+                        apfsContainers.append(id)
+                    }
                 }
                 continue
             }
-            _ = identifiers
-            var used: UInt64 = 0
-            for volume in containers {
-                used &+= volume["CapacityInUse"] as? UInt64 ?? 0
+
+            if !volumes.isEmpty {
+                let usable = volumes.contains { volume in
+                    if volume["Roles"] != nil { return false }
+                    guard let mount = volume["MountPoint"] as? String else { return false }
+                    return mount == "/" || mount.hasPrefix("/Volumes/") || mount == "/System/Volumes/Data"
+                }
+                if usable, identifier.hasPrefix("disk"), let first = volumes.first,
+                   let volumeID = first["DeviceIdentifier"] as? String {
+                    apfsContainers.append(volumeID)
+                }
+                continue
             }
-            let capacity = (disk["Size"] as? UInt64) ?? 0
-            total &+= capacity
-            free &+= capacity > used ? capacity - used : 0
+
+            if let mount = disk["MountPoint"] as? String, !mount.isEmpty {
+                free &+= disk["FreeSpace"] as? UInt64 ?? 0
+            }
         }
+
+        var seen = Set<String>()
+        for containerID in apfsContainers where seen.insert(containerID).inserted {
+            guard let info = diskInfo(containerID) else { continue }
+            free &+= info["APFSContainerFree"] as? UInt64 ?? 0
+        }
+
         if total == 0 { return fallbackCapacity() }
-        return (total, free)
+        return (total, min(free, total))
+    }
+
+    private static func diskInfo(_ identifier: String) -> [String: Any]? {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/sbin/diskutil")
+        process.arguments = ["info", "-plist", identifier]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = FileHandle.nullDevice
+        guard (try? process.run()) != nil else { return nil }
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        return try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
     }
 
     static func fallbackCapacity() -> (total: UInt64, available: UInt64)? {

@@ -354,7 +354,13 @@ pub fn overview_with(app_bytes: u64, reusable_bytes: u64) -> Result<StorageOverv
         if let Some(data) = data {
             data_bytes = data_bytes.max(data.used_bytes);
         }
-        free_bytes = free_bytes.saturating_add(container.free_bytes);
+        if container
+            .volumes
+            .iter()
+            .any(|volume| volume.is_boot || volume.is_data)
+        {
+            free_bytes = free_bytes.saturating_add(container.free_bytes);
+        }
     }
     let allocated_bytes: u64 = containers
         .iter()

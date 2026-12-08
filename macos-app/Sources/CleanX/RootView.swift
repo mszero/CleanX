@@ -322,15 +322,25 @@ struct StatusBar: View {
                 Text("已选 \(model.selectedLabel)")
                     .font(.system(size: 10.5).monospacedDigit())
                     .foregroundStyle(.secondary)
+                    .padding(.trailing, 2)
                 Button {
                     Task { await model.cleanSelected() }
                 } label: {
                     Text(model.isCleaning ? "清理中…" : "清理所选")
                         .font(.system(size: 11, weight: .medium))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 12)
+                        .frame(height: 24)
+                        .background(
+                            LinearGradient(
+                                colors: [Theme.safe, Theme.safe.opacity(0.85)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            ),
+                            in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        )
                 }
-                .buttonStyle(PrimaryButtonStyle(tint: Theme.safe))
+                .buttonStyle(.plain)
                 .disabled(model.isCleaning)
             }
             if model.hasSession {

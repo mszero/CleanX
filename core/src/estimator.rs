@@ -84,8 +84,8 @@ pub fn human_size(bytes: u64) -> String {
     const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
     let mut value = bytes as f64;
     let mut unit = 0;
-    while value >= 1024.0 && unit < UNITS.len() - 1 {
-        value /= 1024.0;
+    while value >= 1000.0 && unit < UNITS.len() - 1 {
+        value /= 1000.0;
         unit += 1;
     }
     if unit == 0 {
@@ -105,10 +105,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn size_formatting_uses_binary_units() {
+    fn size_formatting_uses_decimal_units() {
         assert_eq!(human_size(512), "512 B");
-        assert_eq!(human_size(1_048_576), "1.00 MB");
-        assert_eq!(human_size(5 * 1_073_741_824), "5.00 GB");
+        assert_eq!(human_size(1_000_000), "1.00 MB");
+        assert_eq!(human_size(5_000_000_000), "5.00 GB");
     }
 
     #[test]
