@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   release:
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
 
@@ -30,6 +30,10 @@ jobs:
 
       - name: Test engine
         run: cargo test --workspace
+
+      - name: Resolve version
+        id: version
+        run: echo "value=$(./scripts/version.sh)" >> "$GITHUB_OUTPUT"
 
       - name: Import Apple Developer Certificate
         env:
@@ -66,17 +70,23 @@ jobs:
           chmod +x scripts/release.sh
           ./scripts/release.sh
 
+      - name: Locate DMG
+        id: dmg
+        run: echo "path=$(cat build/dmg-path.txt)" >> "$GITHUB_OUTPUT"
+
       - name: Upload DMG artifact
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
-          name: CleanX-Universal
-          path: build/CleanX-Universal.dmg
+          name: CleanX-${{ steps.version.outputs.value }}-Universal
+          path: ${{ steps.dmg.outputs.path }}
           retention-days: 14
 
       - name: Create GitHub Release
         if: github.event_name == 'push' || inputs.dry_run == false
         uses: softprops/action-gh-release@v2
         with:
-          files: build/CleanX-Universal.dmg
+          files: ${{ steps.dmg.outputs.path }}
+          tag_name: v${{ steps.version.outputs.value }}
+          name: CleanX v${{ steps.version.outputs.value }}
           generate_release_notes: true

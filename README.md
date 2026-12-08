@@ -56,7 +56,7 @@ cargo build --release
 Homebrew：
 
 ```bash
-brew install --cask ray/tap/cleanx
+brew install --cask mszero/tap/cleanx
 ```
 
 桌面端：

@@ -10,6 +10,11 @@ BUILD_DIR="${ROOT_DIR}/build"
 
 cd "${ROOT_DIR}"
 
+VERSION="$("${ROOT_DIR}/scripts/version.sh")"
+"${ROOT_DIR}/scripts/configure-version.sh"
+export CLEANX_BUILD_VERSION="${VERSION}"
+echo "CleanX ${VERSION}"
+
 echo "1/6 编译 Rust 通用二进制 (arm64 + x86_64)..."
 rustup target add aarch64-apple-darwin x86_64-apple-darwin
 cargo build --release --target aarch64-apple-darwin --bin cleanx
@@ -43,7 +48,7 @@ if [ -n "${SIGN_IDENTITY}" ]; then
 fi
 
 echo "4/6 打包 DMG..."
-DMG_PATH="${BUILD_DIR}/${APP_NAME}-Universal.dmg"
+DMG_PATH="${BUILD_DIR}/${APP_NAME}-${VERSION}-Universal.dmg"
 rm -f "${DMG_PATH}"
 hdiutil create -volname "${APP_NAME}" \
   -srcfolder "${APP_PATH}" \
@@ -63,3 +68,4 @@ else
 fi
 
 echo "发布包已就绪: ${DMG_PATH}"
+printf '%s\n' "${DMG_PATH}" > "${BUILD_DIR}/dmg-path.txt"

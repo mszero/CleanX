@@ -8,6 +8,10 @@ use anyhow::Result;
 
 use args::{Command, USAGE};
 
+pub fn cleanx_version() -> &'static str {
+    option_env!("CLEANX_VERSION").unwrap_or(env!("CARGO_PKG_VERSION"))
+}
+
 fn main() -> ExitCode {
     let raw: Vec<String> = std::env::args().skip(1).collect();
     match run(raw) {
@@ -184,7 +188,7 @@ fn run(raw: Vec<String>) -> Result<()> {
         Command::Rules => print!("{}", commands::print_rules()?),
         Command::Doctor => print!("{}", commands::doctor()?),
         Command::Mcp => mcp::serve()?,
-        Command::Version => println!("cleanx {}", env!("CARGO_PKG_VERSION")),
+        Command::Version => println!("cleanx {}", cleanx_version()),
         Command::Help => print!("{USAGE}"),
     }
     Ok(())

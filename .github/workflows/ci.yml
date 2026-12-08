@@ -7,7 +7,7 @@ on:
 
 jobs:
   engine:
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -19,12 +19,13 @@ jobs:
       - run: cargo test --workspace
 
   macos-app:
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - run: cargo build --bin cleanx
+      - run: ./scripts/configure-version.sh
+      - run: ./scripts/build.sh --bin cleanx
       - run: xcodebuild -project macos-app/CleanX.xcodeproj -scheme CleanX -configuration Debug -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
       - name: Verify bundled engine
         run: |

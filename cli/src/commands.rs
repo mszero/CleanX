@@ -443,7 +443,7 @@ fn truncate(value: &str, limit: usize) -> String {
 
 pub fn settings_summary(settings: &Settings) -> String {
     let mut out = String::from("自动清理策略:\n");
-    out.push_str(&format!("  引擎版本: {}\n", env!("CARGO_PKG_VERSION")));
+    out.push_str(&format!("  引擎版本: {}\n", crate::cleanx_version()));
     for line in settings.description() {
         out.push_str(&format!("  {line}\n"));
     }

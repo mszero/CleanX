@@ -11,7 +11,9 @@ use cleanx_core::{
 
 const PROTOCOL_VERSION: &str = "2025-06-18";
 const SERVER_NAME: &str = "cleanx";
-const SERVER_VERSION: &str = "0.9.0";
+fn server_version() -> &'static str {
+    crate::cleanx_version()
+}
 
 #[derive(Debug, Deserialize)]
 struct Request {
@@ -110,7 +112,7 @@ impl Server {
                     Ok(json!({
                         "protocolVersion": PROTOCOL_VERSION,
                         "capabilities": { "tools": { "listChanged": false } },
-                        "serverInfo": { "name": SERVER_NAME, "version": SERVER_VERSION },
+                        "serverInfo": { "name": SERVER_NAME, "version": server_version() },
                         "instructions": "本工具只能将文件移至 macOS 废纸篓。调用 move_items_to_trash 前必须先调用 scan_dev_storage，并且只允许传入本次扫描返回的 item_id。"
                     })),
                 ))

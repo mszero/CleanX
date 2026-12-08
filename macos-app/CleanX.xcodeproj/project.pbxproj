@@ -42,6 +42,7 @@
 		F00000000000000000000002 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		F00000000000000000000003 /* CleanX.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = CleanX.entitlements; sourceTree = "<group>"; };
 		F00000000000000000000004 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Resources/Assets.xcassets; sourceTree = "<group>"; };
+		A00000000000000000000001 /* Version.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Version.xcconfig; sourceTree = "<group>"; };
 		F00000000000000000000070 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		F00000000000000000000071 /* AIAgents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIAgents.swift; sourceTree = "<group>"; };
 		F00000000000000000000072 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
@@ -111,6 +112,7 @@
 				F00000000000000000000002 /* Info.plist */,
 				F00000000000000000000003 /* CleanX.entitlements */,
 				F00000000000000000000004 /* Assets.xcassets */,
+				A00000000000000000000001 /* Version.xcconfig */,
 			);
 			sourceTree = "<group>";
 		};
@@ -205,7 +207,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "export PATH=\"$HOME/.cargo/bin:$PATH\"\nif [ ! -x \"$HOME/.cargo/bin/cargo\" ]; then\n  echo \"warning: cargo not found; keeping bundled cleanx\"\n  exit 0\nfi\nif [ \"${CONFIGURATION}\" = \"Release\" ]; then\n  PROFILE_DIR=release\n  cargo build --release --bin cleanx\nelse\n  PROFILE_DIR=debug\n  cargo build --bin cleanx\nfi\nmkdir -p \"${BUILT_PRODUCTS_DIR}/${EXECUTABLE_FOLDER_PATH}\"\ncp \"${SRCROOT}/../target/${PROFILE_DIR}/cleanx\" \"${BUILT_PRODUCTS_DIR}/${EXECUTABLE_FOLDER_PATH}/cleanx-cli\"\nchmod +x \"${BUILT_PRODUCTS_DIR}/${EXECUTABLE_FOLDER_PATH}/cleanx-cli\"\n";
+			shellScript = "export PATH=\"$HOME/.cargo/bin:$PATH\"\nif [ ! -x \"$HOME/.cargo/bin/cargo\" ]; then\n  echo \"warning: cargo not found; keeping bundled cleanx\"\n  exit 0\nfi\nexport CLEANX_BUILD_VERSION=\"${CLEANX_VERSION}\"\nif [ \"${CONFIGURATION}\" = \"Release\" ]; then\n  PROFILE_DIR=release\n  cargo build --release --bin cleanx\nelse\n  PROFILE_DIR=debug\n  cargo build --bin cleanx\nfi\nmkdir -p \"${BUILT_PRODUCTS_DIR}/${EXECUTABLE_FOLDER_PATH}\"\ncp \"${SRCROOT}/../target/${PROFILE_DIR}/cleanx\" \"${BUILT_PRODUCTS_DIR}/${EXECUTABLE_FOLDER_PATH}/cleanx-cli\"\nchmod +x \"${BUILT_PRODUCTS_DIR}/${EXECUTABLE_FOLDER_PATH}/cleanx-cli\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -295,6 +297,7 @@
 		};
 		E00000000000000000000003 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = A00000000000000000000001 /* Version.xcconfig */;
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = CleanX.entitlements;
 				CODE_SIGN_IDENTITY = "-";
@@ -303,7 +306,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = "$(CLEANX_BUILD_NUMBER)";
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Info.plist;
@@ -311,7 +314,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.9.0;
+				MARKETING_VERSION = "$(CLEANX_VERSION)";
 				PRODUCT_BUNDLE_IDENTIFIER = com.opensource.cleanx;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -322,6 +325,7 @@
 		};
 		E00000000000000000000004 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = A00000000000000000000001 /* Version.xcconfig */;
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = CleanX.entitlements;
 				CODE_SIGN_IDENTITY = "-";
@@ -330,7 +334,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = "$(CLEANX_BUILD_NUMBER)";
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Info.plist;
@@ -338,7 +342,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.9.0;
+				MARKETING_VERSION = "$(CLEANX_VERSION)";
 				PRODUCT_BUNDLE_IDENTIFIER = com.opensource.cleanx;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
