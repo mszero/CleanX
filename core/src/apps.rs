@@ -381,33 +381,29 @@ fn start_items(home: &Path) -> Result<(Vec<StartItem>, Vec<StartItem>)> {
         }
     }
 
-    if let Some(output) = run_with_timeout("sfltool", &["dumpbtm"], 4) {
-        let text = String::from_utf8_lossy(&output.stdout);
-        let mut current_name: Option<String> = None;
-        let mut current_url: Option<String> = None;
-        let mut current_disabled = false;
-        for line in text.lines() {
-            let trimmed = line.trim();
-            if let Some(value) = trimmed.strip_prefix("Name:") {
-                current_name = Some(value.trim().to_string());
-            } else if let Some(value) = trimmed.strip_prefix("URL:") {
-                current_url = Some(value.trim().to_string());
-            } else if trimmed.contains("Disposition:") {
-                current_disabled = trimmed.contains("disabled");
-            }
-            if trimmed.is_empty() && current_name.is_some() {
-                if let Some(name) = current_name.take() {
-                    startup.push(StartItem {
-                        id: format!("login:{}", name),
-                        name,
-                        kind: "login_item".to_string(),
-                        path: current_url.take().unwrap_or_default(),
-                        source: "user".to_string(),
-                        enabled: !current_disabled,
-                        description: "登录项（由系统后台项数据库管理）".to_string(),
-                    });
-                }
-                current_disabled = false;
+    if let Ok(entries) = Command::new("osascript")
+        .args([
+            "-e",
+            "tell application \"System Events\" to get the name of every login item",
+        ])
+        .output()
+    {
+        if entries.status.success() {
+            let text = String::from_utf8_lossy(&entries.stdout);
+            for name in text
+                .split(',')
+                .map(|item| item.trim())
+                .filter(|item| !item.is_empty())
+            {
+                startup.push(StartItem {
+                    id: format!("login:{name}"),
+                    name: name.to_string(),
+                    kind: "login_item".to_string(),
+                    path: String::new(),
+                    source: "user".to_string(),
+                    enabled: true,
+                    description: "登录项（在系统设置 › 通用 › 登录项中管理）".to_string(),
+                });
             }
         }
     }

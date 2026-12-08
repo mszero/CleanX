@@ -94,8 +94,13 @@ final class CleanXViewModel {
         }
     }
 
+    private var pendingScan = false
+
     func scanNow() async {
-        guard !isScanning else { return }
+        if isScanning {
+            pendingScan = true
+            return
+        }
         isScanning = true
         errorMessage = nil
         statusLine = "正在扫描…"
@@ -113,6 +118,10 @@ final class CleanXViewModel {
             statusLine = "扫描失败"
         }
         isScanning = false
+        if pendingScan {
+            pendingScan = false
+            await scanNow()
+        }
     }
 
     func cleanSelected() async {

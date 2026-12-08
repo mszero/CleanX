@@ -34,16 +34,21 @@ struct OverviewView: View {
                         message: "点击右上角「扫描」或按 ⌘R，找出可以安全回收的空间。"
                     )
                 } else if model.items.isEmpty {
-                    PlaceholderCard(
-                        symbol: "checkmark.seal.fill",
-                        title: "磁盘很干净",
-                        message: "本次扫描没有发现值得清理的内容，可以切换扫描范围或添加自定义目录。"
-                    )
+                    VStack(alignment: .leading, spacing: 18) {
+                        PlaceholderCard(
+                            symbol: "checkmark.seal.fill",
+                            title: "磁盘很干净",
+                            message: "本次扫描没有发现值得清理的内容，可以切换扫描范围或添加自定义目录。"
+                        )
+                        StartupSection()
+                        RootsCard()
+                    }
                 } else {
                     SearchField()
                     ForEach(ItemCategory.allCases) { category in
                         CategorySection(category: category, items: filtered(category))
                     }
+                    StartupSection()
                     RootsCard()
                 }
             }

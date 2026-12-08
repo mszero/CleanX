@@ -25,6 +25,7 @@
 		B00000000000000000000075 /* StorageModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000075 /* StorageModels.swift */; };
 		B00000000000000000000076 /* StorageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000076 /* StorageView.swift */; };
 		B00000000000000000000077 /* AppsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000077 /* AppsView.swift */; };
+		B00000000000000000000078 /* AppDetailSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000078 /* AppDetailSheet.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -49,6 +50,7 @@
 		F00000000000000000000075 /* StorageModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StorageModels.swift; sourceTree = "<group>"; };
 		F00000000000000000000076 /* StorageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StorageView.swift; sourceTree = "<group>"; };
 		F00000000000000000000077 /* AppsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppsView.swift; sourceTree = "<group>"; };
+		F00000000000000000000078 /* AppDetailSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDetailSheet.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -75,6 +77,8 @@
 			isa = PBXGroup;
 			children = (
 				F00000000000000000000064 /* CleanXApp.swift */,
+				F00000000000000000000078 /* AppDetailSheet.swift */,
+
 				F00000000000000000000075 /* StorageModels.swift */,
 				F00000000000000000000076 /* StorageView.swift */,
 				F00000000000000000000077 /* AppsView.swift */,
@@ -211,6 +215,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				B00000000000000000000064 /* CleanXApp.swift in Sources */,
+				B00000000000000000000078 /* AppDetailSheet.swift in Sources */,
+
 				B00000000000000000000075 /* StorageModels.swift in Sources */,
 				B00000000000000000000076 /* StorageView.swift in Sources */,
 				B00000000000000000000077 /* AppsView.swift in Sources */,

@@ -3,6 +3,7 @@ import SwiftUI
 struct AppsView: View {
     @Environment(CleanXViewModel.self) private var model
     @State private var pendingRemoval: AppItem?
+    @State private var detailApp: AppItem?
 
     var body: some View {
         ScrollView {
@@ -31,7 +32,6 @@ struct AppsView: View {
                     )
                 } else {
                     appList
-                    StartupSection()
                     if let notes = model.appsReport?.notes, !notes.isEmpty {
                         Text(notes.joined(separator: "；"))
                             .font(.caption2)
@@ -43,6 +43,23 @@ struct AppsView: View {
         }
         .task {
             await model.loadApps()
+        }
+        .sheet(item: Binding(
+            get: { detailApp },
+            set: { _ in detailApp = nil }
+        )) { app in
+            AppDetailSheet(
+                app: app,
+                onClose: { detailApp = nil },
+                onUninstall: {
+                    detailApp = nil
+                    pendingRemoval = app
+                },
+                onForget: {
+                    detailApp = nil
+                    Task { await model.forgetReceipts(app) }
+                }
+            )
         }
         .confirmationDialog(
             "卸载 \(pendingRemoval?.name ?? "")？",
@@ -127,11 +144,12 @@ struct AppsView: View {
                     .background(Color.primary.opacity(0.05), in: Capsule())
                 }
                 ForEach(model.filteredApps) { app in
-                    AppRow(app: app) {
-                        pendingRemoval = app
-                    } onForget: {
-                        Task { await model.forgetReceipts(app) }
-                    }
+                    AppRow(
+                        app: app,
+                        onInspect: { detailApp = app },
+                        onRemove: { pendingRemoval = app },
+                        onForget: { Task { await model.forgetReceipts(app) } }
+                    )
                     if app.id != model.filteredApps.last?.id {
                         Divider().padding(.leading, 34)
                     }
@@ -150,6 +168,7 @@ struct AppsView: View {
 struct AppRow: View {
     @Environment(CleanXViewModel.self) private var model
     let app: AppItem
+    let onInspect: () -> Void
     let onRemove: () -> Void
     let onForget: () -> Void
     @State private var expanded = false
@@ -206,6 +225,7 @@ struct AppRow: View {
                     .monospacedDigit()
                     .frame(width: 74, alignment: .trailing)
                 Menu {
+                    Button("查看详情") { onInspect() }
                     Button("在 Finder 显示") {
                         model.revealInFinder(app.path)
                     }
@@ -245,53 +265,12 @@ struct AppRow: View {
         }
         .padding(.vertical, 6)
         .contentShape(Rectangle())
+        .onTapGesture { onInspect() }
     }
 
     private func shorten(_ path: String) -> String {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         return path.hasPrefix(home) ? "~" + path.dropFirst(home.count) : path
-    }
-}
-
-struct StartupSection: View {
-    @Environment(CleanXViewModel.self) private var model
-
-    var body: some View {
-        Surface {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 10) {
-                    Image(systemName: "bolt.badge.clock.fill")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(Theme.warn)
-                    Text("开机启动与后台服务")
-                        .font(.system(size: 13, weight: .semibold))
-                    Spacer()
-                    Picker("", selection: Binding(
-                        get: { model.startupFilter },
-                        set: { model.startupFilter = $0 }
-                    )) {
-                        ForEach(StartupFilter.allCases) { filter in
-                            Text(filter.title).tag(filter)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .frame(width: 280)
-                }
-                if model.filteredStartupItems.isEmpty {
-                    Text("暂无匹配项。")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(model.filteredStartupItems) { item in
-                        StartupRow(item: item)
-                        if item.id != model.filteredStartupItems.last?.id {
-                            Divider().padding(.leading, 32)
-                        }
-                    }
-                }
-            }
-        }
     }
 }
 

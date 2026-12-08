@@ -68,12 +68,15 @@ pub fn read_audit(home: &std::path::Path, limit: usize) -> Result<Vec<AuditEntry
 pub fn write_json_atomic<T: Serialize>(path: &std::path::Path, value: &T) -> Result<()> {
     let parent = path.parent().context("目标文件缺少父目录")?;
     fs::create_dir_all(parent)?;
-    let tmp = parent.join(format!(
-        ".{}.tmp",
+    let unique = format!(
+        ".{}.{}.{}.tmp",
         path.file_name()
             .and_then(|name| name.to_str())
-            .unwrap_or("state")
-    ));
+            .unwrap_or("state"),
+        std::process::id(),
+        crate::session::now_unix()
+    );
+    let tmp = parent.join(unique);
     let payload = serde_json::to_vec_pretty(value)?;
     {
         let mut file = OpenOptions::new()

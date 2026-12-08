@@ -137,10 +137,11 @@ struct Sidebar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 9) {
-                Image(nsImage: NSApplication.shared.applicationIconImage)
+                Image("BrandMark")
                     .resizable()
                     .interpolation(.high)
                     .frame(width: 30, height: 30)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 VStack(alignment: .leading, spacing: 0) {
                     Text("CleanX")
                         .font(.system(size: 16, weight: .bold, design: .rounded))
@@ -290,8 +291,10 @@ struct ScanScopePicker: View {
                             model.scope == scope ? Color.primary.opacity(0.09) : Color.clear,
                             in: RoundedRectangle(cornerRadius: 6, style: .continuous)
                         )
+                        .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                 }
                 .buttonStyle(.plain)
+                .focusable(false)
             }
         }
         .padding(2)
@@ -400,5 +403,57 @@ struct EngineWarning: View {
         .padding(.horizontal, 22)
         .padding(.vertical, 7)
         .background(Theme.warn.opacity(0.09))
+    }
+}
+
+
+struct StartupSection: View {
+    @Environment(CleanXViewModel.self) private var model
+
+    var body: some View {
+        Surface {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 10) {
+                    Image(systemName: "bolt.badge.clock.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Theme.warn)
+                    Text("开机启动与后台服务")
+                        .font(.system(size: 13, weight: .semibold))
+                    Spacer()
+                    Picker("", selection: Binding(
+                        get: { model.startupFilter },
+                        set: { model.startupFilter = $0 }
+                    )) {
+                        ForEach(StartupFilter.allCases) { filter in
+                            Text(filter.title).tag(filter)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .frame(width: 280)
+                }
+                if model.appsReport == nil {
+                    Button {
+                        Task { await model.loadApps() }
+                    } label: {
+                        Label(model.appsLoading ? "读取中…" : "读取启动项", systemImage: "arrow.clockwise")
+                    }
+                    .buttonStyle(GhostButtonStyle(tint: Theme.warn))
+                    .controlSize(.small)
+                    .disabled(model.appsLoading)
+                } else if model.filteredStartupItems.isEmpty {
+                    Text("暂无匹配项。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(model.filteredStartupItems) { item in
+                        StartupRow(item: item)
+                        if item.id != model.filteredStartupItems.last?.id {
+                            Divider().padding(.leading, 32)
+                        }
+                    }
+                }
+            }
+        }
     }
 }

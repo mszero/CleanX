@@ -90,9 +90,16 @@ struct EngineBridge {
         }.value
     }
 
-    private static let cliQueue = DispatchQueue(label: "com.opensource.cleanx.cli")
+    private static let cliQueue = DispatchQueue(
+        label: "com.opensource.cleanx.cli",
+        qos: .userInitiated,
+        attributes: .concurrent
+    )
+    private static let cliLimit = DispatchSemaphore(value: 3)
 
     private static func blockingRun(binary: URL, arguments: [String]) throws -> Data {
+        cliLimit.wait()
+        defer { cliLimit.signal() }
         var result: Result<Data, Error> = .failure(EngineError.binaryMissing)
         cliQueue.sync {
             result = execute(binary: binary, arguments: arguments)
