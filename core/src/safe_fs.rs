@@ -199,11 +199,15 @@ pub struct ParentDir {
 
 impl ParentDir {
     pub fn open(target: &Path) -> Result<Self> {
+        let parent = target.parent().context("目标缺少上级目录")?;
+        Self::open_path(parent)
+    }
+
+    pub fn open_path(parent: &Path) -> Result<Self> {
         use std::ffi::CString;
         use std::os::unix::ffi::OsStrExt;
         use std::os::unix::io::FromRawFd;
 
-        let parent = target.parent().context("目标缺少上级目录")?;
         let c_path = CString::new(parent.as_os_str().as_bytes())?;
         let fd = unsafe {
             libc::open(
@@ -234,6 +238,65 @@ impl ParentDir {
             .and_then(|name| name.to_str())
             .map(|name| name.to_string())
             .context("目标缺少文件名")
+    }
+}
+
+/// Moves an entry into the Trash using descriptors pinned by the caller.
+///
+/// `renameat` operates on directory descriptors, so the entry cannot be swapped for
+/// another path between validation and the move: the name is resolved inside the
+/// already-verified directory. This is the atomic form of removal CleanX can offer.
+pub fn rename_into_trash(parent: &ParentDir, name: &str, trash_dir: &Path) -> Result<()> {
+    use std::ffi::CString;
+
+    let trash = ParentDir::open_path(trash_dir)?;
+    let mut target_name = name.to_string();
+    let mut attempt = 0;
+    loop {
+        // renameat overwrites an existing destination on APFS, so the name must be
+        // verified free *through the pinned descriptor* before the move.
+        if identity_at(trash.raw(), &target_name).is_ok() {
+            attempt += 1;
+            if attempt > 32 {
+                bail!("废纸篓中同名条目过多，无法生成唯一名称: {name}");
+            }
+            let nanos = crate::session::now_unix_nanos();
+            target_name = if attempt == 1 {
+                format!("{name} {nanos}")
+            } else {
+                format!("{name} {nanos}-{attempt}")
+            };
+            continue;
+        }
+
+        let c_name = CString::new(name)?;
+        let c_target = CString::new(target_name.as_str())?;
+        let rc = unsafe {
+            libc::renameat(
+                parent.raw(),
+                c_name.as_ptr(),
+                trash.raw(),
+                c_target.as_ptr(),
+            )
+        };
+        if rc == 0 {
+            return Ok(());
+        }
+        let error = std::io::Error::last_os_error();
+        match error.raw_os_error() {
+            Some(libc::EEXIST) if attempt < 32 => {
+                attempt += 1;
+                let nanos = crate::session::now_unix_nanos();
+                target_name = format!("{name} {nanos}");
+            }
+            Some(libc::EXDEV) => {
+                bail!(
+                    "目标与废纸篓不在同一卷，无法原子移入废纸篓: {}",
+                    parent.path.display()
+                )
+            }
+            _ => bail!("renameat 失败: {error}"),
+        }
     }
 }
 
@@ -583,4 +646,97 @@ mod fd_tests {
         assert!(fd >= 0);
         assert_eq!(name, "cache.bin");
     }
+}
+
+#[cfg(test)]
+mod atomic_move_tests {
+    use super::*;
+
+    #[test]
+    fn renameat_moves_entry_into_a_pinned_destination() {
+        let home = tempfile::tempdir().unwrap();
+        let src = home.path().join("src");
+        let trash = home.path().join("trash");
+        fs::create_dir_all(&src).unwrap();
+        fs::create_dir_all(&trash).unwrap();
+        fs::write(src.join("cache.bin"), b"payload").unwrap();
+
+        let parent = ParentDir::open(&src.join("cache.bin")).unwrap();
+        rename_into_trash(&parent, "cache.bin", &trash).unwrap();
+
+        assert!(!src.join("cache.bin").exists(), "源条目应已移走");
+        assert!(trash.join("cache.bin").exists(), "条目应出现在目标目录");
+    }
+
+    #[test]
+    fn renameat_avoids_name_collisions() {
+        let home = tempfile::tempdir().unwrap();
+        let src = home.path().join("src");
+        let trash = home.path().join("trash");
+        fs::create_dir_all(&src).unwrap();
+        fs::create_dir_all(&trash).unwrap();
+        fs::write(trash.join("cache.bin"), b"existing").unwrap();
+        fs::write(src.join("cache.bin"), b"payload").unwrap();
+
+        let parent = ParentDir::open(&src.join("cache.bin")).unwrap();
+        rename_into_trash(&parent, "cache.bin", &trash).unwrap();
+
+        assert_eq!(
+            fs::read(trash.join("cache.bin")).unwrap(),
+            b"existing",
+            "已有条目不得被覆盖"
+        );
+        let renamed: Vec<_> = fs::read_dir(&trash)
+            .unwrap()
+            .flatten()
+            .filter(|entry| entry.file_name().to_string_lossy().starts_with("cache.bin"))
+            .collect();
+        assert_eq!(renamed.len(), 2, "应生成新名称而不是覆盖");
+    }
+
+    #[test]
+    fn renameat_reports_volume_mismatch() {
+        let home = tempfile::tempdir().unwrap();
+        let src = home.path().join("src");
+        fs::create_dir_all(&src).unwrap();
+        fs::write(src.join("cache.bin"), b"payload").unwrap();
+        let parent = ParentDir::open(&src.join("cache.bin")).unwrap();
+
+        // /dev/null's parent lives on the root volume and cannot be a directory target.
+        let result = rename_into_trash(&parent, "cache.bin", Path::new("/dev"));
+        assert!(result.is_err());
+    }
+}
+
+/// Returns the Trash directory for the volume containing `path`.
+///
+/// macOS keeps per-user trash directories per volume: `~/.Trash` on the home volume
+/// and `/Volumes/<name>/.Trashes/<uid>` on external ones.
+pub fn trash_dir_for(path: &Path, home: &Path) -> Result<PathBuf> {
+    use std::os::unix::fs::MetadataExt;
+
+    let path_dev = fs::metadata(path)
+        .with_context(|| format!("无法读取 {}", path.display()))?
+        .dev();
+    let home_dev = fs::metadata(home)
+        .with_context(|| format!("无法读取 {}", home.display()))?
+        .dev();
+    if path_dev == home_dev {
+        return Ok(home.join(".Trash"));
+    }
+
+    let mut current = path;
+    while let Some(parent) = current.parent() {
+        if parent == Path::new("/Volumes") {
+            break;
+        }
+        if let Ok(meta) = fs::metadata(current) {
+            if meta.dev() != path_dev || current == Path::new("/") {
+                break;
+            }
+        }
+        current = parent;
+    }
+    let uid = unsafe { libc::getuid() };
+    Ok(current.join(".Trashes").join(uid.to_string()))
 }

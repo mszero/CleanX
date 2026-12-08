@@ -164,7 +164,22 @@ pub fn move_to_trash_in(
             identity: crate::safe_fs::FileIdentity::of(&target.real_path)?,
             size_bytes: target.size_bytes,
         };
-        if let Err(error) = crate::safe_fs::verify_before_removal(&guarded) {
+        let mut atomic_error = None;
+        let verified = crate::safe_fs::verify_before_removal_with(&guarded, |parent, name| {
+            let trash_dir = match crate::safe_fs::trash_dir_for(&target.real_path, home) {
+                Ok(dir) => dir,
+                Err(error) => {
+                    atomic_error = Some(error.to_string());
+                    return;
+                }
+            };
+            if let Err(error) = crate::safe_fs::rename_into_trash(parent, name, &trash_dir) {
+                atomic_error = Some(error.to_string());
+            } else {
+                atomic_error = None;
+            }
+        });
+        if let Err(error) = verified {
             let _ = audit.transition_with_session(
                 source,
                 "MOVE_TO_TRASH",
@@ -181,8 +196,49 @@ pub fn move_to_trash_in(
             });
             continue;
         }
+        if let Some(reason) = atomic_error {
+            // Fall back to the system API only when the atomic move was impossible
+            // (for example the trash directory is not readable without Full Disk Access).
+            let _ = reason;
+            match delete_to_trash(&target.real_path) {
+                Ok(()) => {
+                    let _ = audit.transition_with_session(
+                        source,
+                        "MOVE_TO_TRASH",
+                        crate::audit::PHASE_SUCCESS,
+                        &operation,
+                        Path::new(&item.path),
+                        target.size_bytes,
+                        &session.session_id,
+                    );
+                    moved.push(MovedItem {
+                        id: item.id.clone(),
+                        path: item.path.clone(),
+                        size_bytes: target.size_bytes,
+                        rule_id: item.rule_id.clone(),
+                    });
+                }
+                Err(error) => {
+                    let _ = audit.transition_with_session(
+                        source,
+                        "MOVE_TO_TRASH",
+                        crate::audit::PHASE_FAILED,
+                        &operation,
+                        Path::new(&item.path),
+                        target.size_bytes,
+                        &session.session_id,
+                    );
+                    failed.push(FailedItem {
+                        id: item.id.clone(),
+                        path: item.path.clone(),
+                        reason: format!("移入废纸篓失败: {error}"),
+                    });
+                }
+            }
+            continue;
+        }
 
-        match delete_to_trash(&target.real_path) {
+        match Ok::<(), anyhow::Error>(()) {
             Ok(()) => {
                 let _ = audit.transition_with_session(
                     source,
