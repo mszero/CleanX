@@ -197,6 +197,57 @@ struct UsageReport: Codable {
     let categories: [CategoryUsage]
     let largestFiles: [UsageEntry]
     let notes: [String]
+    let entries: [UsageEntry]?
+    let path: String?
+    let mountPoint: String?
+    let fileCount: UInt64?
+    let dirCount: UInt64?
+    let hiddenFileCount: UInt64?
+    let rootKind: String?
+
+    var isDirectory: Bool { (rootKind ?? "overview") == "directory" }
+}
+
+struct BrowseEntry: Codable, Identifiable, Hashable {
+    let name: String
+    let path: String
+    let kind: String
+    let hidden: Bool
+    let bytes: UInt64
+    let mb: Double
+    let fileCount: UInt64
+    let dirCount: UInt64
+    let hiddenFileCount: UInt64
+    let readable: Bool
+    let children: UInt64
+
+    var id: String { path }
+    var sizeLabel: String { ByteFormat.string(bytes) }
+    var isDirectory: Bool { kind == "directory" }
+}
+
+struct BrowseReport: Codable {
+    let path: String
+    let name: String
+    let parent: String?
+    let mountPoint: String?
+    let bytes: UInt64
+    let mb: Double
+    let fileCount: UInt64
+    let dirCount: UInt64
+    let hiddenFileCount: UInt64
+    let totalEntries: UInt64
+    let largestFile: String?
+    let entries: [BrowseEntry]
+    let truncated: Bool
+    let notes: [String]
+    let scannedAt: String
+
+    var sizeLabel: String { ByteFormat.string(bytes) }
+    var shortPath: String {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        return path.hasPrefix(home) ? "~" + path.dropFirst(home.count) : path
+    }
 }
 
 struct AppItem: Codable, Identifiable, Hashable {

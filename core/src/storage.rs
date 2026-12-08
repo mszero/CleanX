@@ -90,6 +90,20 @@ pub struct UsageReport {
     pub categories: Vec<CategoryUsage>,
     pub largest_files: Vec<UsageEntry>,
     pub notes: Vec<String>,
+    #[serde(default)]
+    pub entries: Vec<UsageEntry>,
+    #[serde(default)]
+    pub path: String,
+    #[serde(default)]
+    pub mount_point: Option<String>,
+    #[serde(default)]
+    pub file_count: u64,
+    #[serde(default)]
+    pub dir_count: u64,
+    #[serde(default)]
+    pub hidden_file_count: u64,
+    #[serde(default)]
+    pub root_kind: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -390,7 +404,38 @@ pub fn overview() -> Result<StorageOverview> {
     overview_with(0, 0)
 }
 
-pub fn category_usage(home: &std::path::Path) -> Result<UsageReport> {
+pub fn category_usage_with_path(
+    home: &std::path::Path,
+    target: Option<&std::path::Path>,
+) -> Result<UsageReport> {
+    if let Some(target) = target {
+        let report = crate::browse::browse(home, Some(target))?;
+        let entries = report
+            .entries
+            .iter()
+            .map(|entry| UsageEntry {
+                name: entry.name.clone(),
+                path: entry.path.clone(),
+                bytes: entry.bytes,
+                mb: entry.mb,
+            })
+            .collect::<Vec<_>>();
+        return Ok(UsageReport {
+            session_id: uuid::Uuid::new_v4().to_string(),
+            scanned_at: report.scanned_at.clone(),
+            total_bytes: report.bytes,
+            categories: Vec::new(),
+            largest_files: entries.iter().take(30).cloned().collect(),
+            notes: report.notes.clone(),
+            entries,
+            path: report.path.clone(),
+            mount_point: report.mount_point.clone(),
+            file_count: report.file_count,
+            dir_count: report.dir_count,
+            hidden_file_count: report.hidden_file_count,
+            root_kind: "directory".to_string(),
+        });
+    }
     let mut categories = Vec::new();
     let mut notes = Vec::new();
 
@@ -458,6 +503,11 @@ pub fn category_usage(home: &std::path::Path) -> Result<UsageReport> {
     largest_files.sort_by_key(|entry| std::cmp::Reverse(entry.bytes));
     largest_files.truncate(30);
 
+    let mut entries: Vec<UsageEntry> = categories
+        .iter()
+        .flat_map(|category| category.top.iter().cloned())
+        .collect();
+    entries.sort_by_key(|entry| std::cmp::Reverse(entry.bytes));
     Ok(UsageReport {
         session_id: uuid::Uuid::new_v4().to_string(),
         scanned_at: crate::session::now_rfc3339(),
@@ -465,7 +515,18 @@ pub fn category_usage(home: &std::path::Path) -> Result<UsageReport> {
         categories,
         largest_files,
         notes,
+        entries,
+        path: home.display().to_string(),
+        mount_point: None,
+        file_count: 0,
+        dir_count: 0,
+        hidden_file_count: 0,
+        root_kind: "overview".to_string(),
     })
+}
+
+pub fn category_usage(home: &std::path::Path) -> Result<UsageReport> {
+    category_usage_with_path(home, None)
 }
 
 fn scan_children(roots: &[&std::path::Path], limit: usize) -> Vec<UsageEntry> {

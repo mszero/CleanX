@@ -223,9 +223,22 @@ struct EngineBridge {
         return try decode(StorageOverview.self, from: data)
     }
 
-    static func usage() async throws -> UsageReport {
-        let data = try await run(["usage", "--json"])
+    static func usage(path: String? = nil) async throws -> UsageReport {
+        var arguments = ["usage", "--json"]
+        if let path, !path.isEmpty {
+            arguments.append(contentsOf: ["--path", path])
+        }
+        let data = try await run(arguments)
         return try decode(UsageReport.self, from: data)
+    }
+
+    static func browse(path: String? = nil) async throws -> BrowseReport {
+        var arguments = ["browse", "--json"]
+        if let path, !path.isEmpty {
+            arguments.append(contentsOf: ["--path", path])
+        }
+        let data = try await run(arguments)
+        return try decode(BrowseReport.self, from: data)
     }
 
     static func apps() async throws -> AppScanReport {

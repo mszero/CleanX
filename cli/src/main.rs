@@ -89,11 +89,19 @@ fn run(raw: Vec<String>) -> Result<()> {
             }
         }
         Command::Usage(usage) => {
-            let report = commands::usage_report()?;
+            let report = commands::usage_report(usage.path.as_deref())?;
             if usage.json {
                 println!("{}", serde_json::to_string_pretty(&report)?);
             } else {
                 print!("{}", commands::format_usage(&report));
+            }
+        }
+        Command::Browse(browse) => {
+            let report = commands::browse_path(browse.path.as_deref())?;
+            if browse.json {
+                println!("{}", serde_json::to_string_pretty(&report)?);
+            } else {
+                print!("{}", commands::format_browse(&report));
             }
         }
         Command::Apps(apps) => match &apps.action {

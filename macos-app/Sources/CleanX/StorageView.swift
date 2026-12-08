@@ -26,6 +26,7 @@ struct StorageView: View {
                     DiskOverviewCard(overview: overview)
                     ContainerSection(overview: overview)
                     CategoryUsageSection(overview: overview)
+                    UsageDetailSection()
                     UsageRankSection()
                 } else {
                     PlaceholderCard(
@@ -160,6 +161,7 @@ extension StorageOverview {
 }
 
 struct DiskRow: View {
+    @Environment(CleanXViewModel.self) private var model
     let disk: DiskInfo
     let overview: StorageOverview
 
@@ -179,6 +181,19 @@ struct DiskRow: View {
                     .font(.system(size: 11, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
+                if disk.mountPoint != nil {
+                    Button {
+                        if let target = disk.mountPoint {
+                            Task { await model.loadUsageDetail(path: target) }
+                        }
+                    } label: {
+                        Image(systemName: "chevron.right.circle.fill")
+                            .font(.system(size: 10))
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.tertiary)
+                    .help("查看目录详情")
+                }
             }
             PartitionBar(disk: disk, overview: overview)
         }
@@ -328,7 +343,7 @@ struct CategoryUsageSection: View {
                         .foregroundStyle(Theme.project)
                     Text("空间构成")
                         .font(.system(size: 13, weight: .semibold))
-                    if model.usageLoading {
+                    if model.usageDetailLoading {
                         ProgressView().controlSize(.mini)
                     }
                     Spacer()
@@ -361,8 +376,10 @@ struct CategoryUsageSection: View {
 }
 
 struct UsageCategoryRow: View {
+    @Environment(CleanXViewModel.self) private var model
     let category: CategoryUsage
     let total: UInt64
+    @State private var hovering = false
 
     private var fraction: Double {
         guard total > 0 else { return 0 }
@@ -395,6 +412,26 @@ struct UsageCategoryRow: View {
                 }
             }
             .frame(height: 5)
+        }
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        .background(hovering ? Color.primary.opacity(0.03) : Color.clear)
+        .onTapGesture {
+            guard let path = category.top.first?.path else { return }
+            let root = rootPath(of: path)
+            Task { await model.loadUsageDetail(path: root) }
+        }
+    }
+
+    private func rootPath(of path: String) -> String {
+        switch category.category {
+        case "apps": return "/Applications"
+        case "user_files", "library", "developer":
+            let home = FileManager.default.homeDirectoryForCurrentUser.path
+            if category.category == "library" { return home + "/Library" }
+            if category.category == "developer" { return home + "/Library/Developer" }
+            return path
+        default: return path
         }
     }
 }
@@ -454,5 +491,193 @@ struct UsageRankSection: View {
     private func shorten(_ path: String) -> String {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         return path.hasPrefix(home) ? "~" + path.dropFirst(home.count) : path
+    }
+}
+
+struct UsageDetailSection: View {
+    @Environment(CleanXViewModel.self) private var model
+
+    private var detail: UsageReport? { model.usagePath }
+
+    var body: some View {
+        Surface {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 10) {
+                    Image(systemName: "folder.badge.magnifyingglass")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Theme.project)
+                        .frame(width: 24, height: 24)
+                        .background(Theme.project.opacity(0.12), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("目录详情")
+                            .font(.system(size: 13, weight: .semibold))
+                        Text("点击空间构成或排行中的目录，查看文件数、目录数、隐藏文件与大小")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    if model.usageDetailLoading {
+                        ProgressView().controlSize(.mini)
+                    }
+                    Toggle("显示隐藏项", isOn: Binding(
+                        get: { model.showHiddenFiles },
+                        set: { model.showHiddenFiles = $0 }
+                    ))
+                    .toggleStyle(.switch)
+                    .controlSize(.mini)
+                    if detail != nil {
+                        Button {
+                            Task { await model.toggleUsageDetail(nil) }
+                        } label: {
+                            Label("收起", systemImage: "chevron.up")
+                        }
+                        .buttonStyle(GhostButtonStyle(tint: Theme.project))
+                        .controlSize(.small)
+                    }
+                }
+
+                if let detail, detail.isDirectory {
+                    header(detail)
+                    Divider()
+                    rows(detail)
+                } else {
+                    Text("还没有选中的目录。")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private func header(_ detail: UsageReport) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                Text(shorten(detail.path ?? ""))
+                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                if let mount = detail.mountPoint {
+                    Text(mount)
+                        .font(.system(size: 9))
+                        .foregroundStyle(.tertiary)
+                }
+                Spacer()
+                Text(ByteFormat.string(detail.totalBytes))
+                    .font(.system(size: 16, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+            }
+            HStack(spacing: 18) {
+                stat("文件", "\(detail.fileCount ?? 0)", Theme.accent)
+                stat("目录", "\(detail.dirCount ?? 0)", Theme.project)
+                stat("隐藏文件", "\(detail.hiddenFileCount ?? 0)", Theme.warn)
+            }
+        }
+    }
+
+    private func stat(_ title: String, _ value: String, _ tint: Color) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(value)
+                .font(.system(size: 13, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(tint)
+            Text(title)
+                .font(.system(size: 9))
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func rows(_ detail: UsageReport) -> some View {
+        let entries = (detail.entries ?? []).filter { entry in
+            model.showHiddenFiles || !URL(fileURLWithPath: entry.path).lastPathComponent.hasPrefix(".")
+        }
+        return VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Text("名称")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text("大小")
+                    .frame(width: 90, alignment: .trailing)
+            }
+            .font(.system(size: 9.5, weight: .medium))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 4)
+            ForEach(entries.prefix(60)) { entry in
+                UsagePathRow(entry: entry)
+                if entry.id != entries.prefix(60).last?.id {
+                    Divider().padding(.leading, 28)
+                }
+            }
+            if entries.isEmpty {
+                Text(model.showHiddenFiles ? "空目录" : "没有可见条目（可开启「显示隐藏项」）")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+                    .padding(.vertical, 10)
+            }
+        }
+    }
+
+    private func shorten(_ path: String) -> String {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        return path.hasPrefix(home) ? "~" + path.dropFirst(home.count) : path
+    }
+}
+
+struct UsagePathRow: View {
+    @Environment(CleanXViewModel.self) private var model
+    let entry: UsageEntry
+    @State private var hovering = false
+
+    private var isDirectory: Bool {
+        var isDir: ObjCBool = false
+        return FileManager.default.fileExists(atPath: entry.path, isDirectory: &isDir) && isDir.boolValue
+    }
+
+    private var name: String {
+        URL(fileURLWithPath: entry.path).lastPathComponent
+    }
+
+    var body: some View {
+        HStack(spacing: 7) {
+            Image(systemName: isDirectory ? "folder.fill" : "doc.fill")
+                .font(.system(size: 9.5))
+                .foregroundStyle(isDirectory ? Theme.project : Color.secondary.opacity(0.6))
+                .frame(width: 14)
+            Text(name)
+                .font(.system(size: 11, design: .monospaced))
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .help(entry.path)
+            Spacer()
+            if isDirectory {
+                Text("查看")
+                    .font(.system(size: 9))
+                    .foregroundStyle(Theme.project)
+                    .opacity(hovering ? 1 : 0.55)
+            }
+            Text(entry.sizeLabel)
+                .font(.system(size: 10.5, weight: .medium, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .frame(width: 90, alignment: .trailing)
+            Button {
+                model.revealInFinder(entry.path)
+            } label: {
+                Image(systemName: "arrow.up.forward.app")
+                    .font(.system(size: 9))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.tertiary)
+            .opacity(hovering ? 1 : 0)
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 5)
+        .background(hovering ? Color.primary.opacity(0.035) : Color.clear)
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        .onTapGesture {
+            if isDirectory {
+                Task { await model.loadUsageDetail(path: entry.path) }
+            }
+        }
     }
 }

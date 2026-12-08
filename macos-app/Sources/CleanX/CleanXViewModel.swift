@@ -36,6 +36,10 @@ final class CleanXViewModel {
     var appQuery = ""
     var startupFilter: StartupFilter = .all
     var removalReport: RemovalReport?
+    var usagePath: UsageReport?
+    var usageDetailLoading = false
+    var entryUsageExpanded: Set<String> = []
+    var showHiddenFiles = false
 
     var items: [CleanableItem] { report?.items ?? [] }
 
@@ -364,6 +368,38 @@ final class CleanXViewModel {
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    func loadUsageDetail(path: String?) async {
+        guard !usageDetailLoading else { return }
+        usageDetailLoading = true
+        do {
+            usagePath = try await EngineBridge.usage(path: path)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+        usageDetailLoading = false
+    }
+
+    func toggleUsageDetail(_ path: String?) async {
+        if let current = usagePath?.path, current == path {
+            usagePath = nil
+            return
+        }
+        await loadUsageDetail(path: path)
+    }
+
+    func toggleEntry(_ entry: UsageEntry) async {
+        if entryUsageExpanded.contains(entry.path) {
+            entryUsageExpanded.remove(entry.path)
+            return
+        }
+        entryUsageExpanded.insert(entry.path)
+        await loadUsageDetail(path: entry.path)
+    }
+
+    var usageDetailEntries: [UsageEntry] {
+        (usagePath?.isDirectory ?? false) ? (usagePath?.entries ?? []) : (usage?.entries ?? [])
     }
 
     func installAgent(_ kind: AgentKind) {

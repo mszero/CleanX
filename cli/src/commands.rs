@@ -160,9 +160,21 @@ pub fn print_audit(limit: usize) -> Result<String> {
     Ok(out)
 }
 
-pub fn usage_report() -> Result<cleanx_core::UsageReport> {
+pub fn usage_report(path: Option<&str>) -> Result<cleanx_core::UsageReport> {
     let home = paths::home_dir()?;
-    cleanx_core::storage::category_usage(&home)
+    match path {
+        Some(raw) => {
+            let target = if raw == "~" {
+                home.clone()
+            } else if let Some(rest) = raw.strip_prefix("~/") {
+                home.join(rest)
+            } else {
+                std::path::PathBuf::from(raw)
+            };
+            cleanx_core::storage::category_usage_with_path(&home, Some(&target))
+        }
+        None => cleanx_core::storage::category_usage(&home),
+    }
 }
 
 pub fn human_bytes(bytes: u64) -> String {
@@ -247,8 +259,83 @@ fn category_name(category: &str) -> &'static str {
     }
 }
 
+pub fn browse_path(path: Option<&str>) -> Result<cleanx_core::browse::BrowseReport> {
+    let home = paths::home_dir()?;
+    match path {
+        Some(raw) => cleanx_core::browse::browse_home_path(&home, raw),
+        None => cleanx_core::browse::browse_default(&home),
+    }
+}
+
+pub fn format_browse(report: &cleanx_core::browse::BrowseReport) -> String {
+    let mut out = String::new();
+    out.push_str(&format!("{}\n", report.path));
+    if let Some(mount) = &report.mount_point {
+        out.push_str(&format!("挂载点: {mount}\n"));
+    }
+    out.push_str(&format!(
+        "总计 {} · 文件 {} · 目录 {} · 隐藏文件 {}\n\n",
+        human_size(report.bytes),
+        report.file_count,
+        report.dir_count,
+        report.hidden_file_count
+    ));
+    for entry in &report.entries {
+        if entry.kind == "directory" {
+            out.push_str(&format!(
+                "  {:>10}  {:>8} 文件 {:>6} 目录  {}/{}\n",
+                human_size(entry.bytes),
+                entry.file_count,
+                entry.dir_count,
+                if entry.hidden { "·" } else { " " },
+                entry.name
+            ));
+        } else {
+            out.push_str(&format!(
+                "  {:>10}  {:>8}       {:>6}      {}/{}\n",
+                human_size(entry.bytes),
+                "",
+                "",
+                if entry.hidden { "·" } else { " " },
+                entry.name
+            ));
+        }
+    }
+    if report.truncated {
+        out.push_str("\n（已截断，仅显示占用最大的 400 项）\n");
+    }
+    for note in &report.notes {
+        out.push_str(&format!("提示: {note}\n"));
+    }
+    out
+}
+
 pub fn format_usage(report: &cleanx_core::UsageReport) -> String {
     let mut out = String::new();
+    if report.root_kind == "directory" {
+        out.push_str(&format!("{}\n", report.path));
+        if let Some(mount) = &report.mount_point {
+            out.push_str(&format!("挂载点: {mount}\n"));
+        }
+        out.push_str(&format!(
+            "总计 {} · 文件 {} · 目录 {} · 隐藏文件 {}\n\n",
+            human_size(report.total_bytes),
+            report.file_count,
+            report.dir_count,
+            report.hidden_file_count
+        ));
+        for entry in report.entries.iter().take(40) {
+            out.push_str(&format!(
+                "  {:>10}  {}\n",
+                human_size(entry.bytes),
+                entry.path
+            ));
+        }
+        for note in &report.notes {
+            out.push_str(&format!("提示: {note}\n"));
+        }
+        return out;
+    }
     out.push_str(&format!(
         "存储分析：可统计 {}（{} 分类）\n\n",
         human_size(report.total_bytes),

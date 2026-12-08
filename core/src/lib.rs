@@ -1,5 +1,6 @@
 pub mod apps;
 pub mod audit;
+pub mod browse;
 pub mod dedup;
 pub mod estimator;
 pub mod model;

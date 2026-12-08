@@ -1,6 +1,6 @@
 # CleanX
 
-The open-source, Rust-powered macOS cleaner built for developers & AI Agents.
+Rust-powered macOS cleaner built for developers & AI Agents.
 
 MIT License · Zero Telemetry · Native SwiftUI + CLI + MCP
 
@@ -13,6 +13,7 @@ MIT License · Zero Telemetry · Native SwiftUI + CLI + MCP
 - 重建代价估算：不只告诉你占用多少，还告诉你清掉之后重新构建要花多久、要不要联网。
 - 自动清理：开发缓存、AI 模型、陈旧项目可分别设置「关闭 / 仅提醒 / 自动清理」，自定义闲置阈值与最小体积，模型厂商可单独选择是否参与。
 - 存储可视化：按物理磁盘、APFS 容器与分区拆解空间，分区与多卷叠加统计，不再只读 `/` 单个容器。
+- 目录下钻：点击任意磁盘、分类或目录，展开文件数、目录数、隐藏文件数与逐项大小。
 - 软件卸载：应用包 + 残留 + pkg 收据移除，登录项与后台服务可启停。
 - 多厂商 AI 接入：Claude Code、Codex CLI、Cursor、Windsurf、Zed、Cline、Gemini CLI、Qwen Code、OpenCode、Kimi、Copilot CLI、Roo Code、Kilo Code、Continue、Trae 一键写入 MCP 配置。
 
@@ -34,6 +35,8 @@ cargo build --release
 ./target/release/cleanx apps
 ./target/release/cleanx apps uninstall --ids <应用ID>
 ./target/release/cleanx apps startups
+./target/release/cleanx browse --path ~/Library/Caches
+./target/release/cleanx usage --path ~/Library
 ```
 
 Homebrew：

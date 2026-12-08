@@ -15,6 +15,7 @@ pub enum Command {
     AutoClean(AutoCleanArgs),
     Storage(StorageArgs),
     Usage(StorageArgs),
+    Browse(BrowseArgs),
     Apps(AppsArgs),
     Rules,
     Doctor,
@@ -80,6 +81,13 @@ pub enum SettingsAction {
 #[derive(Debug, Clone)]
 pub struct StorageArgs {
     pub json: bool,
+    pub path: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct BrowseArgs {
+    pub path: Option<String>,
+    pub json: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -116,7 +124,8 @@ cleanx 0.1.0 — 开源 macOS 开发环境清理工具
   cleanx settings roots [--add <目录>] [--remove <目录>]
   cleanx settings vendor --vendor ollama|hugging_face --enable|--disable
   cleanx storage [--json]
-  cleanx usage [--json]
+  cleanx usage [--path <目录>] [--json]
+  cleanx browse [--path <目录>] [--json]
   cleanx apps [--json]
   cleanx apps uninstall --ids <ID,ID,...> [--json]
   cleanx apps forget --pkg <收据ID,收据ID> [--json]
@@ -147,10 +156,13 @@ pub fn parse(args: &[String]) -> Result<Command> {
         "autoclean" | "auto" => Ok(Command::AutoClean(parse_autoclean(rest)?)),
         "storage" => Ok(Command::Storage(StorageArgs {
             json: rest.iter().any(|arg| arg == "--json"),
+            path: flag_value(rest, "--path"),
         })),
         "usage" => Ok(Command::Usage(StorageArgs {
             json: rest.iter().any(|arg| arg == "--json"),
+            path: flag_value(rest, "--path"),
         })),
+        "browse" | "du" => Ok(Command::Browse(parse_browse(rest)?)),
         "apps" | "uninstall" => Ok(Command::Apps(parse_apps(rest)?)),
         "rules" => Ok(Command::Rules),
         "doctor" => Ok(Command::Doctor),
@@ -357,6 +369,25 @@ fn parse_settings(args: &[String]) -> Result<SettingsArgs> {
         Some(other) => bail!("未知 settings 子命令: {other}"),
     };
     Ok(SettingsArgs { action, json })
+}
+
+fn flag_value(args: &[String], flag: &str) -> Option<String> {
+    let index = args.iter().position(|arg| arg == flag)?;
+    args.get(index + 1).cloned()
+}
+
+fn parse_browse(args: &[String]) -> Result<BrowseArgs> {
+    let mut path = None;
+    let mut json = false;
+    let mut iter = args.iter();
+    while let Some(arg) = iter.next() {
+        match arg.as_str() {
+            "--path" | "-p" => path = Some(next_value(&mut iter, "--path")?),
+            "--json" => json = true,
+            other => bail!("browse 不支持参数: {other}"),
+        }
+    }
+    Ok(BrowseArgs { path, json })
 }
 
 fn parse_apps(args: &[String]) -> Result<AppsArgs> {
