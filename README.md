@@ -18,8 +18,19 @@ MIT License · Zero Telemetry · Native SwiftUI + CLI + MCP
 - 多厂商 AI 接入：Claude Code、Codex CLI、Cursor、Windsurf、Zed、Cline、Gemini CLI、Qwen Code、OpenCode、Kimi、Copilot CLI、Roo Code、Kilo Code、Continue、Trae 一键写入 MCP 配置。
 
 ## 部分功能截图
-![](design/image.png)
-![](design/image-1.png)![](design/image-2.png)![](design/image-3.png)![](design/image-4.png)![](design/image-5.png)
+
+| 智能扫描 | 存储可视化 |
+| --- | --- |
+| ![智能扫描](design/image.png) | ![存储可视化](design/image-1.png) |
+
+| 软件卸载 | 项目雷达 |
+| --- | --- |
+| ![软件卸载](design/image-2.png) | ![项目雷达](design/image-3.png) |
+
+| 自动清理 | AI 集成 |
+| --- | --- |
+| ![自动清理](design/image-4.png) | ![AI 集成](design/image-5.png) |
+
 ## 快速开始
 
 ```bash

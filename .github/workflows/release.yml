@@ -4,6 +4,15 @@ on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "只构建 DMG，不创建 GitHub Release"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
 
 jobs:
   release:
@@ -57,7 +66,16 @@ jobs:
           chmod +x scripts/release.sh
           ./scripts/release.sh
 
+      - name: Upload DMG artifact
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: CleanX-Universal
+          path: build/CleanX-Universal.dmg
+          retention-days: 14
+
       - name: Create GitHub Release
+        if: github.event_name == 'push' || inputs.dry_run == false
         uses: softprops/action-gh-release@v2
         with:
           files: build/CleanX-Universal.dmg
