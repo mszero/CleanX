@@ -558,6 +558,25 @@ pub fn normalize_root(path: &std::path::Path) -> Result<String> {
     if !absolute.exists() {
         anyhow::bail!("目录不存在: {}", absolute.display());
     }
+    if !absolute.is_dir() {
+        anyhow::bail!("不是目录: {}", absolute.display());
+    }
+    let canonical = absolute.canonicalize()?;
+    let home_canonical = home.canonicalize().unwrap_or_else(|_| home.clone());
+    let sensitive = [
+        home_canonical.join(".ssh"),
+        home_canonical.join(".gnupg"),
+        home_canonical.join("Library/Keychains"),
+        home_canonical.join("Library/Messages"),
+        home_canonical.join("Library/Mail"),
+        home_canonical.join("Library/Safari"),
+    ];
+    if let Some(root) = sensitive
+        .iter()
+        .find(|root| canonical == **root || canonical.starts_with(root))
+    {
+        anyhow::bail!("拒绝把敏感目录添加为扫描根目录: {}", root.display());
+    }
     let display = absolute.display().to_string();
     let home_text = home.display().to_string();
     Ok(if let Some(rest) = display.strip_prefix(&home_text) {

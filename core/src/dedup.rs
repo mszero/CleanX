@@ -100,9 +100,6 @@ fn valid_roots(home: &Path, dirs: &[PathBuf]) -> Result<Vec<PathBuf>> {
         }
         roots.push(lexical);
     }
-    if roots.is_empty() {
-        bail!("未提供有效的模型目录");
-    }
     Ok(roots)
 }
 
@@ -123,6 +120,12 @@ pub fn deduplicate_models_apfs_with_threshold(
     let home = home_dir()?;
     let roots = valid_roots(&home, dirs)?;
     let mut report = DedupReport::empty(dry_run);
+    if roots.is_empty() {
+        report
+            .warnings
+            .push("没有可扫描的模型目录，未执行任何操作".to_string());
+        return Ok(report);
+    }
     let mut by_size: BTreeMap<u64, Vec<PathBuf>> = BTreeMap::new();
     for root in &roots {
         collect_models(root, min_bytes, &mut report, &mut by_size);

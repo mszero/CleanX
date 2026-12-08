@@ -67,16 +67,29 @@ fn run(raw: Vec<String>) -> Result<()> {
         Command::AutoClean(auto) => {
             let (report, result) = commands::autoclean(auto.dry_run, &auto.root)?;
             if auto.json {
+                let candidates: Vec<serde_json::Value> = report
+                    .items
+                    .iter()
+                    .filter(|item| item.default_selected)
+                    .map(|item| {
+                        serde_json::json!({
+                            "id": item.id,
+                            "path": item.path,
+                            "rule_id": item.rule_id,
+                            "size_bytes": item.size_bytes,
+                            "age_days": item.age_days,
+                        })
+                    })
+                    .collect();
                 let mut output = serde_json::json!({
                     "dry_run": auto.dry_run,
-                    "candidates": Vec::<serde_json::Value>::new(),
+                    "candidates": candidates,
+                    "trash": serde_json::Value::Null,
+                    "scan": serde_json::to_value(&report)?,
                 });
                 if let Some(result) = &result {
-                    output["moved"] = serde_json::to_value(&result.moved)?;
-                    output["failed"] = serde_json::to_value(&result.failed)?;
-                    output["undo_hint"] = serde_json::Value::String(result.undo_hint.clone());
+                    output["trash"] = serde_json::to_value(result)?;
                 }
-                output["scan"] = serde_json::to_value(&report)?;
                 let payload = output;
                 println!("{}", serde_json::to_string_pretty(&payload)?);
             } else {

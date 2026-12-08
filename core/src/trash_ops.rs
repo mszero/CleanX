@@ -338,12 +338,7 @@ mod tests {
             roots: vec![home.display().to_string()],
             items,
         };
-        fs::create_dir_all(crate::audit::state_dir(home)).unwrap();
-        crate::audit::write_json_atomic(
-            &crate::audit::state_dir(home).join("session.json"),
-            &session,
-        )
-        .unwrap();
+        session.save(home).unwrap();
     }
 
     fn session_of(items: Vec<SessionItem>, home: &Path) -> ScanSession {

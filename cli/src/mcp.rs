@@ -403,6 +403,8 @@ impl Server {
                     "size_mb": action.size_bytes / 1_048_576,
                 })).collect::<Vec<_>>(),
                 "failed": report.failed,
+                "reference_mb": report.reference_mb,
+                "warnings": report.warnings,
             })),
             Err(error) => Err(internal(error)),
         }
@@ -496,15 +498,26 @@ impl Server {
                 })
             })
             .collect();
-        if dry_run || ids.is_empty() {
+        if dry_run {
             return Ok(json!({
                 "dry_run": true,
                 "session_id": report.session_id,
                 "candidates": candidates,
             }));
         }
+        // Approval is checked before the empty-candidate shortcut so that an
+        // unauthorised caller always gets the same rejection.
         require_approval(&home, arguments, Operation::AutoClean, &ids)
             .map_err(|error| response_error(error.code, error.message, error.data))?;
+        if ids.is_empty() {
+            return Ok(json!({
+                "dry_run": false,
+                "session_id": report.session_id,
+                "moved": [],
+                "failed": [],
+                "warnings": ["没有命中的清理项"],
+            }));
+        }
         let result =
             move_to_trash_in(&home, &report.session_id, &ids, "MCP_AUTO").map_err(internal)?;
         Ok(json!({
