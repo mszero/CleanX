@@ -1,129 +1,171 @@
 # CleanX
 
-Rust-powered macOS cleaner built for developers & AI Agents.
+The open-source, Rust-powered macOS cleaner built for developers & AI Agents.
 
 MIT License · Zero Telemetry · Native SwiftUI + CLI + MCP
 
-## 为什么是它
+[中文说明](README.zh-CN.md)
 
-- 单核三端：一套 Rust 引擎同时驱动原生 SwiftUI、CLI 与 MCP Server，扫描结果与安全策略永远一致。
-- 双模扫描：毫秒级全局缓存模板 + 项目目录深度治理，按 `package.json` / `Cargo.toml` 等项目特征定位构建产物，14 天未更新的默认勾选、正在改的项目默认不动。
-- 物理级安全：会话 ID 映射、符号链接与目录逃逸校验、强制移入 macOS 废纸篓、追加式审计日志。
-- AI 时代差异化：Claude Code / Cursor 残留治理，Ollama / LM Studio / HuggingFace 缓存，以及基于 APFS clonefile 的大模型零删除去重。
-- 重建代价估算：不只告诉你占用多少，还告诉你清掉之后重新构建要花多久、要不要联网。
-- 自动清理：开发缓存、AI 模型、陈旧项目可分别设置「关闭 / 仅提醒 / 自动清理」，自定义闲置阈值与最小体积，模型厂商可单独选择是否参与。
-- 存储可视化：按物理磁盘、APFS 容器与分区拆解空间，分区与多卷叠加统计，不再只读 `/` 单个容器。
-- 目录下钻：点击任意磁盘、分类或目录，展开文件数、目录数、隐藏文件数与逐项大小。
-- 软件卸载：应用包 + 残留 + pkg 收据移除，登录项与后台服务可启停。
-- 多厂商 AI 接入：Claude Code、Codex CLI、Cursor、Windsurf、Zed、Cline、Gemini CLI、Qwen Code、OpenCode、Kimi、Copilot CLI、Roo Code、Kilo Code、Continue、Trae 一键写入 MCP 配置。
+## Why CleanX
 
-## 部分功能截图
+- One engine, three front ends: a single Rust core drives the native SwiftUI app, the CLI and the MCP server, so scanning and safety rules never diverge.
+- Two-layer scanning: fixed cache templates give instant results, while project-aware scanning locates build artifacts through project markers (`package.json`, `Cargo.toml`, …) and only pre-selects them after 14 idle days.
+- Physical-grade safety: session-scoped IDs, symlink and escape validation, TOCTOU re-checks, forced moves to the macOS Trash, and an append-only audit log.
+- Built for the AI era: Claude Code / Cursor leftovers, Ollama / LM Studio / Hugging Face caches, and APFS clonefile deduplication for model weights.
+- Rebuild cost estimates: not just "this folder is 5 GB" but how long rebuilding will take and whether it needs network.
+- Auto-clean policies: per-category mode, idle threshold and minimum size, plus per-vendor toggles for model caches.
+- 15 AI assistants supported out of the box.
 
-| 智能扫描 | 存储可视化 |
+## Screenshots
+
+| Smart Scan | Storage Visualizer |
 | --- | --- |
-| ![智能扫描](design/image.png) | ![存储可视化](design/image-1.png) |
+| ![Smart Scan](design/image.png) | ![Storage](design/image-1.png) |
 
-| 软件卸载 | 项目雷达 |
+| Uninstaller | Project Radar |
 | --- | --- |
-| ![软件卸载](design/image-2.png) | ![项目雷达](design/image-3.png) |
+| ![Uninstaller](design/image-2.png) | ![Project Radar](design/image-3.png) |
 
-| 自动清理 | AI 集成 |
+| Automation | AI Integrations |
 | --- | --- |
-| ![自动清理](design/image-4.png) | ![AI 集成](design/image-5.png) |
+| ![Automation](design/image-4.png) | ![AI](design/image-5.png) |
 
-## 快速开始
+## Quick start
+
+Homebrew:
+
+```bash
+brew install --cask mszero/tap/cleanx
+```
+
+CLI:
 
 ```bash
 cargo build --release
 ./target/release/cleanx doctor
 ./target/release/cleanx scan
 ./target/release/cleanx scan --scope projects --root ~/Code
-./target/release/cleanx trash --session <会话ID> --ids <项目ID,项目ID>
+./target/release/cleanx trash --session <session-id> --ids <item-id,item-id>
 ./target/release/cleanx dedup --dirs ~/.ollama/models,~/.cache/lm-studio/models
 ./target/release/cleanx audit
 ./target/release/cleanx settings set --category ai --mode auto --threshold 2 --unit months --min-mb 300
-./target/release/cleanx settings vendor --vendor ollama --enable
 ./target/release/cleanx autoclean --dry-run
 ./target/release/cleanx storage
-./target/release/cleanx usage
-./target/release/cleanx apps
-./target/release/cleanx apps uninstall --ids <应用ID>
-./target/release/cleanx apps startups
-./target/release/cleanx browse --path ~/Library/Caches
 ./target/release/cleanx usage --path ~/Library
+./target/release/cleanx apps
 ```
 
-Homebrew：
-
-```bash
-brew install --cask mszero/tap/cleanx
-```
-
-桌面端：
+Desktop app:
 
 ```bash
 xcodebuild -project macos-app/CleanX.xcodeproj -scheme CleanX -configuration Release build
 ```
 
-构建阶段会自动编译 Rust 引擎并把 `cleanx` 拷入 `.app` 的 `Contents/MacOS`，界面通过进程调用它完成扫描与清理，无需额外安装任何依赖。
+The build phase compiles the Rust engine and embeds `cleanx-cli` into `Contents/MacOS`, so the app has no external dependencies.
 
-## 接入 AI 助手
+## AI integration
 
 ```json
 {
   "mcpServers": {
     "cleanx": {
-      "command": "/path/to/cleanx",
+      "command": "/path/to/cleanx-cli",
       "args": ["mcp"]
     }
   }
 }
 ```
 
-桌面端「AI 集成」页提供一键写入 Claude Code（`~/.claude.json`）与 Cursor（`~/.cursor/mcp.json`）的按钮，并可安装 `skills/mac-cleaner/SKILL.md` 技能包。
+The **AI Integrations** page can write this configuration into Claude Code, Cursor and a dozen other assistants with one click, and install the `skills/cleanx/SKILL.md` agent skill.
 
-MCP 暴露的工具：
-
-| 工具 | 说明 |
+| Tool | Purpose |
 | --- | --- |
-| `scan_dev_storage` | 只读扫描，返回带 `session_id` 的可清理项清单 |
-| `analyze_project_bloat` | 只读分析指定代码目录的陈旧构建产物 |
-| `move_items_to_trash` | 仅接受本次扫描返回的 `item_id`，强制移入废纸篓 |
-| `get_settings` / `update_settings` | 读取与修改自动清理策略 |
-| `run_auto_clean` | 按策略清理，默认仅预览 |
-| `analyze_storage` | 只读分析磁盘、分区与 APFS 容器占用 |
-| `list_apps` | 只读列出应用、残留、pkg 收据与启动项 |
-| `uninstall_apps` | 卸载应用与残留，默认仅预览 |
-| `manage_startup_items` | 列出或启停启动项与后台服务 |
-| `deduplicate_ai_models` | APFS clonefile 无损去重，默认仅预览 |
-| `get_audit_log` | 读取本地审计日志 |
+| `scan_dev_storage` | Read-only scan returning items with a `session_id` |
+| `analyze_project_bloat` | Read-only analysis of a project directory |
+| `move_items_to_trash` | Only accepts `item_id`s from the current session |
+| `deduplicate_ai_models` | APFS clonefile dedup, preview by default |
+| `analyze_storage` | Read-only disk, partition and container report |
+| `list_apps` / `uninstall_apps` | Enumerate and remove applications |
+| `manage_startup_items` | List or toggle launch agents |
+| `get_settings` / `update_settings` | Read and change auto-clean policies |
+| `run_auto_clean` | Apply the policy, preview by default |
+| `get_audit_log` | Read the local audit log |
 
-## 安全承诺
+## Safety commitments
 
-1. 永不执行 `rm -rf`：所有清理都通过 macOS 原生废纸篓 API，可在废纸篓中「放回原处」。
-2. 只信任本次扫描：清理接口拒绝任意外部路径，标识必须来自当前扫描会话，会话 24 小时过期。
-3. 符号链接防御：解析真实路径并校验落在 `$HOME` 内，拒绝符号链接本身与符号链接目录逃逸。
-4. Fail-Closed：规则表损坏、状态目录不可写时直接熔断，宁可报错也不冒险清理。
-5. 可审计：每次操作追加写入 `~/.cleanx/audit.jsonl`，来源区分界面、CLI 与 AI Agent。
-6. 零遥测：不联网、不上报、无账号。
+1. Never `rm -rf`: everything goes through the native macOS Trash and can be restored with **Put Back**.
+2. Session-scoped only: the cleanup API rejects arbitrary paths, IDs must come from the current scan, sessions expire after 24 hours.
+3. Symlink defence: real paths are resolved and must stay inside `$HOME`; symlinks and symlink directory escapes are rejected.
+4. TOCTOU re-checks: path and file identity are verified again immediately before the move.
+5. Fail-closed: a corrupted ruleset or an unwritable audit log stops the operation instead of taking a risk.
+6. Auditable: every operation is appended to `~/.cleanx/audit.jsonl` with its source (UI, CLI, AI agent).
+7. Zero telemetry: no network calls, no accounts.
 
-
-## 目录结构
+## Repository layout
 
 ```
-core/        Rust 核心库：规则引擎、并发扫描、安全校验、废纸篓、APFS 去重
-core/rules/  内置规则表（编译进二进制，零外部依赖）
-cli/         单一二进制：CLI 命令 + stdio JSON-RPC MCP Server
-macos-app/   原生 SwiftUI 界面 + 菜单栏磁盘脉冲
-skills/      Claude Code / Cursor Agent 技能包
-Casks/       Homebrew Cask 公式
-scripts/     Universal 编译、签名、公证与 DMG 打包
+core/        Rust core: rules, parallel scanning, safety checks, trash, APFS dedup
+core/rules/  Embedded rule table (compiled into the binary)
+cli/         Single binary: CLI commands plus the stdio JSON-RPC MCP server
+macos-app/   Native SwiftUI app with a menu bar disk pulse
+skills/      Agent skill for Claude Code / Cursor
+Casks/       Homebrew cask
+scripts/     Universal build, signing, notarization and DMG packaging
 ```
 
-## 开发
+## Quality
+
+Test coverage is measured, not estimated. Run `./scripts/coverage.sh` for the current numbers.
+
+| Module | Line coverage |
+| --- | --- |
+| `core/src/scanner.rs` | ~90% |
+| `core/src/safety.rs` | ~88% |
+| `core/src/dedup.rs` | ~73% |
+| `core/src/trash_ops.rs` | ~60% |
+| workspace total | ~36% |
+
+The safety-critical paths (path validation, symlink escape, TOCTOU re-check, audit fail-closed,
+APFS clone) are covered; the CLI and the UI layer are not.
+
+Benchmark (`./scripts/bench.sh`, global cache scope on a 500 GB SSD):
+
+| Metric | Value |
+| --- | --- |
+| Scan time | ~3.5 s |
+| Peak memory | ~41 MB |
+| Items found | 9 |
+
+Reproduce with your own disks:
+
+```bash
+SCAN_SCOPE=global ./scripts/bench.sh
+SCAN_ROOT=~/Code SCAN_SCOPE=projects ./scripts/bench.sh
+```
+
+## Release verification
+
+Release DMGs are built by GitHub Actions. Each release lists:
+
+- **SHA-256** of the DMG — verify with `shasum -a 256 CleanX-<version>-Universal.dmg`
+- **Signature status** — Apple Developer ID + notarized, or explicitly unsigned
+
+An unsigned DMG will still launch (Gatekeeper may warn), so CI success alone does **not**
+mean the build is notarized. Check the signature status in the release notes and run
+`spctl -a -vv` / `codesign -dv --verbose=4` on the app before trusting it.
+
+## Development
 
 ```bash
 cargo test
 cargo clippy --all-targets -- -D warnings
 cargo fmt --check
+./scripts/coverage.sh
+./scripts/bench.sh
 ```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
+
+## License
+
+MIT. See [LICENSE](LICENSE).

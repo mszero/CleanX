@@ -4,6 +4,7 @@ use std::ffi::CString;
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom};
 use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 use crate::audit::AuditLog;
@@ -179,6 +180,7 @@ fn run_dedup(
                                 master_path: master.display().to_string(),
                                 target_path: target.display().to_string(),
                                 size_bytes: size,
+                                shared_master: true,
                             });
                             if let Some(log) = audit.as_mut() {
                                 let entry = AuditEntry {
@@ -229,25 +231,47 @@ fn dedup_within_home(
     Ok(report)
 }
 
+fn snapshot(path: &Path) -> Result<(u64, u64, i64, i64)> {
+    let meta = fs::metadata(path).with_context(|| format!("无法读取 {}", path.display()))?;
+    Ok((meta.dev(), meta.ino(), meta.len() as i64, meta.mtime()))
+}
+
 fn apply_clone(master: &Path, target: &Path, dry_run: bool) -> Result<()> {
     if dry_run {
         return Ok(());
     }
+    let before_target = snapshot(target)?;
+    let before_master = snapshot(master)?;
     let parent = target.parent().context("目标缺少上级目录")?;
-    let tmp = parent.join(format!(
-        ".{}.apfs-clone",
+    let unique = format!(
+        ".{}.{}.{}.apfs-clone",
         target
             .file_name()
             .and_then(|name| name.to_str())
-            .unwrap_or("model")
-    ));
-    if tmp.exists() {
-        fs::remove_file(&tmp)?;
-    }
+            .unwrap_or("model"),
+        std::process::id(),
+        crate::session::now_unix_nanos()
+    );
+    let tmp = parent.join(unique);
     apfs_clonefile(master, &tmp)?;
     if let Err(error) = fs::rename(&tmp, target) {
         let _ = fs::remove_file(&tmp);
         return Err(error.into());
+    }
+    let after_master = snapshot(master)?;
+    if after_master != before_master {
+        return Err(anyhow::anyhow!(
+            "基准文件在克隆过程中发生变化，已放弃: {}",
+            master.display()
+        ));
+    }
+    let after_target = snapshot(target)?;
+    if after_target.2 != before_target.2 {
+        return Err(anyhow::anyhow!(
+            "克隆后目标大小异常（{} -> {}），已放弃",
+            before_target.2,
+            after_target.2
+        ));
     }
     Ok(())
 }

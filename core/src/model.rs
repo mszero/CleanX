@@ -157,6 +157,10 @@ pub struct TrashResult {
     pub source: String,
     pub session_id: String,
     pub undo_hint: String,
+    #[serde(default)]
+    pub audit_broken: bool,
+    #[serde(default)]
+    pub warnings: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -190,6 +194,8 @@ pub struct DedupAction {
     pub master_path: String,
     pub target_path: String,
     pub size_bytes: u64,
+    #[serde(default)]
+    pub shared_master: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -202,6 +208,12 @@ pub struct DedupReport {
     pub reclaimed_mb: f64,
     pub actions: Vec<DedupAction>,
     pub failed: Vec<FailedItem>,
+    #[serde(default)]
+    pub reference_bytes: u64,
+    #[serde(default)]
+    pub reference_mb: f64,
+    #[serde(default)]
+    pub warnings: Vec<String>,
 }
 
 impl DedupReport {
@@ -215,12 +227,27 @@ impl DedupReport {
             reclaimed_mb: 0.0,
             actions: Vec::new(),
             failed: Vec::new(),
+            reference_bytes: 0,
+            reference_mb: 0.0,
+            warnings: Vec::new(),
         }
     }
 
     pub fn finalize(&mut self) {
         self.duplicate_files = self.actions.len() as u64;
-        self.reclaimed_bytes = self.actions.iter().map(|action| action.size_bytes).sum();
+        let logical: u64 = self.actions.iter().map(|action| action.size_bytes).sum();
+        self.reference_bytes = logical;
+        self.reference_mb = bytes_to_mb(logical);
+        self.reclaimed_bytes = if self.dry_run {
+            0
+        } else {
+            self.actions.iter().map(|action| action.size_bytes).sum()
+        };
         self.reclaimed_mb = bytes_to_mb(self.reclaimed_bytes);
+        if !self.actions.is_empty() {
+            self.warnings.push(
+                "克隆文件与基准文件共享 APFS 数据块，释放空间按磁盘实际可用空间为准".to_string(),
+            );
+        }
     }
 }

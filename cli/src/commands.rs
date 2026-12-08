@@ -121,12 +121,17 @@ pub fn format_dedup(report: &cleanx_core::DedupReport) -> String {
     } else {
         "已执行"
     };
+    let theoretical = if report.reference_bytes > 0 {
+        report.reference_bytes
+    } else {
+        report.reclaimed_bytes
+    };
     out.push_str(&format!(
-        "{}：扫描 {} 个模型文件，发现 {} 组疑似重复，释放 {}\n",
+        "{}：扫描 {} 个模型文件，发现 {} 组疑似重复，理论可省 {}\n",
         mode,
         report.scanned_files,
         report.candidate_groups,
-        human_size(report.reclaimed_bytes)
+        human_size(theoretical)
     ));
     for action in report.actions.iter().take(50) {
         out.push_str(&format!(
@@ -136,6 +141,15 @@ pub fn format_dedup(report: &cleanx_core::DedupReport) -> String {
     }
     for failed in &report.failed {
         out.push_str(&format!("  失败 {}: {}\n", failed.path, failed.reason));
+    }
+    for warning in &report.warnings {
+        out.push_str(&format!("提示: {warning}\n"));
+    }
+    if !report.dry_run {
+        out.push_str(&format!(
+            "\n已执行合并 {} 个文件（克隆共享数据块，实际回收以系统可用空间为准）。\n",
+            report.duplicate_files
+        ));
     }
     if report.dry_run && !report.actions.is_empty() {
         out.push_str("\n使用 --apply 执行无损合并。\n");

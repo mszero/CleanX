@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 安全问题
+    url: https://github.com/mszero/CleanX/security/advisories/new
+    about: 请私下报告，不要公开 Issue
+  - name: 使用讨论
+    url: https://github.com/mszero/CleanX/discussions
+    about: 使用、配置与经验交流

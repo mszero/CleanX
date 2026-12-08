@@ -59,6 +59,22 @@ struct CleanXReceiptView: View {
             }
             .frame(maxHeight: 260)
 
+            if result.auditBroken {
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(Theme.warn)
+                    Text("审计日志不可写，部分或全部操作已被中止。")
+                        .font(.caption)
+                        .foregroundStyle(Theme.warn)
+                }
+            }
+
+            ForEach(Array(result.warnings.enumerated()), id: \.offset) { _, warning in
+                Text(warning)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
             HStack(spacing: 8) {
                 Image(systemName: "arrow.uturn.backward.circle")
                     .foregroundStyle(.secondary)

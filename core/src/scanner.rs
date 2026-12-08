@@ -9,7 +9,7 @@ use crate::estimator::{
     ecosystem_hint, estimate_ecosystem_rebuild, estimate_rule_rebuild, human_mb,
 };
 use crate::model::{bytes_to_mb, Category, CleanableItem, ScanReport, Scope};
-use crate::paths::{expand_home, home_dir, is_strictly_within, normalize_lexical};
+use crate::paths::{expand_home, home_dir, is_within, normalize_lexical};
 use crate::rules::{ProjectPurgeRules, Rule, Ruleset};
 use crate::session::{now_rfc3339, ScanSession};
 use crate::size::{dir_age_in_days, dir_size, newest_mtime};
@@ -199,10 +199,7 @@ fn collect_scan_roots(
     roots.sort_by_key(|path| path.components().count());
     let mut unique: Vec<PathBuf> = Vec::new();
     for root in roots {
-        if unique
-            .iter()
-            .any(|existing| is_strictly_within(&root, existing))
-        {
+        if unique.iter().any(|existing| is_within(&root, existing)) {
             continue;
         }
         unique.push(root);
@@ -321,5 +318,116 @@ fn project_item(input: ProjectArtifact<'_>) -> CleanableItem {
         age_days: Some(age_days),
         default_selected: stale && risk.is_safe(),
         ecosystem: Some(ecosystem.to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use std::io::Write;
+
+    fn write(path: &Path, body: &[u8]) {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).unwrap();
+        }
+        let mut file = fs::File::create(path).unwrap();
+        file.write_all(body).unwrap();
+    }
+
+    fn seed_home(home: &Path) {
+        write(&home.join(".npm/_cacache/blob"), b"npm");
+        write(&home.join("Library/Caches/Homebrew/pkg.bin"), b"brew");
+        write(&home.join(".codex/sessions/s1.jsonl"), b"{}");
+        fs::create_dir_all(home.join("proj/node_modules/dep")).unwrap();
+        write(&home.join("proj/package.json"), b"{}");
+        write(&home.join("proj/node_modules/dep/index.js"), b"x");
+        fs::create_dir_all(home.join("rustproj/target/debug")).unwrap();
+        write(&home.join("rustproj/Cargo.toml"), b"[package]");
+        write(&home.join("rustproj/target/debug/app"), b"bin");
+    }
+
+    #[test]
+    fn global_scan_finds_known_caches() {
+        let home = tempfile::tempdir().unwrap();
+        seed_home(home.path());
+        let report = run_scan(home.path(), Scope::Global, &[]).unwrap();
+        let paths: Vec<&str> = report.items.iter().map(|item| item.path.as_str()).collect();
+        assert!(paths.iter().any(|path| path.ends_with(".npm/_cacache")));
+        assert!(paths
+            .iter()
+            .any(|path| path.ends_with("Library/Caches/Homebrew")));
+        assert!(report.session_id.len() > 8);
+        assert!(report.items.iter().all(|item| !item.id.is_empty()));
+    }
+
+    #[test]
+    fn project_scan_requires_marker_and_reports_age() {
+        let home = tempfile::tempdir().unwrap();
+        seed_home(home.path());
+        fs::create_dir_all(home.path().join("not-a-project/target")).unwrap();
+        write(&home.path().join("not-a-project/target/junk"), b"1");
+        let report = run_scan(home.path(), Scope::Projects, &[home.path().to_path_buf()]).unwrap();
+        let paths: Vec<&str> = report.items.iter().map(|item| item.path.as_str()).collect();
+        assert!(paths.iter().any(|path| path.ends_with("proj/node_modules")));
+        assert!(paths.iter().any(|path| path.ends_with("rustproj/target")));
+        assert!(!paths.iter().any(|path| path.contains("not-a-project")));
+        assert!(report
+            .items
+            .iter()
+            .all(|item| item.category == Category::Projects));
+    }
+
+    #[test]
+    fn project_scan_skips_fresh_artifacts_by_default() {
+        let home = tempfile::tempdir().unwrap();
+        seed_home(home.path());
+        let report = run_scan(home.path(), Scope::Projects, &[home.path().to_path_buf()]).unwrap();
+        let node_modules = report
+            .items
+            .iter()
+            .find(|item| item.path.ends_with("proj/node_modules"))
+            .unwrap();
+        assert!(
+            !node_modules.default_selected,
+            "刚创建的项目产物不应默认勾选"
+        );
+    }
+
+    #[test]
+    fn settings_roots_are_expanded_and_deduplicated() {
+        let home = tempfile::tempdir().unwrap();
+        fs::create_dir_all(home.path().join("a/b")).unwrap();
+        let roots = collect_scan_roots(
+            &crate::rules::Ruleset::embedded()
+                .unwrap()
+                .project_purge_rules,
+            home.path(),
+            &[
+                PathBuf::from("a"),
+                home.path().join("a"),
+                home.path().join("a/b"),
+            ],
+        );
+        assert_eq!(roots.len(), 1, "嵌套根目录应被折叠");
+    }
+
+    #[test]
+    fn scan_writes_session_for_cleanup() {
+        let home = tempfile::tempdir().unwrap();
+        seed_home(home.path());
+        let report = run_scan(home.path(), Scope::Global, &[]).unwrap();
+        let session = crate::session::ScanSession::load(home.path())
+            .unwrap()
+            .unwrap();
+        assert_eq!(session.session_id, report.session_id);
+        assert_eq!(session.items.len(), report.items.len());
+    }
+
+    #[test]
+    fn missing_paths_are_not_reported() {
+        let home = tempfile::tempdir().unwrap();
+        let report = run_scan(home.path(), Scope::Global, &[]).unwrap();
+        assert!(report.items.is_empty());
     }
 }

@@ -343,6 +343,8 @@ impl Server {
                     })).collect::<Vec<_>>(),
                     "reclaimed_mb": result.reclaimed_mb,
                     "undo_hint": result.undo_hint,
+                    "audit_broken": result.audit_broken,
+                    "warnings": result.warnings,
                     "audit_log": audit::audit_path(&home).display().to_string(),
                 }))
             }
@@ -494,6 +496,8 @@ impl Server {
             })).collect::<Vec<_>>(),
             "failed": result.failed,
             "undo_hint": result.undo_hint,
+            "audit_broken": result.audit_broken,
+            "warnings": result.warnings,
         }))
     }
 

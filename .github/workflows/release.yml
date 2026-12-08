@@ -82,6 +82,21 @@ jobs:
           path: ${{ steps.dmg.outputs.path }}
           retention-days: 14
 
+      - name: Read checksum
+        id: checksum
+        run: |
+          {
+            echo "body<<EOF"
+            echo "## 下载校验"
+            echo
+            echo '```'
+            cat build/checksum.txt
+            echo '```'
+            echo
+            echo "签名与公证状态见上方校验信息；未签名的构建不会通过 Apple 公证。"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Create GitHub Release
         if: github.event_name == 'push' || inputs.dry_run == false
         uses: softprops/action-gh-release@v2
@@ -89,4 +104,5 @@ jobs:
           files: ${{ steps.dmg.outputs.path }}
           tag_name: v${{ steps.version.outputs.value }}
           name: CleanX v${{ steps.version.outputs.value }}
+          body: ${{ steps.checksum.outputs.body }}
           generate_release_notes: true

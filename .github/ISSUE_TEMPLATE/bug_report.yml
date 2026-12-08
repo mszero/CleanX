@@ -1,0 +1,55 @@
+name: Bug report
+description: 报告功能缺陷
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **安全问题请勿在此提交**，请按 [SECURITY.md](https://github.com/mszero/CleanX/blob/main/SECURITY.md) 私下报告。
+  - type: input
+    id: version
+    attributes:
+      label: CleanX 版本
+      description: "`cleanx version` 的输出，或应用「关于」里的版本"
+      placeholder: "cleanx 0.9.4"
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS 版本
+      placeholder: "macOS 15.2 (24C101)"
+    validations:
+      required: true
+  - type: dropdown
+    id: surface
+    attributes:
+      label: 出问题的界面
+      options:
+        - 桌面端
+        - CLI
+        - MCP Server
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. 打开 …
+        2. 点击 …
+        3. 出现 …
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望行为
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志或截图
+      description: "可附 `~/.cleanx/audit.jsonl` 相关片段（注意脱敏路径）"
+      render: shell

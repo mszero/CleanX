@@ -264,7 +264,9 @@ final class CleanXViewModel {
                     reclaimedMb: Double(moved.reduce(0) { $0 + $1.sizeBytes }) / 1_048_576.0,
                     source: "AUTO",
                     sessionId: "",
-                    undoHint: result.undoHint ?? "所有项目已移至废纸篓。"
+                    undoHint: result.undoHint ?? "所有项目已移至废纸篓。",
+                    auditBroken: false,
+                    warnings: []
                 )
                 statusLine = "自动清理完成"
             } else {

@@ -139,7 +139,7 @@ struct IntegrationsView: View {
                     HStack(spacing: 20) {
                         stat("模型文件", "\(report.scannedFiles)")
                         stat("疑似重复组", "\(report.candidateGroups)")
-                        stat(report.dryRun ? "可释放" : "已释放", report.reclaimedLabel)
+                        stat(report.dryRun ? "理论可省" : "已合并", report.referenceLabel)
                     }
                     ForEach(report.actions.prefix(5)) { action in
                         HStack(spacing: 8) {
@@ -151,6 +151,11 @@ struct IntegrationsView: View {
                                 .lineLimit(1)
                                 .truncationMode(.middle)
                         }
+                    }
+                    ForEach(Array(report.warnings.enumerated()), id: \.offset) { _, warning in
+                        Text(warning)
+                            .font(.system(size: 9.5))
+                            .foregroundStyle(.secondary)
                     }
                     if report.dryRun && !report.actions.isEmpty {
                         Button("执行无损合并") {

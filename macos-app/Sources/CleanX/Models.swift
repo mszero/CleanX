@@ -204,6 +204,8 @@ struct TrashResult: Codable, Identifiable {
     let source: String
     let sessionId: String
     let undoHint: String
+    let auditBroken: Bool
+    let warnings: [String]
 
     var reclaimedLabel: String { ByteFormat.string(reclaimedBytes) }
 }
@@ -212,6 +214,7 @@ struct DedupAction: Codable, Identifiable {
     let masterPath: String
     let targetPath: String
     let sizeBytes: UInt64
+    let sharedMaster: Bool
 
     var id: String { targetPath }
 }
@@ -225,8 +228,12 @@ struct DedupReport: Codable {
     let reclaimedMb: Double
     let actions: [DedupAction]
     let failed: [FailedItem]
+    let referenceBytes: UInt64
+    let referenceMb: Double
+    let warnings: [String]
 
     var reclaimedLabel: String { ByteFormat.string(reclaimedBytes) }
+    var referenceLabel: String { ByteFormat.string(referenceBytes > 0 ? referenceBytes : reclaimedBytes) }
 }
 
 struct AuditEntry: Codable, Identifiable {

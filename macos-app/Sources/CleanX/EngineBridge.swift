@@ -30,6 +30,8 @@ struct AutoCleanPayload: Decodable {
     let moved: [MovedItem]?
     let failed: [FailedItem]?
     let undoHint: String?
+    let auditBroken: Bool?
+    let warnings: [String]?
 }
 
 struct AutoCleanCandidate: Decodable, Identifiable {

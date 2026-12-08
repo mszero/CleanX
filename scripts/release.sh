@@ -70,4 +70,13 @@ else
 fi
 
 echo "发布包已就绪: ${DMG_PATH}"
+
+DMG_SHA=$(shasum -a 256 "${DMG_PATH}" | awk '{print $1}')
+printf 'SHA-256: %s\n' "${DMG_SHA}" | tee "${BUILD_DIR}/checksum.txt"
+
+if [ -n "${SIGN_IDENTITY}" ]; then
+  printf 'Signature: Apple Developer ID, notarized with Apple\n' >> "${BUILD_DIR}/checksum.txt"
+else
+  printf 'Signature: unsigned (no Apple Developer ID configured)\n' >> "${BUILD_DIR}/checksum.txt"
+fi
 printf '%s\n' "${DMG_PATH}" > "${BUILD_DIR}/dmg-path.txt"
