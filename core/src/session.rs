@@ -173,8 +173,39 @@ pub fn now_unix_nanos() -> u128 {
         .unwrap_or(0)
 }
 
+/// RFC 3339 UTC timestamp with millisecond precision.
+///
+/// Implemented directly on `SystemTime` so the crate tree does not need a
+/// calendar library for a single formatting call.
 pub fn now_rfc3339() -> String {
-    chrono::Utc::now().to_rfc3339()
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default();
+    let secs = now.as_secs();
+    let millis = now.subsec_millis();
+    let days = (secs / 86_400) as i64;
+    let seconds_of_day = secs % 86_400;
+    let (year, month, day) = civil_from_days(days);
+    format!(
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{millis:03}Z",
+        seconds_of_day / 3600,
+        (seconds_of_day % 3600) / 60,
+        seconds_of_day % 60
+    )
+}
+
+/// Howard Hinnant's days-to-civil conversion, valid for the Gregorian calendar.
+fn civil_from_days(days: i64) -> (i64, u32, u32) {
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe as i64 + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    (if month <= 2 { y + 1 } else { y }, month, day)
 }
 
 #[cfg(test)]
@@ -221,5 +252,30 @@ mod legacy_tests {
         for id in ["a", "b", "c"] {
             assert!(ScanSession::require(home.path(), Some(id)).is_ok());
         }
+    }
+}
+
+#[cfg(test)]
+mod timestamp_tests {
+    use super::*;
+
+    #[test]
+    fn civil_dates_match_known_values() {
+        assert_eq!(civil_from_days(0), (1970, 1, 1));
+        assert_eq!(civil_from_days(19_723), (2024, 1, 1));
+        assert_eq!(civil_from_days(20_454), (2026, 1, 1));
+        // 2028 is a leap year.
+        assert_eq!(civil_from_days(21_243), (2028, 2, 29));
+        assert_eq!(civil_from_days(21_246), (2028, 3, 3));
+    }
+
+    #[test]
+    fn rfc3339_shape_is_stable() {
+        let now = now_rfc3339();
+        assert_eq!(now.len(), 24, "形如 2026-01-01T00:00:00.000Z");
+        assert!(now.ends_with('Z'));
+        assert_eq!(&now[4..5], "-");
+        assert_eq!(&now[10..11], "T");
+        assert_eq!(&now[19..20], ".");
     }
 }

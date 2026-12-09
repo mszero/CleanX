@@ -7,6 +7,9 @@
 
 ### Security
 
+- 移除 `chrono`（RUSTSEC-2026-0543 标记为不再维护），时间戳直接在 `SystemTime` 上实现。
+- 升级 `serde_json` 至 1.0.157，修复 RUSTSEC-2026-0649 与 RUSTSEC-2026-0650。
+- 新增 `cargo deny` 与 CodeQL 检查。
 - 批准令牌消费改为 `RENAME_EXCL` 原子认领，并发场景下只有一个调用方成功；令牌格式与
   存取位置校验加强。
 - 令牌绑定执行参数摘要，批准后无法通过修改 `min_mb` 等参数扩大范围。

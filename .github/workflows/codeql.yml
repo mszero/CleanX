@@ -1,0 +1,52 @@
+name: CodeQL
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "17 4 * * 1"
+
+permissions:
+  contents: read
+  security-events: write
+  actions: read
+
+jobs:
+  analyze:
+    name: Analyze ${{ matrix.language }}
+    runs-on: macos-15
+    timeout-minutes: 90
+
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [swift, rust]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v3
+        with:
+          languages: ${{ matrix.language }}
+          queries: security-and-quality
+
+      - name: Build Swift
+        if: matrix.language == 'swift'
+        run: |
+          ./scripts/configure-version.sh
+          ./scripts/build.sh --bin cleanx
+          xcodebuild -project macos-app/CleanX.xcodeproj -scheme CleanX \
+            -configuration Debug -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO build
+
+      - name: Build Rust
+        if: matrix.language == 'rust'
+        run: cargo build --workspace
+
+      - name: Perform CodeQL analysis
+        uses: github/codeql-action/analyze@v3
+        with:
+          category: /language:${{ matrix.language }}

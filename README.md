@@ -168,6 +168,12 @@ python3 -I scripts/extract-strings.py   # collect new Chinese literals
 python3 -I scripts/check-localization.py # CI blocks untranslated strings
 ```
 
+## Supply chain
+
+`cargo deny` runs in CI and checks advisories, licenses, bans and sources (`deny.toml`).
+CodeQL analyses both Swift and Rust on every push and weekly. The dependency audit
+found and removed `chrono` (unmaintained) and upgraded `serde_json` past two advisories.
+
 ## Development
 
 ```bash
