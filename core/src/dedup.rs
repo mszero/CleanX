@@ -5,6 +5,7 @@ use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom};
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use crate::audit::AuditLog;
 use crate::model::{bytes_to_mb, DedupAction, DedupReport, FailedItem};
@@ -187,7 +188,8 @@ fn run_dedup(
                 continue;
             }
             for item in group {
-                by_hash.entry(item.hash).or_default().push(item);
+                let digest = item.digest()?;
+                by_hash.entry(digest).or_default().push(item);
             }
         }
 
@@ -293,7 +295,9 @@ fn file_hash(path: &Path) -> Result<[u8; 32]> {
 struct Guarded {
     path: PathBuf,
     identity: FileIdentity,
-    hash: [u8; 32],
+    /// Full-content digest, computed lazily: only files that survive the size and
+    /// sample-hash filters need it. Large model files are expensive to hash twice.
+    hash: OnceLock<[u8; 32]>,
     size: u64,
 }
 
@@ -303,11 +307,10 @@ impl Guarded {
         if target.identity.is_directory() {
             bail!("模型去重只支持普通文件: {}", path.display());
         }
-        let hash = file_hash(&target.real)?;
         Ok(Guarded {
             path: target.real,
             identity: target.identity,
-            hash,
+            hash: OnceLock::new(),
             size: target.size_bytes,
         })
     }
@@ -320,9 +323,22 @@ impl Guarded {
         Ok(())
     }
 
-    fn verify_content(&self) -> Result<()> {
+    fn digest(&self) -> Result<[u8; 32]> {
+        if let Some(hash) = self.hash.get() {
+            return Ok(*hash);
+        }
         let hash = file_hash(&self.path)?;
-        if hash != self.hash {
+        let _ = self.hash.set(hash);
+        Ok(hash)
+    }
+
+    fn verify_content(&self) -> Result<()> {
+        let expected = *self
+            .hash
+            .get()
+            .context("内部错误：在计算摘要前进行了内容校验")?;
+        let hash = file_hash(&self.path)?;
+        if hash != expected {
             bail!("文件内容在操作过程中发生变化: {}", self.path.display());
         }
         Ok(())
@@ -339,7 +355,7 @@ fn stage_clone(master: &Guarded, target: &Guarded) -> Result<PathBuf> {
         bail!("克隆文件大小与基准不一致，已放弃");
     }
     let staged_hash = file_hash(&temp)?;
-    if staged_hash != master.hash {
+    if staged_hash != master.digest()? {
         let _ = fs::remove_file(&temp);
         bail!("克隆文件内容与基准不一致，已放弃");
     }
@@ -368,7 +384,7 @@ fn commit_swap(master: &Guarded, target: &Guarded, staged: &Path) -> Result<()> 
     }
 
     let installed_hash = file_hash(&target.path)?;
-    if installed_hash != master.hash {
+    if installed_hash != master.digest()? {
         fs::rename(&backup, &target.path).ok();
         bail!("替换后内容与基准不一致，已恢复备份");
     }

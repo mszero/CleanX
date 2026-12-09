@@ -17,7 +17,7 @@ pub fn dir_size(path: &Path) -> u64 {
     WalkDir::new(path)
         .skip_hidden(false)
         .follow_links(false)
-        .parallelism(jwalk::Parallelism::RayonNewPool(0))
+        .parallelism(crate::pool::parallelism())
         .into_iter()
         .filter_map(|entry| entry.ok())
         .filter_map(|entry| entry.metadata().ok())

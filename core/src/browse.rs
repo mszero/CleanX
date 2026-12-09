@@ -68,7 +68,7 @@ fn walk_totals(root: &Path, totals: &mut Totals) {
     let walker = jwalk::WalkDir::new(root)
         .skip_hidden(false)
         .follow_links(false)
-        .parallelism(jwalk::Parallelism::RayonNewPool(0));
+        .parallelism(crate::pool::parallelism());
     for entry in walker.into_iter().flatten() {
         if entry.depth() == 0 {
             continue;

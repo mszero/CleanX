@@ -144,14 +144,24 @@ fn run(raw: Vec<String>) -> Result<()> {
                     }
                 }
             }
-            args::ApproveAction::Issue { operation, targets } => {
+            args::ApproveAction::Issue {
+                operation,
+                targets,
+                scope,
+            } => {
                 let parsed = cleanx_core::approval::Operation::parse(operation)
                     .ok_or_else(|| anyhow::anyhow!("未知操作类型: {operation}"))?;
                 if targets.is_empty() {
                     anyhow::bail!("必须通过 --targets 指定批准的目标");
                 }
                 let home = cleanx_core::paths::home_dir()?;
-                let request = cleanx_core::approval::issue(&home, parsed, targets, "CLI")?;
+                let request = cleanx_core::approval::issue_with_scope(
+                    &home,
+                    parsed,
+                    targets,
+                    "CLI",
+                    scope.as_deref(),
+                )?;
                 if approve.json {
                     println!("{}", serde_json::to_string_pretty(&request)?);
                 } else {

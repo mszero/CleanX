@@ -90,6 +90,7 @@ pub enum ApproveAction {
     Issue {
         operation: String,
         targets: Vec<String>,
+        scope: Option<String>,
     },
     List,
 }
@@ -143,7 +144,7 @@ pub fn usage() -> String {
   cleanx storage [--json]
   cleanx usage [--path <目录>] [--json]
   cleanx browse [--path <目录>] [--json]
-  cleanx approve --operation trash|uninstall|dedup|startup|auto_clean|settings --targets <目标,目标> [--json]
+  cleanx approve --operation trash|uninstall|dedup|startup|auto_clean|settings --targets <目标,目标> [--scope-detail <参数>] [--json]
   cleanx approve --list [--json]
   cleanx apps [--json]
   cleanx apps uninstall --ids <ID,ID,...> [--json]
@@ -404,10 +405,12 @@ fn parse_approve(args: &[String]) -> Result<ApproveArgs> {
     let mut targets = Vec::new();
     let mut list = false;
     let mut json = false;
+    let mut scope = None;
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         match arg.as_str() {
             "--operation" => operation = Some(next_value(&mut iter, "--operation")?),
+            "--scope-detail" => scope = Some(next_value(&mut iter, "--scope-detail")?),
             "--targets" | "--target" => {
                 let raw = next_value(&mut iter, "--targets")?;
                 targets.extend(
@@ -427,6 +430,7 @@ fn parse_approve(args: &[String]) -> Result<ApproveArgs> {
         ApproveAction::Issue {
             operation: operation.ok_or_else(|| anyhow::anyhow!("必须提供 --operation"))?,
             targets,
+            scope,
         }
     };
     Ok(ApproveArgs { action, json })

@@ -263,6 +263,8 @@ final class CleanXViewModel {
                     failed: result.failed ?? [],
                     reclaimedBytes: moved.reduce(0) { $0 + $1.sizeBytes },
                     reclaimedMb: Double(moved.reduce(0) { $0 + $1.sizeBytes }) / 1_048_576.0,
+                    trashBytes: moved.reduce(0) { $0 + $1.sizeBytes },
+                    trashMb: Double(moved.reduce(0) { $0 + $1.sizeBytes }) / 1_048_576.0,
                     source: "AUTO",
                     sessionId: "",
                     undoHint: result.undoHint ?? L("所有项目已移至废纸篓。"),

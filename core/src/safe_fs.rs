@@ -250,52 +250,50 @@ pub fn rename_into_trash(parent: &ParentDir, name: &str, trash_dir: &Path) -> Re
     use std::ffi::CString;
 
     let trash = ParentDir::open_path(trash_dir)?;
-    let mut target_name = name.to_string();
-    let mut attempt = 0;
-    loop {
-        // renameat overwrites an existing destination on APFS, so the name must be
-        // verified free *through the pinned descriptor* before the move.
-        if identity_at(trash.raw(), &target_name).is_ok() {
-            attempt += 1;
-            if attempt > 32 {
-                bail!("废纸篓中同名条目过多，无法生成唯一名称: {name}");
-            }
-            let nanos = crate::session::now_unix_nanos();
-            target_name = if attempt == 1 {
-                format!("{name} {nanos}")
-            } else {
-                format!("{name} {nanos}-{attempt}")
-            };
-            continue;
-        }
+    let c_name = CString::new(name)?;
+    let mut attempt = 0u32;
 
-        let c_name = CString::new(name)?;
+    loop {
+        let target_name = if attempt == 0 {
+            name.to_string()
+        } else {
+            format!("{} {}-{attempt}", name, crate::session::now_unix_nanos())
+        };
         let c_target = CString::new(target_name.as_str())?;
+
+        // RENAME_EXCL makes "destination must not exist" part of the same atomic
+        // operation as the move, so there is no check-then-act window in the trash.
         let rc = unsafe {
-            libc::renameat(
+            libc::renameatx_np(
                 parent.raw(),
                 c_name.as_ptr(),
                 trash.raw(),
                 c_target.as_ptr(),
+                libc::RENAME_EXCL,
             )
         };
         if rc == 0 {
             return Ok(());
         }
+
         let error = std::io::Error::last_os_error();
         match error.raw_os_error() {
             Some(libc::EEXIST) if attempt < 32 => {
                 attempt += 1;
-                let nanos = crate::session::now_unix_nanos();
-                target_name = format!("{name} {nanos}");
             }
-            Some(libc::EXDEV) => {
+            Some(libc::ENOTSUP) | Some(libc::EINVAL) => {
+                // The filesystem cannot express an exclusive rename; fail rather
+                // than silently fall back to an overwriting move.
                 bail!(
-                    "目标与废纸篓不在同一卷，无法原子移入废纸篓: {}",
+                    "该文件系统不支持原子不覆盖重命名，已拒绝移动: {}",
                     parent.path.display()
                 )
             }
-            _ => bail!("renameat 失败: {error}"),
+            Some(libc::EXDEV) => bail!(
+                "目标与废纸篓不在同一卷，无法原子移入废纸篓: {}",
+                parent.path.display()
+            ),
+            _ => bail!("renameatx_np 失败: {error}"),
         }
     }
 }

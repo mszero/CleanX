@@ -344,6 +344,7 @@ impl Server {
                         "reason": item.reason,
                     })).collect::<Vec<_>>(),
                     "reclaimed_mb": result.reclaimed_mb,
+                    "trash_mb": result.trash_mb,
                     "undo_hint": result.undo_hint,
                     "audit_broken": result.audit_broken,
                     "warnings": result.warnings,
@@ -369,12 +370,18 @@ impl Server {
             .get("dry_run")
             .and_then(Value::as_bool)
             .unwrap_or(true);
-        let min_bytes = arguments
+        let min_mb = arguments
             .get("min_mb")
             .and_then(Value::as_u64)
-            .unwrap_or(500)
-            .saturating_mul(1_048_576)
-            .max(1);
+            .unwrap_or(500);
+        if min_mb == 0 || min_mb > 1_000_000 {
+            return Err(response_error(
+                -32602,
+                "min_mb 必须在 1 到 1,000,000 之间".to_string(),
+                None,
+            ));
+        }
+        let min_bytes = min_mb.saturating_mul(1_048_576).max(1);
         if !dry_run {
             // Only directories that actually exist can produce work, so approval is
             // bound to those rather than to every configured default path.
@@ -383,7 +390,14 @@ impl Server {
                 .filter(|dir| dir.is_dir())
                 .map(|dir| dir.display().to_string())
                 .collect();
-            require_approval(&home, arguments, Operation::Dedup, &targets)?;
+            let scope = format!("min_mb={min_bytes}");
+            require_approval_with_scope(
+                &home,
+                arguments,
+                Operation::Dedup,
+                &targets,
+                Some(&scope),
+            )?;
         }
         match cleanx_core::deduplicate_models_apfs_with_threshold(
             &dirs,
@@ -446,6 +460,13 @@ impl Server {
                 };
             }
             if let Some(value) = arguments.get("threshold_value").and_then(Value::as_u64) {
+                if value == 0 || value > 3650 {
+                    return Err(response_error(
+                        -32602,
+                        "threshold_value 必须在 1 到 3650 之间".to_string(),
+                        None,
+                    ));
+                }
                 policy.threshold_value = value as u32;
             }
             if let Some(unit) = arguments.get("threshold_unit").and_then(Value::as_str) {
@@ -456,6 +477,13 @@ impl Server {
                 };
             }
             if let Some(value) = arguments.get("min_size_mb").and_then(Value::as_u64) {
+                if value > 1_000_000 {
+                    return Err(response_error(
+                        -32602,
+                        "min_size_mb 不能超过 1,000,000".to_string(),
+                        None,
+                    ));
+                }
                 policy.min_size_mb = value;
             }
         }
@@ -613,7 +641,14 @@ impl Server {
             .and_then(Value::as_bool)
             .unwrap_or(true);
         if !dry_run {
-            require_approval(&home, arguments, Operation::Uninstall, &ids)?;
+            let scope = format!("dry_run=false;apps={}", ids.len());
+            require_approval_with_scope(
+                &home,
+                arguments,
+                Operation::Uninstall,
+                &ids,
+                Some(&scope),
+            )?;
         }
         let session = cleanx_core::apps::scan_home(&home).map_err(internal)?;
         let dry_run = arguments
@@ -660,7 +695,14 @@ impl Server {
             .get("enabled")
             .and_then(Value::as_bool)
             .unwrap_or(false);
-        require_approval(&home, arguments, Operation::Startup, &[item_id.to_string()])?;
+        let scope = format!("enabled={enabled}");
+        require_approval_with_scope(
+            &home,
+            arguments,
+            Operation::Startup,
+            &[item_id.to_string()],
+            Some(&scope),
+        )?;
         let message = cleanx_core::apps::set_startup_enabled(&home, item_id, enabled, "MCP_AGENT")
             .map_err(internal)?;
         Ok(json!({ "message": message, "item_id": item_id, "enabled": enabled }))
@@ -682,6 +724,16 @@ fn require_approval(
     operation: Operation,
     targets: &[String],
 ) -> Result<(), ErrorBody> {
+    require_approval_with_scope(home, arguments, operation, targets, None)
+}
+
+fn require_approval_with_scope(
+    home: &std::path::Path,
+    arguments: &Value,
+    operation: Operation,
+    targets: &[String],
+    scope: Option<&str>,
+) -> Result<(), ErrorBody> {
     let Some(token) = arguments.get("approval_token").and_then(Value::as_str) else {
         return Err(response_error(
             -32602,
@@ -692,7 +744,7 @@ fn require_approval(
             Some(json!({ "operation": operation.as_str(), "targets": targets })),
         ));
     };
-    approval::consume(home, token, operation, targets)
+    approval::consume_with_scope(home, token, operation, targets, scope)
         .map(|_| ())
         .map_err(|error| response_error(-32602, error.to_string(), None))
 }

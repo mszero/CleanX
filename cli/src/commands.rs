@@ -92,7 +92,7 @@ pub fn format_scan(report: &ScanReport) -> String {
 pub fn format_trash(result: &TrashResult) -> String {
     let mut out = String::new();
     out.push_str(&format!(
-        "已移入废纸篓 {} 项，释放 {}\n",
+        "已移入废纸篓 {} 项，共 {}（清空废纸篓后才会真正释放）\n",
         result.moved.len(),
         human_size(result.reclaimed_bytes)
     ));

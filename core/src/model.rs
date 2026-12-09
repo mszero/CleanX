@@ -152,8 +152,14 @@ pub fn bytes_to_mb(bytes: u64) -> f64 {
 pub struct TrashResult {
     pub moved: Vec<MovedItem>,
     pub failed: Vec<FailedItem>,
+    /// Bytes that left their original location. Items are in the Trash, not freed.
     pub reclaimed_bytes: u64,
     pub reclaimed_mb: f64,
+    /// Bytes the volume is expected to report as free once the Trash is emptied.
+    #[serde(default)]
+    pub trash_bytes: u64,
+    #[serde(default)]
+    pub trash_mb: f64,
     pub source: String,
     pub session_id: String,
     pub undo_hint: String,

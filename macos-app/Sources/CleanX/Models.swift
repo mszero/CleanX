@@ -201,6 +201,8 @@ struct TrashResult: Codable, Identifiable {
     let failed: [FailedItem]
     let reclaimedBytes: UInt64
     let reclaimedMb: Double
+    let trashBytes: UInt64
+    let trashMb: Double
     let source: String
     let sessionId: String
     let undoHint: String

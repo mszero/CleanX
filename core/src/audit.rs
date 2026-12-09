@@ -1,7 +1,8 @@
 use anyhow::{Context, Result};
 use serde::Serialize;
 use std::fs::{self, File, OpenOptions};
-use std::io::{BufRead, BufReader, Write};
+use std::io::Write;
+
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::PathBuf;
 
@@ -18,6 +19,26 @@ pub fn state_dir(home: &std::path::Path) -> PathBuf {
 
 pub fn audit_path(home: &std::path::Path) -> PathBuf {
     state_dir(home).join("audit.jsonl")
+}
+
+/// Cross-process lock so two `cleanx` invocations cannot interleave writes.
+fn audit_lock(home: &std::path::Path) -> Result<std::fs::File> {
+    use std::os::unix::fs::OpenOptionsExt;
+
+    let path = state_dir(home).join("audit.lock");
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let file = OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .mode(0o600)
+        .open(&path)
+        .with_context(|| format!("无法打开审计锁 {}", path.display()))?;
+    file.lock()
+        .with_context(|| format!("无法获取审计锁 {}", path.display()))?;
+    Ok(file)
 }
 
 pub struct AuditLog {
@@ -47,9 +68,12 @@ impl AuditLog {
     }
 
     fn write(&mut self, entry: &AuditEntry) -> Result<()> {
-        let line = serde_json::to_string(entry)?;
+        // Build the whole line first so concurrent writers cannot interleave a
+        // JSON object with another process's bytes inside a single record.
+        let mut line = serde_json::to_string(entry)?;
+        line.push('\n');
+        let _guard = audit_lock(&self.home)?;
         self.file.write_all(line.as_bytes())?;
-        self.file.write_all(b"\n")?;
         self.file.flush()?;
         self.file.sync_data()?;
         Ok(())
@@ -108,27 +132,61 @@ impl AuditLog {
     }
 }
 
+/// Reads the newest `limit` entries without loading the whole log.
+///
+/// The file is scanned backwards in fixed-size chunks so a long audit log costs
+/// the same as a short one, then the newest complete lines are parsed.
 pub fn read_audit(home: &std::path::Path, limit: usize) -> Result<Vec<AuditEntry>> {
+    use std::collections::VecDeque;
+    use std::io::{Read, Seek, SeekFrom};
+
     let path = audit_path(home);
-    if !path.exists() {
+    if !path.exists() || limit == 0 {
         return Ok(Vec::new());
     }
-    let file = File::open(&path)?;
-    let mut entries = Vec::new();
-    for line in BufReader::new(file).lines() {
-        let line = line?;
-        if line.trim().is_empty() {
-            continue;
+
+    let mut file = File::open(&path)?;
+    let total = file.metadata()?.len();
+    if total == 0 {
+        return Ok(Vec::new());
+    }
+
+    const CHUNK: u64 = 64 * 1024;
+    let mut cursor = total;
+    let mut pending: Vec<u8> = Vec::new();
+    let mut newest_first: VecDeque<AuditEntry> = VecDeque::new();
+
+    while cursor > 0 && newest_first.len() < limit {
+        let read_size = CHUNK.min(cursor);
+        cursor -= read_size;
+        file.seek(SeekFrom::Start(cursor))?;
+        let mut chunk = vec![0u8; read_size as usize];
+        file.read_exact(&mut chunk)?;
+        chunk.extend_from_slice(&pending);
+        pending.clear();
+
+        let mut segments: Vec<&[u8]> = chunk.split(|byte| *byte == b'\n').collect();
+        // At the start of the file the first segment is a whole line; otherwise it
+        // is the tail of a line that begins in an earlier chunk.
+        if cursor > 0 {
+            pending = segments[0].to_vec();
+            segments.remove(0);
         }
-        if let Ok(entry) = serde_json::from_str::<AuditEntry>(&line) {
-            entries.push(entry);
+
+        for line in segments.iter().rev() {
+            if newest_first.len() >= limit {
+                break;
+            }
+            if line.iter().all(|byte| byte.is_ascii_whitespace()) {
+                continue;
+            }
+            if let Ok(entry) = serde_json::from_slice::<AuditEntry>(line) {
+                newest_first.push_back(entry);
+            }
         }
     }
-    if entries.len() > limit {
-        entries = entries.split_off(entries.len() - limit);
-    }
-    entries.reverse();
-    Ok(entries)
+
+    Ok(newest_first.into_iter().collect())
 }
 
 pub fn write_json_atomic<T: Serialize>(path: &std::path::Path, value: &T) -> Result<()> {
@@ -184,5 +242,116 @@ mod tests {
 
         fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
         assert!(result.is_err());
+    }
+}
+
+#[cfg(test)]
+mod streaming_tests {
+    use super::*;
+
+    fn entry(index: usize) -> AuditEntry {
+        AuditEntry {
+            timestamp: format!("2026-01-01T00:00:{:02}Z", index % 60),
+            source: "TEST".into(),
+            action: "MOVE_TO_TRASH".into(),
+            target_path: format!("/tmp/file-{index}"),
+            rule_id: "test".into(),
+            reclaimed_bytes: index as u64,
+            session_id: "s".into(),
+            phase: PHASE_SUCCESS.into(),
+            operation_id: format!("op-{index}"),
+        }
+    }
+
+    #[test]
+    fn reads_newest_entries_from_a_large_log() {
+        let home = tempfile::tempdir().unwrap();
+        let dir = state_dir(home.path());
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = audit_path(home.path());
+
+        let mut body = String::new();
+        for i in 0..20_000 {
+            body.push_str(&serde_json::to_string(&entry(i)).unwrap());
+            body.push('\n');
+        }
+        std::fs::write(&path, body).unwrap();
+
+        let entries = read_audit(home.path(), 20).unwrap();
+        assert_eq!(entries.len(), 20);
+        assert_eq!(entries[0].operation_id, "op-19999", "最新一条应排在最前");
+        assert_eq!(entries[19].operation_id, "op-19980");
+    }
+
+    #[test]
+    fn handles_file_smaller_than_one_chunk() {
+        let home = tempfile::tempdir().unwrap();
+        let dir = state_dir(home.path());
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut body = String::new();
+        for i in 0..3 {
+            body.push_str(&serde_json::to_string(&entry(i)).unwrap());
+            body.push('\n');
+        }
+        std::fs::write(audit_path(home.path()), body).unwrap();
+
+        let entries = read_audit(home.path(), 10).unwrap();
+        assert_eq!(entries.len(), 3);
+        assert_eq!(entries[0].operation_id, "op-2");
+    }
+
+    #[test]
+    fn ignores_a_trailing_partial_line() {
+        let home = tempfile::tempdir().unwrap();
+        let dir = state_dir(home.path());
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut body = serde_json::to_string(&entry(1)).unwrap();
+        body.push('\n');
+        body.push_str("{\"timestamp\":\"broken");
+        std::fs::write(audit_path(home.path()), body).unwrap();
+
+        let entries = read_audit(home.path(), 10).unwrap();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].operation_id, "op-1");
+    }
+}
+
+#[cfg(test)]
+mod concurrency_tests {
+    use super::*;
+    use std::sync::Arc;
+
+    #[test]
+    fn concurrent_writers_produce_well_formed_lines() {
+        let home = Arc::new(tempfile::tempdir().unwrap());
+        let handles: Vec<_> = (0..8)
+            .map(|worker| {
+                let home = home.clone();
+                std::thread::spawn(move || {
+                    let mut log = AuditLog::open(home.path()).unwrap();
+                    for i in 0..25 {
+                        log.transition(
+                            "TEST",
+                            "MOVE_TO_TRASH",
+                            PHASE_SUCCESS,
+                            &format!("op-{worker}-{i}"),
+                            std::path::Path::new("/tmp/x"),
+                            i as u64,
+                        )
+                        .unwrap();
+                    }
+                })
+            })
+            .collect();
+        for handle in handles {
+            handle.join().unwrap();
+        }
+
+        let raw = std::fs::read_to_string(audit_path(home.path())).unwrap();
+        let lines: Vec<&str> = raw.lines().filter(|l| !l.trim().is_empty()).collect();
+        assert_eq!(lines.len(), 200, "每一条记录都必须完整写入");
+        for line in lines {
+            serde_json::from_str::<AuditEntry>(line).expect("每一行都应是合法 JSON");
+        }
     }
 }

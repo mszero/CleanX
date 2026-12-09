@@ -52,6 +52,10 @@ pub struct ApprovalRequest {
     pub issued_at: i64,
     pub expires_at: i64,
     pub source: String,
+    /// Optional digest of the execution parameters the user approved, so a token
+    /// cannot be reused with wider scope (for example a smaller size threshold).
+    #[serde(default)]
+    pub scope: Option<String>,
 }
 
 fn approval_dir(home: &Path) -> PathBuf {
@@ -68,6 +72,16 @@ pub fn issue(
     targets: &[String],
     source: &str,
 ) -> Result<ApprovalRequest> {
+    issue_with_scope(home, operation, targets, source, None)
+}
+
+pub fn issue_with_scope(
+    home: &Path,
+    operation: Operation,
+    targets: &[String],
+    source: &str,
+    scope: Option<&str>,
+) -> Result<ApprovalRequest> {
     let dir = approval_dir(home);
     fs::create_dir_all(&dir).with_context(|| format!("无法创建批准目录 {}", dir.display()))?;
 
@@ -80,6 +94,7 @@ pub fn issue(
         issued_at: now,
         expires_at: now + TOKEN_TTL_SECONDS,
         source: source.to_string(),
+        scope: scope.map(|value| value.to_string()),
     };
 
     let payload = serde_json::to_vec_pretty(&request)?;
@@ -87,26 +102,103 @@ pub fn issue(
     Ok(request)
 }
 
+/// Atomically claims a token.
+///
+/// The token file is renamed to a claim path with `RENAME_EXCL`, which is a single
+/// atomic operation: only one process can win the rename, and every other attempt
+/// fails with `EEXIST`. The claim is removed afterwards so a failed verification
+/// does not leave tokens behind, and the caller never proceeds on a token another
+/// process has already claimed.
 pub fn consume(
     home: &Path,
     token: &str,
     operation: Operation,
     targets: &[String],
 ) -> Result<ApprovalRequest> {
+    consume_with_scope(home, token, operation, targets, None)
+}
+
+pub fn consume_with_scope(
+    home: &Path,
+    token: &str,
+    operation: Operation,
+    targets: &[String],
+    scope: Option<&str>,
+) -> Result<ApprovalRequest> {
+    if !is_valid_token(token) {
+        bail!("批准令牌格式非法");
+    }
     let path = token_path(home, token);
     if !path.exists() {
         bail!("批准令牌不存在或已被使用");
     }
-    let raw = fs::read(&path).with_context(|| format!("无法读取批准令牌 {}", path.display()))?;
-    let request: ApprovalRequest =
-        serde_json::from_slice(&raw).with_context(|| format!("批准令牌损坏 {}", path.display()))?;
 
-    let result = verify(&request, operation, targets);
-    fs::remove_file(&path).ok();
-    result.map(|_| request)
+    let claim = claim_path(home, token);
+    claim_token(&path, &claim)?;
+
+    let outcome = (|| -> Result<ApprovalRequest> {
+        let raw =
+            fs::read(&claim).with_context(|| format!("无法读取批准令牌 {}", claim.display()))?;
+        let request: ApprovalRequest = serde_json::from_slice(&raw)
+            .with_context(|| format!("批准令牌损坏 {}", claim.display()))?;
+        verify(&request, operation, targets, scope)?;
+        Ok(request)
+    })();
+
+    let _ = fs::remove_file(&claim);
+    outcome
 }
 
-fn verify(request: &ApprovalRequest, operation: Operation, targets: &[String]) -> Result<()> {
+fn is_valid_token(token: &str) -> bool {
+    token.len() == 48 && token.chars().all(|c| c.is_ascii_hexdigit())
+}
+
+fn claim_path(home: &Path, token: &str) -> PathBuf {
+    approval_dir(home).join(format!("{token}.claimed"))
+}
+
+fn claim_token(source: &Path, claim: &Path) -> Result<()> {
+    use std::ffi::CString;
+
+    let parent = source.parent().context("批准目录缺失")?;
+    let dir = crate::safe_fs::ParentDir::open_path(parent)?;
+    let name = source
+        .file_name()
+        .and_then(|name| name.to_str())
+        .context("批准令牌缺少文件名")?;
+    let target = claim
+        .file_name()
+        .and_then(|name| name.to_str())
+        .context("批准声明缺少文件名")?;
+
+    let c_from = CString::new(name)?;
+    let c_to = CString::new(target.as_bytes())?;
+    let rc = unsafe {
+        libc::renameatx_np(
+            dir.raw(),
+            c_from.as_ptr(),
+            dir.raw(),
+            c_to.as_ptr(),
+            libc::RENAME_EXCL,
+        )
+    };
+    if rc == 0 {
+        return Ok(());
+    }
+    let error = std::io::Error::last_os_error();
+    match error.raw_os_error() {
+        Some(libc::EEXIST) => bail!("批准令牌已被其他进程使用"),
+        Some(libc::ENOENT) => bail!("批准令牌不存在或已被使用"),
+        _ => bail!("无法认领批准令牌: {error}"),
+    }
+}
+
+fn verify(
+    request: &ApprovalRequest,
+    operation: Operation,
+    targets: &[String],
+    scope: Option<&str>,
+) -> Result<()> {
     if now_unix() > request.expires_at {
         bail!("批准令牌已过期，请重新批准");
     }
@@ -123,6 +215,9 @@ fn verify(request: &ApprovalRequest, operation: Operation, targets: &[String]) -
         .collect();
     if !missing.is_empty() {
         bail!("批准令牌不覆盖以下目标: {missing:?}");
+    }
+    if request.scope.is_some() && request.scope.as_deref() != scope {
+        bail!("批准令牌的操作参数与当前请求不一致，请重新批准");
     }
     Ok(())
 }
@@ -235,5 +330,71 @@ mod tests {
         let items = pending(home.path()).unwrap();
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].operation, Operation::Dedup);
+    }
+}
+
+#[cfg(test)]
+mod race_tests {
+    use super::*;
+
+    #[test]
+    fn concurrent_consume_has_exactly_one_winner() {
+        let home = tempfile::tempdir().unwrap();
+        let targets = vec!["/tmp/x".to_string()];
+        let request = issue(home.path(), Operation::Trash, &targets, "TEST").unwrap();
+
+        let dir = home.path().to_path_buf();
+        let token = request.token.clone();
+        let handles: Vec<_> = (0..8)
+            .map(|_| {
+                let dir = dir.clone();
+                let token = token.clone();
+                let targets = targets.clone();
+                std::thread::spawn(move || {
+                    consume(&dir, &token, Operation::Trash, &targets).is_ok()
+                })
+            })
+            .collect();
+
+        let wins = handles
+            .into_iter()
+            .map(|handle| handle.join().unwrap())
+            .filter(|won| *won)
+            .count();
+        assert_eq!(wins, 1, "同一个批准只能被消费一次");
+    }
+
+    #[test]
+    fn rejects_malformed_token() {
+        let home = tempfile::tempdir().unwrap();
+        let targets = vec!["/tmp/x".to_string()];
+        assert!(consume(home.path(), "../../etc/passwd", Operation::Trash, &targets).is_err());
+        assert!(consume(home.path(), "short", Operation::Trash, &targets).is_err());
+        assert!(consume(home.path(), &"z".repeat(48), Operation::Trash, &targets).is_err());
+    }
+
+    #[test]
+    fn failure_does_not_leave_a_claim() {
+        let home = tempfile::tempdir().unwrap();
+        let request = issue(
+            home.path(),
+            Operation::Trash,
+            &["/tmp/a".to_string()],
+            "TEST",
+        )
+        .unwrap();
+        // Wrong operation must fail and clean up the claim file.
+        let _ = consume(
+            home.path(),
+            &request.token,
+            Operation::Uninstall,
+            &["/tmp/a".to_string()],
+        );
+        let leftovers: Vec<_> = std::fs::read_dir(approval_dir(home.path()))
+            .unwrap()
+            .flatten()
+            .filter(|entry| entry.file_name().to_string_lossy().contains("claimed"))
+            .collect();
+        assert!(leftovers.is_empty(), "失败的消费不应留下声明文件");
     }
 }

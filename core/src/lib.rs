@@ -6,6 +6,7 @@ pub mod dedup;
 pub mod estimator;
 pub mod model;
 pub mod paths;
+pub mod pool;
 pub mod rules;
 pub mod safe_fs;
 pub mod safety;

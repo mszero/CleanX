@@ -264,6 +264,8 @@ pub fn move_to_trash_in(
         failed,
         reclaimed_bytes,
         reclaimed_mb: bytes_to_mb(reclaimed_bytes),
+        trash_bytes: reclaimed_bytes,
+        trash_mb: bytes_to_mb(reclaimed_bytes),
         source: source.to_string(),
         session_id: session_id.to_string(),
         undo_hint: UNDO_HINT.to_string(),

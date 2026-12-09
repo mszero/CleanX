@@ -455,6 +455,10 @@
     "en": "Disabled",
     "zh-Hans": "已禁用"
   },
+  "已移入废纸篓 \\(result.moved.count) 项 · \\(result.reclaimedLabel)（清空废纸篓后释放）": {
+    "en": "\\(result.moved.count) items moved to the Trash · \\(result.reclaimedLabel) (freed when the Trash is emptied)",
+    "zh-Hans": "已移入废纸篓 \\(result.moved.count) 项 · \\(result.reclaimedLabel)（清空废纸篓后释放）"
+  },
   "已移除 \\(kind.name) 配置": {
     "en": "Removed \\(kind.name) config",
     "zh-Hans": "已移除 \\(kind.name) 配置"
