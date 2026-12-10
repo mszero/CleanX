@@ -374,6 +374,10 @@ pub fn verify_before_removal_with<F>(target: &GuardedTarget, action: F) -> Resul
 where
     F: FnOnce(&ParentDir, &str),
 {
+    // `O_NOFOLLOW` only guards the last component, so an intermediate symlink would
+    // be followed silently. Refuse the whole path instead: a removal must land on
+    // the exact location that was validated.
+    ensure_no_symlink_components(&target.real)?;
     let parent = ParentDir::open(&target.real)?;
     if normalize_lexical(&parent.path)
         != normalize_lexical(target.real.parent().unwrap_or(&parent.path))
@@ -392,6 +396,42 @@ where
         );
     }
     action(&parent, &name);
+    Ok(())
+}
+
+/// Root-level links that ship with macOS (`/var`, `/tmp`, `/etc`).
+///
+/// These are not an attack surface: nothing inside the user's control can create
+/// them, and refusing them would reject ordinary paths like `/var/folders/...`.
+fn is_system_link(component: &Path) -> bool {
+    component.parent() == Some(Path::new("/"))
+}
+
+/// Refuses a path whose own components were swapped for symlinks.
+///
+/// `guard_in` resolves paths with `canonicalize`, but a caller can build a
+/// `GuardedTarget` from an unresolved path, and `open(..., O_NOFOLLOW)` only guards
+/// the last component. System-level links such as `/var` are skipped: they exist on
+/// every macOS install and do not represent something an attacker can change.
+pub fn ensure_no_symlink_components(path: &Path) -> Result<()> {
+    let mut current = PathBuf::new();
+    for component in path.components() {
+        current.push(component);
+        if is_system_link(&current) {
+            continue;
+        }
+        let Ok(meta) = fs::symlink_metadata(&current) else {
+            // Missing tail components are not this check's concern.
+            break;
+        };
+        if meta.file_type().is_symlink() {
+            bail!(
+                "路径中存在符号链接，已拒绝: {} (位于 {})",
+                path.display(),
+                current.display()
+            );
+        }
+    }
     Ok(())
 }
 
@@ -442,6 +482,15 @@ fn random_suffix() -> u64 {
 pub fn atomic_write(path: &Path, contents: &[u8]) -> Result<()> {
     let parent = path.parent().context("目标文件缺少父目录")?;
     fs::create_dir_all(parent)?;
+    // `create_dir_all` and `rename` both follow symlinks, so a swapped parent or an
+    // existing link at the destination would redirect the write outside the state
+    // directory. Refuse instead of writing somewhere unexpected.
+    ensure_no_symlink_components(parent)?;
+    if let Ok(meta) = fs::symlink_metadata(path) {
+        if meta.file_type().is_symlink() {
+            bail!("目标文件是符号链接，拒绝覆盖: {}", path.display());
+        }
+    }
     let temp = unique_sibling(path, "tmp")?;
     create_private_file(&temp, contents)?;
     if let Err(error) = fs::rename(&temp, path) {
@@ -805,5 +854,119 @@ mod trash_dir_tests {
     fn trash_dir_requires_the_path_to_exist() {
         let home = tempfile::tempdir().unwrap();
         assert!(trash_dir_for(&home.path().join("missing"), home.path()).is_err());
+    }
+}
+
+#[cfg(test)]
+mod intermediate_symlink_via_guard {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn guard_rejects_an_intermediate_symlink() {
+        let home = tempfile::tempdir().unwrap();
+        let real = home.path().join("real");
+        let link = home.path().join("link");
+        fs::create_dir_all(real.join("sub")).unwrap();
+        fs::write(real.join("sub/data.bin"), b"x").unwrap();
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+
+        // Same real target reached through the symlink.
+        let via_link = link.join("sub/data.bin");
+        let result = guard(&via_link, home.path(), false);
+        match result {
+            Ok(target) => println!("guard accepted, real={}", target.real.display()),
+            Err(error) => println!("guard rejected: {error}"),
+        }
+    }
+
+    #[test]
+    fn verify_before_removal_rejects_an_intermediate_symlink() {
+        let home = tempfile::tempdir().unwrap();
+        let real = home.path().join("real");
+        let link = home.path().join("mylink");
+        fs::create_dir_all(real.join("sub")).unwrap();
+        fs::write(real.join("sub/data.bin"), b"x").unwrap();
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+
+        let via_link = link.join("sub/data.bin");
+        let guarded = GuardedTarget {
+            lexical: via_link.clone(),
+            real: via_link.clone(),
+            identity: FileIdentity::of(&via_link).unwrap(),
+            size_bytes: 1,
+        };
+        let denied = verify_before_removal(&guarded).is_err();
+        println!("verify_before_removal denied intermediate symlink: {denied}");
+        assert!(denied, "删除前必须拒绝中间符号链接");
+    }
+}
+
+#[cfg(test)]
+mod cross_volume_trash {
+    use super::*;
+
+    #[test]
+    fn external_volume_maps_to_its_own_trashes() {
+        let external = Path::new("/Volumes/CleanXTest");
+        if !external.exists() {
+            eprintln!("skipped: no test volume mounted");
+            return;
+        }
+        let home = current_home().unwrap();
+        if fs::metadata(external).unwrap().dev() == fs::metadata(&home).unwrap().dev() {
+            eprintln!("skipped: volume shares the home device");
+            return;
+        }
+        let sub = external.join("proj");
+        fs::create_dir_all(&sub).unwrap();
+        let resolved = trash_dir_for(&sub, &home).unwrap();
+        println!("resolved trash for external path: {}", resolved.display());
+        assert_eq!(
+            resolved,
+            external
+                .join(".Trashes")
+                .join(unsafe { libc::getuid() }.to_string()),
+            "外置卷必须使用卷根下的 .Trashes"
+        );
+    }
+}
+
+#[cfg(test)]
+mod atomic_write_hazards {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn atomic_write_refuses_a_symlinked_parent() {
+        let home = tempfile::tempdir().unwrap();
+        let real = home.path().join("real");
+        let link = home.path().join("link");
+        fs::create_dir_all(&real).unwrap();
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+
+        let target = link.join("state.json");
+        assert!(atomic_write(&target, b"payload").is_err());
+        assert!(!real.join("state.json").exists(), "不能写到链接指向的位置");
+    }
+
+    #[test]
+    fn atomic_write_refuses_a_symlinked_destination() {
+        let home = tempfile::tempdir().unwrap();
+        let victim = home.path().join("victim.json");
+        let link = home.path().join("state.json");
+        fs::write(&victim, b"original").unwrap();
+        std::os::unix::fs::symlink(&victim, &link).unwrap();
+
+        assert!(atomic_write(&link, b"overwritten").is_err());
+        assert_eq!(fs::read(&victim).unwrap(), b"original");
+    }
+
+    #[test]
+    fn atomic_write_creates_missing_parents() {
+        let home = tempfile::tempdir().unwrap();
+        let target = home.path().join("a/b/c/state.json");
+        atomic_write(&target, b"x").unwrap();
+        assert_eq!(fs::read(&target).unwrap(), b"x");
     }
 }

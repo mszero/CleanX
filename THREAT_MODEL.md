@@ -49,6 +49,13 @@
 **缓解**：`safe_fs::guard` 拒绝符号链接本身与符号链接父目录，解析真实路径后校验必须位于允许范围内；
 `ParentDir::open` 使用 `O_NOFOLLOW` 打开上级目录。
 
+`O_NOFOLLOW` 只对最后一级生效，因此 `verify_before_removal_with` 会先调用
+`ensure_no_symlink_components` 走一遍整条路径，任何一级被换成链接都拒绝。系统自带的
+`/var`、`/tmp`、`/etc` 链接被显式豁免，否则正常路径也会被拒绝。
+
+`atomic_write` 同样拒绝符号链接的上级目录与目标文件：`create_dir_all` 与 `rename`
+都会跟随链接，不拒绝的话配置可能被写到别处。
+
 ### T2 目录交换（rename 攻击）
 
 **场景**：校验后把父目录换成符号链接，让删除落到别处。
