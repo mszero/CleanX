@@ -405,6 +405,33 @@
         "min_age_days": 90,
         "max_items": 40
       }
+    },
+    {
+      "id": "ai-codex-history",
+      "vendor": "OpenAI",
+      "category": "ai",
+      "name": "Codex 会话历史数据库",
+      "paths": [
+        "~/.codex/logs_2.sqlite",
+        "~/.codex/thread_history_1.sqlite"
+      ],
+      "risk_level": "review",
+      "default_selected": false,
+      "rebuild_cost_hint": "删除后无法在 Codex 中回看历史对话",
+      "description": "Codex 的本地会话历史数据库，体积可达数百 MB，但删除即丢失历史对话记录。"
+    },
+    {
+      "id": "ai-codex-scratch",
+      "vendor": "OpenAI",
+      "category": "ai",
+      "name": "Codex 临时工作目录",
+      "paths": [
+        "~/.codex/.tmp"
+      ],
+      "risk_level": "review",
+      "default_selected": false,
+      "rebuild_cost_hint": "仅影响未完成的临时任务",
+      "description": "Codex 运行期临时目录，通常包含上千个 git 临时仓库。作为整体展示，避免逐项列出淹没结果。"
     }
   ],
   "project_purge_rules": {
@@ -472,6 +499,14 @@
         "ecosystem": "CMake",
         "risk_level": "review",
         "note": "build 是常见的源码目录名，删除前请确认目录内是否只有构建产物"
+      },
+      {
+        "dir_name": ".local",
+        "marker_file": "Cargo.toml",
+        "ecosystem": "Local tooling",
+        "risk_level": "review",
+        "manual_only": true,
+        "note": "项目内的 .local 常存放工作数据（补丁、日志、SQL 导出），默认永不勾选"
       }
     ]
   }

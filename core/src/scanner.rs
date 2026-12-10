@@ -337,6 +337,7 @@ fn scan_projects(ctx: &mut ScanContext, roots: &[PathBuf]) {
                     size_bytes: size,
                     age_days: age,
                     stale_days: ctx.ruleset.project_purge_rules.stale_threshold_days,
+                    manual_only: target.manual_only,
                 }));
             }
         }
@@ -352,6 +353,7 @@ struct ProjectArtifact<'a> {
     size_bytes: u64,
     age_days: u32,
     stale_days: u32,
+    manual_only: bool,
 }
 
 fn project_item(input: ProjectArtifact<'_>) -> CleanableItem {
@@ -364,6 +366,7 @@ fn project_item(input: ProjectArtifact<'_>) -> CleanableItem {
         size_bytes,
         age_days,
         stale_days,
+        manual_only,
     } = input;
     let estimate = estimate_ecosystem_rebuild(ecosystem, size_bytes);
     let stale = age_days >= stale_days;
@@ -388,7 +391,9 @@ fn project_item(input: ProjectArtifact<'_>) -> CleanableItem {
         rebuild_hint: format!("{}；{}", ecosystem_hint(ecosystem), estimate.human_summary),
         estimated_seconds: estimate.estimated_seconds,
         age_days: Some(age_days),
-        default_selected: stale && risk.is_safe(),
+        // A manual-only target is surfaced but never pre-selected, whatever its
+        // age or risk: the contents are not recoverable by rebuilding.
+        default_selected: stale && risk.is_safe() && !manual_only,
         ecosystem: Some(ecosystem.to_string()),
     }
 }
@@ -777,5 +782,47 @@ mod false_positive_guards {
             let target = ruleset.target(name).expect("target present");
             assert!(target.risk_level.is_safe(), "{name} 是明确的构建产物");
         }
+    }
+}
+
+#[cfg(test)]
+mod ai_rule_guards {
+    use super::*;
+
+    #[test]
+    fn project_local_is_detected_but_never_selected() {
+        let ruleset = Ruleset::embedded().unwrap();
+        let target = ruleset.target(".local").expect(".local 应被识别");
+        assert!(
+            target.manual_only,
+            "项目内 .local 可能存放补丁与 SQL 导出，必须永不自动勾选"
+        );
+        assert!(!target.risk_level.is_safe());
+    }
+
+    #[test]
+    fn codex_history_is_not_selected() {
+        let ruleset = Ruleset::embedded().unwrap();
+        let rule = ruleset
+            .rules
+            .iter()
+            .find(|r| r.id == "ai-codex-history")
+            .expect("规则存在");
+        assert!(!rule.default_selected, "删除会话历史不可恢复");
+        assert!(!rule.risk_level.is_safe());
+    }
+
+    #[test]
+    fn codex_scratch_is_reported_as_one_item() {
+        let ruleset = Ruleset::embedded().unwrap();
+        let rule = ruleset
+            .rules
+            .iter()
+            .find(|r| r.id == "ai-codex-scratch")
+            .expect("规则存在");
+        assert!(
+            rule.children.is_none(),
+            "上千个临时仓库必须整体展示，逐项列出会淹没结果"
+        );
     }
 }

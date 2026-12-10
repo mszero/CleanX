@@ -37,6 +37,14 @@ pub struct PurgeTarget {
     pub marker_file: String,
     pub ecosystem: String,
     pub risk_level: RiskLevel,
+    /// Reported by scans but never selected automatically.
+    ///
+    /// A project-level `.local` can hold patches, SQL dumps and logs; surfacing it
+    /// lets the user decide while keeping it out of any bulk action.
+    #[serde(default)]
+    pub manual_only: bool,
+    #[serde(default)]
+    pub note: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
