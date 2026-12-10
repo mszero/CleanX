@@ -368,32 +368,51 @@ fn commit_swap(master: &Guarded, target: &Guarded, staged: &Path) -> Result<()> 
     master.verify_content()?;
 
     let backup = safe_fs::unique_sibling(&target.path, "backup")?;
-    fs::rename(&target.path, &backup)
+    safe_fs::rename_exclusive(&target.path, &backup)
         .with_context(|| format!("无法备份目标 {}", target.path.display()))?;
 
-    if let Err(error) = fs::rename(staged, &target.path) {
-        fs::rename(&backup, &target.path).ok();
+    if let Err(error) = safe_fs::rename_exclusive(staged, &target.path) {
+        rollback(&backup, &target.path);
         let _ = fs::remove_file(staged);
-        return Err(error.into());
+        return Err(error);
     }
 
     let installed = FileIdentity::of(&target.path)?;
     if installed.size != master.size {
-        fs::rename(&backup, &target.path).ok();
+        rollback(&backup, &target.path);
         bail!("替换后大小异常，已恢复备份");
     }
 
     let installed_hash = file_hash(&target.path)?;
     if installed_hash != master.digest()? {
-        fs::rename(&backup, &target.path).ok();
+        rollback(&backup, &target.path);
         bail!("替换后内容与基准不一致，已恢复备份");
     }
 
     // Dedup is only useful if it frees space; keeping the pre-clone copy would
-    // leave the directory larger than before the operation.
-    fs::remove_file(&backup)
-        .with_context(|| format!("合并成功但无法清理备份 {}", backup.display()))?;
+    // leave the directory larger than before the operation. A failure here must not
+    // be reported as a failed swap -- the content is already verified.
+    if fs::remove_file(&backup).is_err() {
+        eprintln!(
+            "warning: 去重成功但无法删除备份 {}，可手动清理",
+            backup.display()
+        );
+    }
     Ok(())
+}
+
+/// Restores the backup without overwriting whatever currently sits at the target.
+///
+/// `fs::rename` replaces silently on APFS, so a blind restore would destroy work
+/// another process wrote while the swap was in flight. If the target is occupied the
+/// backup is left in place for manual recovery.
+fn rollback(backup: &Path, target: &Path) {
+    if safe_fs::rename_exclusive(backup, target).is_err() {
+        eprintln!(
+            "warning: 回滚时目标已被占用，原文件保留在 {}",
+            backup.display()
+        );
+    }
 }
 
 fn apply_clone(master: &Guarded, target: &Guarded, dry_run: bool) -> Result<()> {
@@ -591,5 +610,72 @@ mod hardening {
         assert!(completed >= 1, "至少一次去重应完成");
         assert_eq!(fs::read(a.join("m.gguf")).unwrap(), payload);
         assert_eq!(fs::read(b.join("m.gguf")).unwrap(), payload);
+    }
+}
+
+#[cfg(test)]
+mod rollback_safety {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn rollback_refuses_to_overwrite_an_occupant() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("model.gguf");
+        let backup = dir.path().join("model.gguf.backup");
+
+        fs::write(&target, b"someone-elses-work").unwrap();
+        fs::write(&backup, b"original").unwrap();
+
+        rollback(&backup, &target);
+
+        assert_eq!(
+            fs::read(&target).unwrap(),
+            b"someone-elses-work",
+            "第三方写入的内容必须保持不变"
+        );
+        assert_eq!(
+            fs::read(&backup).unwrap(),
+            b"original",
+            "备份必须保留以便人工恢复"
+        );
+    }
+
+    #[test]
+    fn rollback_restores_when_the_target_is_free() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("model.gguf");
+        let backup = dir.path().join("model.gguf.backup");
+        fs::write(&backup, b"original").unwrap();
+
+        rollback(&backup, &target);
+
+        assert_eq!(fs::read(&target).unwrap(), b"original");
+        assert!(!backup.exists(), "恢复后备份应被移走");
+    }
+
+    #[test]
+    fn rename_exclusive_rejects_an_existing_destination() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = dir.path().join("a");
+        let b = dir.path().join("b");
+        fs::write(&a, b"new").unwrap();
+        fs::write(&b, b"existing").unwrap();
+
+        assert!(safe_fs::rename_exclusive(&a, &b).is_err());
+        assert_eq!(fs::read(&b).unwrap(), b"existing", "目标内容不能被改动");
+        assert_eq!(fs::read(&a).unwrap(), b"new");
+    }
+
+    #[test]
+    fn rename_exclusive_moves_when_destination_is_free() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = dir.path().join("a");
+        let b = dir.path().join("b");
+        fs::write(&a, b"payload").unwrap();
+
+        safe_fs::rename_exclusive(&a, &b).unwrap();
+        assert_eq!(fs::read(&b).unwrap(), b"payload");
+        assert!(!a.exists());
     }
 }

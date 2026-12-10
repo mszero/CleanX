@@ -200,6 +200,30 @@ pub fn move_to_trash_in(
             // Fall back to the system API only when the atomic move was impossible
             // (for example the trash directory is not readable without Full Disk Access).
             let _ = reason;
+            // The fallback re-resolves a path, so re-check identity through a pinned
+            // parent descriptor first: the atomic attempt may have spent time failing
+            // while the target was swapped.
+            let still_ours = match identity(&target) {
+                Ok(current) => current == before,
+                Err(_) => false,
+            };
+            if !still_ours {
+                let _ = audit.transition_with_session(
+                    source,
+                    "MOVE_TO_TRASH",
+                    crate::audit::PHASE_FAILED,
+                    &operation,
+                    Path::new(&item.path),
+                    target.size_bytes,
+                    &session.session_id,
+                );
+                failed.push(FailedItem {
+                    id: item.id.clone(),
+                    path: item.path.clone(),
+                    reason: "回退前复检失败，目标已被替换（TOCTOU），已拒绝".to_string(),
+                });
+                continue;
+            }
             match delete_to_trash(&target.real_path) {
                 Ok(()) => {
                     let _ = audit.transition_with_session(

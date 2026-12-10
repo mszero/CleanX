@@ -315,6 +315,50 @@ pub fn still_matches(target: &GuardedTarget) -> Result<()> {
 /// through `fstatat(AT_SYMLINK_NOFOLLOW)`. This removes the window where a parent
 /// directory could be swapped for a symlink between validation and removal; the
 /// remaining window between this call and `NSFileManager` is inherent to path APIs.
+/// Renames without ever replacing an existing destination.
+///
+/// `std::fs::rename` follows the POSIX rule and silently overwrites, which turns a
+/// rollback into data loss. This uses `RENAME_EXCL`, so an occupied destination is
+/// an error the caller can handle instead of a silent delete.
+pub fn rename_exclusive(from: &Path, to: &Path) -> Result<()> {
+    use std::ffi::CString;
+
+    let from_parent = ParentDir::open_path(from.parent().context("源路径缺少上级目录")?)?;
+    let to_parent = ParentDir::open_path(to.parent().context("目标路径缺少上级目录")?)?;
+    let from_name = from
+        .file_name()
+        .and_then(|n| n.to_str())
+        .context("源文件名无效")?;
+    let to_name = to
+        .file_name()
+        .and_then(|n| n.to_str())
+        .context("目标文件名无效")?;
+
+    let c_from = CString::new(from_name)?;
+    let c_to = CString::new(to_name)?;
+    let rc = unsafe {
+        libc::renameatx_np(
+            from_parent.raw(),
+            c_from.as_ptr(),
+            to_parent.raw(),
+            c_to.as_ptr(),
+            libc::RENAME_EXCL,
+        )
+    };
+    if rc == 0 {
+        return Ok(());
+    }
+    let error = std::io::Error::last_os_error();
+    match error.raw_os_error() {
+        Some(libc::EEXIST) => bail!("目标已存在，拒绝覆盖: {}", to.display()),
+        Some(libc::ENOTSUP) | Some(libc::EINVAL) => {
+            bail!("文件系统不支持原子不覆盖重命名: {}", to.display())
+        }
+        Some(libc::EXDEV) => bail!("跨卷重命名不受支持: {}", to.display()),
+        _ => bail!("重命名失败: {error}"),
+    }
+}
+
 pub fn verify_before_removal(target: &GuardedTarget) -> Result<()> {
     verify_before_removal_with(target, |_, _| ())
 }
