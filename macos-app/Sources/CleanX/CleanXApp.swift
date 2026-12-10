@@ -20,6 +20,9 @@ struct CleanXApp: App {
                     model.refreshAgentStatuses()
                 }
                 .task {
+                    #if DEBUG
+                    TestBridge.start(model: model)
+                    #endif
                     await model.loadSettings()
                     await model.loadStorage()
                     await model.scanNow()

@@ -136,6 +136,11 @@ rather than which identifiers changed.
 subtrees in `~/.cleanx/dirty.json`, and the next scan recounts them instead of
 trusting a cached size.
 
+Debug builds expose a loopback socket (`$TMPDIR/cleanx-test-<uid>.sock`, mode 0600) that
+accepts a fixed list of commands mirroring the buttons, so interaction can be checked
+without a UI session. `scripts/test-app-interaction.py` drives it. Release builds
+compile the endpoint out entirely.
+
 Engineering notes live in [`docs/engineering/`](docs/engineering/): the incremental scan
 feasibility study and an empirical FSEvents drop-rate measurement.
 
