@@ -82,6 +82,9 @@ pub struct CleanableItem {
     pub age_days: Option<u32>,
     pub default_selected: bool,
     pub ecosystem: Option<String>,
+    /// For workspace copies: whether the copy holds work the parent lacks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copy_state: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

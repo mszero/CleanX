@@ -432,6 +432,19 @@
       "default_selected": false,
       "rebuild_cost_hint": "仅影响未完成的临时任务",
       "description": "Codex 运行期临时目录，通常包含上千个 git 临时仓库。作为整体展示，避免逐项列出淹没结果。"
+    },
+    {
+      "id": "git-history-backup",
+      "vendor": "Local",
+      "category": "projects",
+      "name": "Git 历史备份",
+      "paths": [
+        "~/.lefanyun-git-backups"
+      ],
+      "risk_level": "review",
+      "default_selected": false,
+      "rebuild_cost_hint": "提交历史无法从远端重新获取",
+      "description": "仓库历史备份。实测其中存在现存仓库已丢失的提交，可能是唯一副本。"
     }
   ],
   "project_purge_rules": {
@@ -516,6 +529,22 @@
         "manual_only": true,
         "pattern": "^\\.[a-z0-9-]*-[a-z0-9-]+\\.[A-Za-z0-9]{8}$",
         "note": "形如 .name-desc.AbCdEf12 的工具工作副本，实测单个项目可达 13 GB，但其中可能是未提交的改动"
+      },
+      {
+        "dir_name": ".orbitlink-prebuilt",
+        "marker_file": "Cargo.toml",
+        "ecosystem": "Prebuilt binaries",
+        "risk_level": "review",
+        "manual_only": false,
+        "note": "编译产物与校验和，可重新构建；删除后首次构建会变慢"
+      },
+      {
+        "dir_name": ".orbitlink-build",
+        "marker_file": "Cargo.toml",
+        "ecosystem": "Build workspace",
+        "risk_level": "review",
+        "manual_only": true,
+        "note": "被 gitignore 的构建工作区，但实测含 .rs 源码片段，不能按纯缓存删除"
       }
     ]
   }

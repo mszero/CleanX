@@ -310,6 +310,7 @@ mod tests {
             age_days: Some(age),
             default_selected: true,
             ecosystem: None,
+            copy_state: None,
         }
     }
 

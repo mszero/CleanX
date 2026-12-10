@@ -218,6 +218,7 @@ fn global_item(rule: &Rule, path: &Path, size_bytes: u64, age_days: Option<u32>)
         estimated_seconds: estimate.estimated_seconds,
         age_days,
         default_selected: rule.default_selected && rule.risk_level.is_safe(),
+        copy_state: None,
         ecosystem: None,
     }
 }
@@ -385,6 +386,13 @@ fn scan_projects(ctx: &mut ScanContext, roots: &[PathBuf]) {
                     age_days: age,
                     stale_days: ctx.ruleset.project_purge_rules.stale_threshold_days,
                     manual_only: target.manual_only,
+                    // A workspace copy is only safe to delete when the parent already
+                    // holds everything it contains.
+                    copy_state: (target.ecosystem == "Workspace copy").then(|| {
+                        crate::workspace::copy_state(&candidate, &project)
+                            .as_str()
+                            .to_string()
+                    }),
                 }));
             }
         }
@@ -401,6 +409,7 @@ struct ProjectArtifact<'a> {
     age_days: u32,
     stale_days: u32,
     manual_only: bool,
+    copy_state: Option<String>,
 }
 
 fn project_item(input: ProjectArtifact<'_>) -> CleanableItem {
@@ -414,6 +423,7 @@ fn project_item(input: ProjectArtifact<'_>) -> CleanableItem {
         age_days,
         stale_days,
         manual_only,
+        copy_state,
     } = input;
     let estimate = estimate_ecosystem_rebuild(ecosystem, size_bytes);
     let stale = age_days >= stale_days;
@@ -441,6 +451,7 @@ fn project_item(input: ProjectArtifact<'_>) -> CleanableItem {
         // A manual-only target is surfaced but never pre-selected, whatever its
         // age or risk: the contents are not recoverable by rebuilding.
         default_selected: stale && risk.is_safe() && !manual_only,
+        copy_state,
         ecosystem: Some(ecosystem.to_string()),
     }
 }
@@ -927,5 +938,42 @@ mod pattern_targets {
         let ruleset = Ruleset::embedded().unwrap();
         let target = ruleset.match_target("node_modules").expect("精确匹配优先");
         assert_eq!(target.dir_name, "node_modules");
+    }
+}
+
+#[cfg(test)]
+mod project_directory_coverage {
+    use super::*;
+
+    #[test]
+    fn git_backup_is_reported_but_never_selected() {
+        let ruleset = Ruleset::embedded().unwrap();
+        let rule = ruleset
+            .rules
+            .iter()
+            .find(|r| r.id == "git-history-backup")
+            .expect("规则存在");
+        assert!(!rule.default_selected);
+        assert!(!rule.risk_level.is_safe());
+    }
+
+    #[test]
+    fn build_workspace_holding_sources_is_manual_only() {
+        let ruleset = Ruleset::embedded().unwrap();
+        let target = ruleset.match_target(".orbitlink-build").expect("规则存在");
+        assert!(
+            target.manual_only,
+            "被 gitignore 的构建目录实测含 .rs 源码，不能自动删除"
+        );
+    }
+
+    #[test]
+    fn prebuilt_binaries_are_not_manual_only() {
+        let ruleset = Ruleset::embedded().unwrap();
+        let target = ruleset
+            .match_target(".orbitlink-prebuilt")
+            .expect("规则存在");
+        assert!(!target.manual_only, "编译产物可重建");
+        assert!(!target.risk_level.is_safe(), "首次构建会变慢，不默认勾选");
     }
 }

@@ -19,6 +19,7 @@ pub mod size_cache;
 pub mod storage;
 pub mod trash_ops;
 pub mod watch;
+pub mod workspace;
 
 pub use dedup::{deduplicate_models_apfs, deduplicate_models_apfs_with_threshold, MIN_MODEL_BYTES};
 pub use estimator::{
