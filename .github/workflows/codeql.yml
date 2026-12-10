@@ -25,10 +25,10 @@ jobs:
         language: [swift, rust]
 
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Initialize CodeQL
-        uses: github/codeql-action/init@fbed2d2d53d0343436c1d6332dae0b38394d3917 # v3.30.7
+        uses: github/codeql-action/init@ffc7fcb0bf2af26a8781c331b5da2f3c9cbe7a2e # v4.39.6
         with:
           languages: ${{ matrix.language }}
           queries: security-and-quality
@@ -47,6 +47,6 @@ jobs:
         run: cargo build --workspace
 
       - name: Perform CodeQL analysis
-        uses: github/codeql-action/analyze@fbed2d2d53d0343436c1d6332dae0b38394d3917 # v3.30.7
+        uses: github/codeql-action/analyze@ffc7fcb0bf2af26a8781c331b5da2f3c9cbe7a2e # v4.39.6
         with:
           category: /language:${{ matrix.language }}
