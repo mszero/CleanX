@@ -977,3 +977,59 @@ mod project_directory_coverage {
         assert!(!target.risk_level.is_safe(), "首次构建会变慢，不默认勾选");
     }
 }
+
+#[cfg(test)]
+mod global_rule_guards {
+    use super::*;
+
+    #[test]
+    fn file_history_is_never_preselected() {
+        // These are per-edit file snapshots; they are the only local way to undo an
+        // AI edit, so they cannot be treated like a log directory.
+        let ruleset = Ruleset::embedded().unwrap();
+        let rule = ruleset
+            .rules
+            .iter()
+            .find(|r| r.id == "ai-file-history")
+            .expect("规则存在");
+        assert!(!rule.default_selected);
+        assert!(!rule.risk_level.is_safe());
+        assert!(rule.paths.iter().any(|p| p.contains("file-history")));
+    }
+
+    #[test]
+    fn debug_logs_stay_separate_from_file_history() {
+        let ruleset = Ruleset::embedded().unwrap();
+        let logs = ruleset
+            .rules
+            .iter()
+            .find(|r| r.id == "ai-coding-agents-logs")
+            .expect("规则存在");
+        assert!(
+            !logs.paths.iter().any(|p| p.contains("file-history")),
+            "日志规则不能把文件历史一起带上"
+        );
+        assert!(logs.default_selected);
+    }
+
+    #[test]
+    fn every_preselected_global_rule_is_rebuildable() {
+        // Anything selected by default must be re-creatable without user data loss.
+        let ruleset = Ruleset::embedded().unwrap();
+        for rule in &ruleset.rules {
+            if !(rule.default_selected && rule.risk_level.is_safe()) {
+                continue;
+            }
+            assert!(
+                !rule.paths.iter().any(|p| p.contains("file-history")),
+                "{} 默认勾选但包含不可重建内容",
+                rule.id
+            );
+            assert!(
+                !rule.paths.iter().any(|p| p.contains("models")),
+                "{} 默认勾选但包含模型权重",
+                rule.id
+            );
+        }
+    }
+}

@@ -196,17 +196,16 @@
       "id": "ai-coding-agents-logs",
       "vendor": "Claude Code / Cursor",
       "category": "ai",
-      "name": "AI 编程助手历史与日志",
+      "name": "AI 编程助手调试日志",
       "paths": [
         "~/.claude/debug",
-        "~/.claude/file-history",
         "~/Library/Application Support/Cursor/logs",
         "~/Library/Application Support/Cursor/CachedExtensionVSIXs"
       ],
       "risk_level": "safe",
       "default_selected": true,
-      "rebuild_cost_hint": "仅清理调试日志与旧版扩展安装包",
-      "description": "Claude Code 本地文件历史快照及 Cursor 扩展安装缓存。"
+      "rebuild_cost_hint": "仅清理调试日志与旧版扩展安装包，不影响会话与文件历史",
+      "description": "Claude Code 调试日志与 Cursor 扩展安装缓存。"
     },
     {
       "id": "ai-worktrees",
@@ -445,6 +444,19 @@
       "default_selected": false,
       "rebuild_cost_hint": "提交历史无法从远端重新获取",
       "description": "仓库历史备份。实测其中存在现存仓库已丢失的提交，可能是唯一副本。"
+    },
+    {
+      "id": "ai-file-history",
+      "vendor": "Anthropic",
+      "category": "ai",
+      "name": "AI 文件编辑历史",
+      "paths": [
+        "~/.claude/file-history"
+      ],
+      "risk_level": "review",
+      "default_selected": false,
+      "rebuild_cost_hint": "删除后无法把文件回退到 AI 编辑之前的状态",
+      "description": "Claude Code 为每次编辑保存的文件快照（@v1、@v2…），是撤销 AI 改动的唯一本地依据。"
     }
   ],
   "project_purge_rules": {
