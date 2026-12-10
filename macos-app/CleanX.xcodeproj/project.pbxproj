@@ -12,6 +12,7 @@
 		B00000000000000000000065 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000065 /* Models.swift */; };
 		B00000000000000000000066 /* EngineBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000066 /* EngineBridge.swift */; };
 		B00000000000000000000067 /* CleanXViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000067 /* CleanXViewModel.swift */; };
+		B00000000000000000000900 /* SelectionLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000900 /* SelectionLogic.swift */; };
 		B0000000000000000000006A /* ProjectRadarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000006A /* ProjectRadarView.swift */; };
 		B0000000000000000000006B /* IntegrationsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000006B /* IntegrationsView.swift */; };
 		B0000000000000000000006D /* PermissionGuideView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000006D /* PermissionGuideView.swift */; };
@@ -36,6 +37,7 @@
 		F00000000000000000000065 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		F00000000000000000000066 /* EngineBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EngineBridge.swift; sourceTree = "<group>"; };
 		F00000000000000000000067 /* CleanXViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CleanXViewModel.swift; sourceTree = "<group>"; };
+		F00000000000000000000900 /* SelectionLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SelectionLogic.swift; sourceTree = "<group>"; };
 		F0000000000000000000006A /* ProjectRadarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectRadarView.swift; sourceTree = "<group>"; };
 		F0000000000000000000006B /* IntegrationsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntegrationsView.swift; sourceTree = "<group>"; };
 		F0000000000000000000006D /* PermissionGuideView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PermissionGuideView.swift; sourceTree = "<group>"; };
@@ -101,6 +103,7 @@
 				F00000000000000000000065 /* Models.swift */,
 				F00000000000000000000066 /* EngineBridge.swift */,
 				F00000000000000000000067 /* CleanXViewModel.swift */,
+				F00000000000000000000900 /* SelectionLogic.swift */,
 
 
 				F0000000000000000000006A /* ProjectRadarView.swift */,
@@ -244,6 +247,7 @@
 				B00000000000000000000065 /* Models.swift in Sources */,
 				B00000000000000000000066 /* EngineBridge.swift in Sources */,
 				B00000000000000000000067 /* CleanXViewModel.swift in Sources */,
+				B00000000000000000000900 /* SelectionLogic.swift in Sources */,
 
 
 				B0000000000000000000006A /* ProjectRadarView.swift in Sources */,

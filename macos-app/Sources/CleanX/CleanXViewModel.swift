@@ -46,13 +46,7 @@ final class CleanXViewModel {
     var items: [CleanableItem] { report?.items ?? [] }
 
     var visibleItems: [CleanableItem] {
-        let query = searchText.trimmingCharacters(in: .whitespaces).lowercased()
-        guard !query.isEmpty else { return items }
-        return items.filter {
-            $0.name.lowercased().contains(query)
-                || $0.path.lowercased().contains(query)
-                || ($0.vendor ?? "").lowercased().contains(query)
-        }
+        SelectionLogic.filter(items, query: searchText)
     }
 
     var selectedItems: [CleanableItem] {
@@ -77,11 +71,7 @@ final class CleanXViewModel {
     }
 
     func toggle(_ item: CleanableItem) {
-        if selectedIds.contains(item.id) {
-            selectedIds.remove(item.id)
-        } else {
-            selectedIds.insert(item.id)
-        }
+        selectedIds = SelectionLogic.toggle(item.id, in: selectedIds)
     }
 
     func isSelected(_ item: CleanableItem) -> Bool {
@@ -90,14 +80,7 @@ final class CleanXViewModel {
 
     func selectAll(in category: ItemCategory?) {
         let target = category.map { report?.grouped($0) ?? [] } ?? items
-        let allSelected = target.allSatisfy { selectedIds.contains($0.id) }
-        for item in target {
-            if allSelected {
-                selectedIds.remove(item.id)
-            } else {
-                selectedIds.insert(item.id)
-            }
-        }
+        selectedIds = SelectionLogic.toggleAll(target, in: selectedIds)
     }
 
     private var pendingScan = false
@@ -158,22 +141,7 @@ final class CleanXViewModel {
     }
 
     private func rebuild(report: ScanReport, removing ids: Set<String>) -> ScanReport {
-        let remaining = report.items.filter { !ids.contains($0.id) }
-        let total = remaining.reduce(UInt64(0)) { $0 + $1.sizeBytes }
-        return ScanReport(
-            sessionId: report.sessionId,
-            scannedAt: report.scannedAt,
-            scope: report.scope,
-            roots: report.roots,
-            items: remaining,
-            totalBytes: total,
-            totalMb: Double(total) / 1_048_576.0,
-            globalBytes: remaining.filter { $0.category != .projects }.reduce(0) { $0 + $1.sizeBytes },
-            projectBytes: remaining.filter { $0.category == .projects }.reduce(0) { $0 + $1.sizeBytes },
-            defaultSelectedBytes: remaining.filter(\.defaultSelected).reduce(0) { $0 + $1.sizeBytes },
-            skipped: report.skipped,
-            warnings: report.warnings
-        )
+        SelectionLogic.report(report, removing: ids)
     }
 
     func addRoot(_ path: String) async {

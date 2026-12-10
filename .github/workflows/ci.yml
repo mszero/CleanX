@@ -31,6 +31,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
       - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
       - run: python3 -I scripts/check-localization.py
+      - name: App button logic
+        run: ./scripts/test-app-logic.sh
       - run: python3 -I scripts/check-workflow-pins.py
       - run: ./scripts/configure-version.sh
       - run: ./scripts/build.sh --bin cleanx
