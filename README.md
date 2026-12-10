@@ -187,6 +187,9 @@ found and removed `chrono` (unmaintained) and upgraded `serde_json` past two adv
 
 ## Development
 
+`macos-app/Version.xcconfig` is generated, not tracked. Run `./scripts/configure-version.sh`
+once after cloning, before opening the Xcode project.
+
 ```bash
 cargo test
 cargo clippy --all-targets -- -D warnings

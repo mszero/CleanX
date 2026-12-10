@@ -5,5 +5,6 @@ docs/*
 !docs/engineering/
 *.xcuserstate
 xcuserdata/
+macos-app/Version.xcconfig
 *.dmg
 *.xcarchive
