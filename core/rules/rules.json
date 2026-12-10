@@ -222,7 +222,7 @@
       "rebuild_cost_hint": "对应工作区索引需重新生成",
       "description": "AI 编程助手创建的临时工作区与过期会话存储。",
       "children": {
-        "min_age_days": 14,
+        "min_age_days": 7,
         "max_items": 40
       }
     },
@@ -249,12 +249,12 @@
         "~/.codex/cache",
         "~/.codex/archived_sessions"
       ],
-      "risk_level": "safe",
-      "default_selected": true,
-      "rebuild_cost_hint": "仅清理历史会话与缓存，不影响登录态",
-      "description": "OpenAI Codex CLI 保存的历史会话记录与本地缓存。",
+      "risk_level": "review",
+      "default_selected": false,
+      "rebuild_cost_hint": "会话历史删除后不可恢复，无法远程重新下载",
+      "description": "Codex 的历史会话记录，删除即丢失对话历史。体积集中在少数几个超大会话文件上。",
       "children": {
-        "min_age_days": 14,
+        "min_age_days": 7,
         "max_items": 40
       }
     },
@@ -300,7 +300,7 @@
       "rebuild_cost_hint": "重新打开项目时自动重建索引",
       "description": "Zed 编辑器的索引缓存与日志。",
       "children": {
-        "min_age_days": 14,
+        "min_age_days": 7,
         "max_items": 30
       }
     },
@@ -318,7 +318,7 @@
       "rebuild_cost_hint": "仅清理日志与缓存",
       "description": "Codeium Windsurf 的本地日志与缓存。",
       "children": {
-        "min_age_days": 14,
+        "min_age_days": 7,
         "max_items": 30
       }
     },
@@ -350,7 +350,7 @@
       "rebuild_cost_hint": "仅清理日志与旧版扩展安装包",
       "description": "ByteDance Trae 编辑器的日志与扩展安装缓存。",
       "children": {
-        "min_age_days": 14,
+        "min_age_days": 7,
         "max_items": 30
       }
     },
@@ -367,7 +367,7 @@
       "rebuild_cost_hint": "仅清理日志",
       "description": "VS Code 及 Cline / Roo Code / Kilo Code 等扩展的运行日志。",
       "children": {
-        "min_age_days": 14,
+        "min_age_days": 7,
         "max_items": 30
       }
     },
@@ -385,7 +385,7 @@
       "rebuild_cost_hint": "重新打开项目时重建索引",
       "description": "Cursor 的索引缓存与扩展缓存。",
       "children": {
-        "min_age_days": 14,
+        "min_age_days": 7,
         "max_items": 30
       }
     },

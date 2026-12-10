@@ -151,22 +151,25 @@ fn scan_global_rules(ctx: &mut ScanContext) {
                     // recent-looking directory. When the direct children are fewer
                     // than the cap, descend one level so the age filter sees the
                     // actual items instead of the bucket.
-                    let direct = read_children(&path);
-                    let candidates = if direct.len() < spec.max_items {
+                    // Year/month/day layouts hide old entries behind recent buckets.
+                    // Descend until the number of candidates is enough for the cap to
+                    // mean something, so the age filter sees day-level items.
+                    let mut candidates = read_children(&path);
+                    for _ in 0..3 {
+                        if candidates.len() >= spec.max_items {
+                            break;
+                        }
                         let mut deeper: Vec<PathBuf> = Vec::new();
-                        for child in &direct {
+                        for child in &candidates {
                             if child.is_dir() {
                                 deeper.extend(read_children(child));
                             }
                         }
-                        if deeper.len() > direct.len() {
-                            deeper
-                        } else {
-                            direct
+                        if deeper.len() <= candidates.len() {
+                            break;
                         }
-                    } else {
-                        direct
-                    };
+                        candidates = deeper;
+                    }
 
                     let mut collected = 0usize;
                     for child in candidates {
@@ -802,6 +805,26 @@ mod ai_rule_guards {
             "项目内 .local 可能存放补丁与 SQL 导出，必须永不自动勾选"
         );
         assert!(!target.risk_level.is_safe());
+    }
+
+    #[test]
+    fn codex_sessions_are_not_selected() {
+        // Session files are conversation history: once deleted they cannot be
+        // downloaded again, unlike a package cache.
+        let ruleset = Ruleset::embedded().unwrap();
+        let rule = ruleset
+            .rules
+            .iter()
+            .find(|r| r.id == "ai-codex-sessions")
+            .expect("规则存在");
+        assert!(!rule.default_selected, "会话历史删除后不可恢复");
+        assert!(!rule.risk_level.is_safe());
+        assert!(
+            rule.children
+                .as_ref()
+                .is_some_and(|spec| spec.min_age_days < 14),
+            "保留窗口应足够短才有清理价值"
+        );
     }
 
     #[test]
