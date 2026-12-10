@@ -53,6 +53,43 @@ pub struct SizeIndex {
     dirty: Mutex<bool>,
 }
 
+/// Persisted set of subtrees whose cached sizes are no longer trusted.
+///
+/// The watcher runs in its own process, so the dirty markers must survive it:
+/// a later `scan` invocation reads this file and recounts anything listed, then
+/// clears the file.
+pub fn dirty_manifest_path(home: &Path) -> PathBuf {
+    state_dir(home).join("dirty.json")
+}
+
+pub fn load_dirty(home: &Path) -> Vec<PathBuf> {
+    let path = dirty_manifest_path(home);
+    if !path.exists() {
+        return Vec::new();
+    }
+    let Ok(raw) = fs::read(&path) else {
+        return Vec::new();
+    };
+    serde_json::from_slice::<Vec<String>>(&raw)
+        .map(|paths| paths.into_iter().map(PathBuf::from).collect())
+        .unwrap_or_default()
+}
+
+pub fn save_dirty(home: &Path, paths: &[PathBuf]) -> Result<()> {
+    let path = dirty_manifest_path(home);
+    if paths.is_empty() {
+        let _ = fs::remove_file(&path);
+        return Ok(());
+    }
+    let payload = serde_json::to_vec(
+        &paths
+            .iter()
+            .map(|path| path.display().to_string())
+            .collect::<Vec<_>>(),
+    )?;
+    crate::safe_fs::atomic_write(&path, &payload)
+}
+
 impl SizeIndex {
     pub fn path_for(home: &Path) -> PathBuf {
         state_dir(home).join("index.json")

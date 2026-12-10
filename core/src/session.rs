@@ -194,6 +194,10 @@ pub fn now_rfc3339() -> String {
     )
 }
 
+pub fn civil_for_test(days: i64) -> (i64, u32, u32) {
+    civil_from_days(days)
+}
+
 /// Howard Hinnant's days-to-civil conversion, valid for the Gregorian calendar.
 fn civil_from_days(days: i64) -> (i64, u32, u32) {
     let z = days + 719_468;

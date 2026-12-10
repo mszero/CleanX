@@ -171,6 +171,7 @@ fn run(raw: Vec<String>) -> Result<()> {
                 }
             }
         },
+        Command::Watch(watch) => commands::watch(&watch.roots)?,
         Command::Apps(apps) => match &apps.action {
             args::AppsAction::List { json } => {
                 let report = commands::apps_scan()?;

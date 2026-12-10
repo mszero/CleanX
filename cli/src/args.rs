@@ -17,6 +17,7 @@ pub enum Command {
     Usage(StorageArgs),
     Browse(BrowseArgs),
     Approve(ApproveArgs),
+    Watch(WatchArgs),
     Apps(AppsArgs),
     Rules,
     Doctor,
@@ -86,6 +87,11 @@ pub struct StorageArgs {
 }
 
 #[derive(Debug, Clone)]
+pub struct WatchArgs {
+    pub roots: Vec<PathBuf>,
+}
+
+#[derive(Debug, Clone)]
 pub enum ApproveAction {
     Issue {
         operation: String,
@@ -146,6 +152,7 @@ pub fn usage() -> String {
   cleanx browse [--path <目录>] [--json]
   cleanx approve --operation trash|uninstall|dedup|startup|auto_clean|settings --targets <目标,目标> [--scope-detail <参数>] [--json]
   cleanx approve --list [--json]
+  cleanx watch [--root <目录>]...   常驻监听并维护体积索引
   cleanx apps [--json]
   cleanx apps uninstall --ids <ID,ID,...> [--json]
   cleanx apps forget --pkg <收据ID,收据ID> [--json]
@@ -187,6 +194,7 @@ pub fn parse(args: &[String]) -> Result<Command> {
         })),
         "browse" | "du" => Ok(Command::Browse(parse_browse(rest)?)),
         "approve" => Ok(Command::Approve(parse_approve(rest)?)),
+        "watch" => Ok(Command::Watch(parse_watch(rest)?)),
         "apps" | "uninstall" => Ok(Command::Apps(parse_apps(rest)?)),
         "rules" => Ok(Command::Rules),
         "doctor" => Ok(Command::Doctor),
@@ -398,6 +406,18 @@ fn parse_settings(args: &[String]) -> Result<SettingsArgs> {
 fn flag_value(args: &[String], flag: &str) -> Option<String> {
     let index = args.iter().position(|arg| arg == flag)?;
     args.get(index + 1).cloned()
+}
+
+fn parse_watch(args: &[String]) -> Result<WatchArgs> {
+    let mut roots = Vec::new();
+    let mut iter = args.iter();
+    while let Some(arg) = iter.next() {
+        match arg.as_str() {
+            "--root" => roots.push(PathBuf::from(next_value(&mut iter, "--root")?)),
+            other => bail!("watch 不支持参数: {other}"),
+        }
+    }
+    Ok(WatchArgs { roots })
 }
 
 fn parse_approve(args: &[String]) -> Result<ApproveArgs> {

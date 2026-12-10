@@ -30,6 +30,7 @@ struct ScanContext {
     report: ScanReport,
     seen: HashSet<PathBuf>,
     index: crate::size_cache::SizeIndex,
+    dirty: Option<std::sync::Arc<crate::watch::DirtySet>>,
     reused: u64,
 }
 
@@ -41,6 +42,7 @@ impl ScanContext {
             ruleset,
             report: ScanReport::empty(scope),
             index,
+            dirty: None,
             reused: 0,
             seen: HashSet::new(),
         }
@@ -71,8 +73,29 @@ pub fn run_full_scan(scope: Scope, extra_roots: &[PathBuf]) -> Result<ScanReport
 }
 
 pub fn run_scan(home: &Path, scope: Scope, extra_roots: &[PathBuf]) -> Result<ScanReport> {
+    run_scan_with_watch(home, scope, extra_roots, None)
+}
+
+pub fn run_scan_with_watch(
+    home: &Path,
+    scope: Scope,
+    extra_roots: &[PathBuf],
+    dirty: Option<std::sync::Arc<crate::watch::DirtySet>>,
+) -> Result<ScanReport> {
     let ruleset = Ruleset::embedded().context("内置规则表损坏，已停止扫描")?;
     let mut ctx = ScanContext::new(home.to_path_buf(), ruleset, scope);
+    ctx.dirty = dirty.or_else(|| {
+        // A watcher process may have left markers behind; honour them so an
+        // independent scan never trusts a size the watcher saw change.
+        let persisted = crate::size_cache::load_dirty(home);
+        (!persisted.is_empty()).then(|| {
+            let set = crate::watch::DirtySet::new();
+            for path in persisted {
+                set.mark(&path);
+            }
+            set
+        })
+    });
 
     if scope.includes_global() {
         scan_global_rules(&mut ctx);
@@ -99,6 +122,8 @@ pub fn run_scan(home: &Path, scope: Scope, extra_roots: &[PathBuf]) -> Result<Sc
     report.finalize();
     ScanSession::from_report(&report).save(home)?;
     let _ = ctx.index.persist();
+    // Only clear the manifest once the recount is persisted.
+    let _ = crate::size_cache::save_dirty(home, &[]);
     Ok(report)
 }
 
@@ -262,7 +287,12 @@ fn scan_projects(ctx: &mut ScanContext, roots: &[PathBuf]) {
                 if !project.join(&target.marker_file).is_file() || !candidate.is_dir() {
                     continue;
                 }
-                let (size, reused) = crate::size::dir_size_indexed(&ctx.index, &candidate);
+                let (size, reused) = match &ctx.dirty {
+                    Some(dirty) if dirty.contains_ancestor_of(&candidate) => {
+                        (crate::size::dir_size(&candidate), false)
+                    }
+                    _ => crate::size::dir_size_indexed(&ctx.index, &candidate),
+                };
                 if reused {
                     ctx.reused += 1;
                 }
@@ -443,5 +473,80 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let report = run_scan(home.path(), Scope::Global, &[]).unwrap();
         assert!(report.items.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod watch_integration {
+    use super::*;
+    use std::fs;
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    fn seed(home: &Path) {
+        let artifact = home.join("proj/node_modules/deep");
+        fs::create_dir_all(&artifact).unwrap();
+        fs::write(home.join("proj/package.json"), b"{}").unwrap();
+        fs::write(artifact.join("a.bin"), vec![0u8; 65_536]).unwrap();
+        let stale = std::time::SystemTime::now() - Duration::from_secs(60 * 86_400);
+        let _ = filetime_set(&home.join("proj/node_modules"), stale);
+    }
+
+    fn filetime_set(path: &Path, time: std::time::SystemTime) -> std::io::Result<()> {
+        let secs = time
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
+        let status = std::process::Command::new("touch")
+            .args(["-t", &format_epoch(secs), path.to_str().unwrap()])
+            .status()?;
+        assert!(status.success());
+        Ok(())
+    }
+
+    fn format_epoch(secs: i64) -> String {
+        // touch -t expects YYYYMMDDhhmm; derive it from the civil conversion.
+        let days = secs / 86_400;
+        let rem = secs % 86_400;
+        let (y, m, d) = crate::session::civil_for_test(days);
+        format!(
+            "{:04}{:02}{:02}{:02}{:02}",
+            y,
+            m,
+            d,
+            rem / 3600,
+            (rem % 3600) / 60
+        )
+    }
+
+    fn size_of(home: &Path, extra: Option<Arc<crate::watch::DirtySet>>) -> u64 {
+        let report =
+            run_scan_with_watch(home, Scope::Projects, &[home.to_path_buf()], extra).unwrap();
+        report
+            .items
+            .iter()
+            .find(|item| item.path.ends_with("proj/node_modules"))
+            .map(|item| item.size_bytes)
+            .unwrap_or(0)
+    }
+
+    #[test]
+    fn dirty_root_forces_a_recount() {
+        let home = tempfile::tempdir().unwrap();
+        seed(home.path());
+        let first = size_of(home.path(), None);
+        assert!(first > 0);
+
+        // Rewrite a nested file: the artifact directory's own stamp may not change.
+        fs::write(
+            home.path().join("proj/node_modules/deep/a.bin"),
+            vec![0u8; 262_144],
+        )
+        .unwrap();
+
+        let dirty = crate::watch::DirtySet::new();
+        dirty.mark(&home.path().join("proj/node_modules"));
+        let second = size_of(home.path(), Some(dirty));
+        assert!(second > first, "标脏后必须重新统计: {first} -> {second}");
     }
 }

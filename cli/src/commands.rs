@@ -699,3 +699,79 @@ pub fn full_disk_access(home: &std::path::Path) -> bool {
     ];
     probes.iter().any(|path| std::fs::read_dir(path).is_ok())
 }
+
+/// Keeps the size index warm by watching project roots with FSEvents.
+///
+/// Runs until interrupted. Each event marks the affected subtree dirty; the next
+/// scan recounts only that subtree instead of trusting a stale cached size.
+pub fn watch(extra_roots: &[std::path::PathBuf]) -> Result<()> {
+    let home = paths::home_dir()?;
+    let settings = Settings::load(&home)?;
+    let ruleset = cleanx_core::Ruleset::embedded()?;
+    let mut roots: Vec<std::path::PathBuf> = Vec::new();
+    for raw in &ruleset.project_purge_rules.default_scan_roots {
+        if let Ok(path) = cleanx_core::paths::expand_home(raw, &home) {
+            if path.is_dir() {
+                roots.push(path);
+            }
+        }
+    }
+    let all_roots: Vec<String> = settings
+        .scan_roots
+        .iter()
+        .cloned()
+        .chain(extra_roots.iter().map(|path| path.display().to_string()))
+        .collect();
+    for raw in &all_roots {
+        if let Ok(path) = cleanx_core::paths::expand_home(raw, &home) {
+            if path.is_dir() {
+                roots.push(path);
+            }
+        } else {
+            let direct = std::path::PathBuf::from(raw);
+            if direct.is_dir() {
+                roots.push(direct);
+            }
+        }
+    }
+    roots.sort();
+    roots.dedup();
+    if roots.is_empty() {
+        anyhow::bail!("没有可监听的目录，请先设置扫描根目录");
+    }
+
+    let index = std::sync::Arc::new(cleanx_core::size_cache::SizeIndex::load(&home));
+    let handle = cleanx_core::watch::start(&roots, index.clone())?;
+    println!(
+        "监听 {} 个目录，索引写入 {}",
+        roots.len(),
+        cleanx_core::size_cache::SizeIndex::path_for(&home).display()
+    );
+    for root in &roots {
+        println!("  {}", root.display());
+    }
+
+    let mut reported = 0usize;
+    let manifest = cleanx_core::size_cache::dirty_manifest_path(&home);
+    loop {
+        std::thread::sleep(std::time::Duration::from_secs(2));
+        let paths = handle.dirty.take();
+        if !paths.is_empty() {
+            let mut merged = cleanx_core::size_cache::load_dirty(&home);
+            for path in paths {
+                if !merged.contains(&path) {
+                    merged.push(path);
+                }
+            }
+            if merged.len() > 5000 {
+                merged.truncate(5000);
+            }
+            let _ = cleanx_core::size_cache::save_dirty(&home, &merged);
+            if merged.len() != reported {
+                reported = merged.len();
+                println!("待重算子树: {}（{}）", reported, manifest.display());
+            }
+        }
+        let _ = index.persist();
+    }
+}

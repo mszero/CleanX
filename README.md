@@ -128,6 +128,10 @@ Test coverage is measured, not estimated. Run `./scripts/coverage.sh` for the cu
 The safety-critical paths (path validation, symlink escape, TOCTOU re-check, audit fail-closed,
 APFS clone) are covered; the CLI and the UI layer are not.
 
+`cleanx watch` keeps the index warm with FSEvents: changes are recorded as dirty
+subtrees in `~/.cleanx/dirty.json`, and the next scan recounts them instead of
+trusting a cached size.
+
 Engineering notes live in [`docs/engineering/`](docs/engineering/): the incremental scan
 feasibility study and an empirical FSEvents drop-rate measurement.
 
