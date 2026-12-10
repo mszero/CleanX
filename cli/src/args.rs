@@ -7,6 +7,7 @@ use cleanx_core::Scope;
 #[derive(Debug, Clone)]
 pub enum Command {
     Scan(ScanArgs),
+    Diff(DiffArgs),
     Trash(TrashArgs),
     Dedup(DedupArgs),
     Audit(AuditArgs),
@@ -30,6 +31,7 @@ pub struct ScanArgs {
     pub scope: Scope,
     pub roots: Vec<PathBuf>,
     pub json: bool,
+    pub diff: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -87,6 +89,11 @@ pub struct StorageArgs {
 }
 
 #[derive(Debug, Clone)]
+pub struct DiffArgs {
+    pub json: bool,
+}
+
+#[derive(Debug, Clone)]
 pub struct WatchArgs {
     pub roots: Vec<PathBuf>,
 }
@@ -139,7 +146,8 @@ pub fn usage() -> String {
         "cleanx {} — 开源 macOS 开发环境清理工具
 
 用法:
-  cleanx scan [--scope all|global|projects] [--root <路径>]... [--json]
+  cleanx scan [--scope all|global|projects] [--root <路径>]... [--diff] [--json]
+  cleanx diff [--json]               对比最近两次扫描的变化
   cleanx trash --session <会话ID> --ids <ID,ID,...> [--json]
   cleanx dedup --dirs <目录,目录,...> [--min-mb 500] [--apply] [--json]
   cleanx audit [--limit 50] [--json]
@@ -179,6 +187,7 @@ pub fn parse(args: &[String]) -> Result<Command> {
     let rest = &args[1..];
     match first.as_str() {
         "scan" => Ok(Command::Scan(parse_scan(rest)?)),
+        "diff" => Ok(Command::Diff(parse_diff(rest)?)),
         "trash" | "purge" | "clean" => Ok(Command::Trash(parse_trash(rest)?)),
         "dedup" => Ok(Command::Dedup(parse_dedup(rest)?)),
         "audit" => Ok(Command::Audit(parse_audit(rest)?)),
@@ -209,6 +218,7 @@ fn parse_scan(args: &[String]) -> Result<ScanArgs> {
     let mut scope = Scope::All;
     let mut roots = Vec::new();
     let mut json = false;
+    let mut diff = false;
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         match arg.as_str() {
@@ -219,10 +229,16 @@ fn parse_scan(args: &[String]) -> Result<ScanArgs> {
             }
             "--root" => roots.push(PathBuf::from(next_value(&mut iter, "--root")?)),
             "--json" => json = true,
+            "--diff" => diff = true,
             other => bail!("scan 不支持参数: {other}"),
         }
     }
-    Ok(ScanArgs { scope, roots, json })
+    Ok(ScanArgs {
+        scope,
+        roots,
+        json,
+        diff,
+    })
 }
 
 fn parse_trash(args: &[String]) -> Result<TrashArgs> {
@@ -406,6 +422,17 @@ fn parse_settings(args: &[String]) -> Result<SettingsArgs> {
 fn flag_value(args: &[String], flag: &str) -> Option<String> {
     let index = args.iter().position(|arg| arg == flag)?;
     args.get(index + 1).cloned()
+}
+
+fn parse_diff(args: &[String]) -> Result<DiffArgs> {
+    let mut json = false;
+    for arg in args {
+        match arg.as_str() {
+            "--json" => json = true,
+            other => bail!("diff 不支持参数: {other}"),
+        }
+    }
+    Ok(DiffArgs { json })
 }
 
 fn parse_watch(args: &[String]) -> Result<WatchArgs> {

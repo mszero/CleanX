@@ -129,6 +129,10 @@ impl ScanSession {
     }
 }
 
+pub fn sessions_dir_for(home: &std::path::Path) -> std::path::PathBuf {
+    sessions_dir(home)
+}
+
 fn sessions_dir(home: &std::path::Path) -> std::path::PathBuf {
     state_dir(home).join("sessions")
 }

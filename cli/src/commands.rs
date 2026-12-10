@@ -775,3 +775,110 @@ pub fn watch(extra_roots: &[std::path::PathBuf]) -> Result<()> {
         let _ = index.persist();
     }
 }
+
+/// Compares the latest scan with the one before it.
+///
+/// The comparison is on disk state, so it reports what actually appeared, grew or
+/// disappeared rather than which identifiers changed between two reports.
+pub fn scan_diff() -> Result<cleanx_core::diff::ScanDiff> {
+    let home = paths::home_dir()?;
+    let current = cleanx_core::ScanSession::load(&home)?;
+    let current =
+        current.ok_or_else(|| anyhow::anyhow!("还没有可用的扫描结果，请先运行 cleanx scan"))?;
+
+    let previous_id = current_session_predecessor(&home, &current)?;
+    let previous = match previous_id {
+        Some(id) => cleanx_core::ScanSession::require(&home, Some(&id))?,
+        None => anyhow::bail!("没有上一份扫描可用于对比，请再扫描一次"),
+    };
+    Ok(cleanx_core::diff::diff(&previous, &current))
+}
+
+fn current_session_predecessor(
+    home: &std::path::Path,
+    current: &cleanx_core::ScanSession,
+) -> Result<Option<String>> {
+    let dir = cleanx_core::session::sessions_dir_for(home);
+    let mut candidates: Vec<(i128, String)> = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(&dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|ext| ext.to_str()) != Some("json") {
+                continue;
+            }
+            let Some(stem) = path.file_stem().and_then(|name| name.to_str()) else {
+                continue;
+            };
+            if stem == current.session_id {
+                continue;
+            }
+            if let Ok(session) = cleanx_core::ScanSession::require(home, Some(stem)) {
+                // Two scans can land in the same second, so treat the earlier file
+                // mtime as the tie-breaker instead of dropping the candidate.
+                let modified = entry
+                    .metadata()
+                    .ok()
+                    .and_then(|meta| meta.modified().ok())
+                    .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map(|duration| duration.as_nanos() as i128)
+                    .unwrap_or(0);
+                let key = (session.created_at as i128) * 1_000_000_000 + modified;
+                if session.session_id != current.session_id {
+                    candidates.push((key, session.session_id));
+                }
+            }
+        }
+    }
+    candidates.sort_by_key(|(key, _)| std::cmp::Reverse(*key));
+    // Skip the current session itself; the newest remaining is the predecessor.
+    Ok(candidates
+        .into_iter()
+        .find(|(_, id)| id != &current.session_id)
+        .map(|(_, id)| id))
+}
+
+pub fn format_scan_diff(diff: &cleanx_core::diff::ScanDiff) -> String {
+    let mut out = String::new();
+    out.push_str(&format!(
+        "与上一次扫描对比（{} → {}）\n",
+        &diff.previous_session[..diff.previous_session.len().min(8)],
+        &diff.current_session[..diff.current_session.len().min(8)]
+    ));
+    out.push_str(&format!(
+        "总计：{} → {}（{}）\n",
+        human_size(diff.before_bytes),
+        human_size(diff.after_bytes),
+        if diff.change() >= 0 {
+            format!("+{}", human_size(diff.change() as u64))
+        } else {
+            format!("-{}", human_size(diff.change().unsigned_abs()))
+        }
+    ));
+    if diff.is_empty() {
+        out.push_str("本次没有任何变化。\n");
+        return out;
+    }
+    for (title, deltas) in [
+        ("新增", &diff.added),
+        ("变大", &diff.resized),
+        ("消失", &diff.removed),
+    ] {
+        if deltas.is_empty() {
+            continue;
+        }
+        out.push_str(&format!("\n{title}（{}）\n", deltas.len()));
+        for delta in deltas.iter().take(20) {
+            let change = delta.change();
+            out.push_str(&format!(
+                "  {} {}  {}\n",
+                if change >= 0 { "+" } else { "-" },
+                human_size(change.unsigned_abs()),
+                delta.path
+            ));
+        }
+        if deltas.len() > 20 {
+            out.push_str(&format!("  …还有 {} 项\n", deltas.len() - 20));
+        }
+    }
+    out
+}

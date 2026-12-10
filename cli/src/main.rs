@@ -32,6 +32,26 @@ fn run(raw: Vec<String>) -> Result<()> {
             } else {
                 print!("{}", commands::format_scan(&report));
             }
+            if scan.diff {
+                match commands::scan_diff() {
+                    Ok(diff) => {
+                        if scan.json {
+                            println!("{}", serde_json::to_string_pretty(&diff)?);
+                        } else {
+                            print!("{}", commands::format_scan_diff(&diff));
+                        }
+                    }
+                    Err(error) => eprintln!("{error}"),
+                }
+            }
+        }
+        Command::Diff(diff_args) => {
+            let diff = commands::scan_diff()?;
+            if diff_args.json {
+                println!("{}", serde_json::to_string_pretty(&diff)?);
+            } else {
+                print!("{}", commands::format_scan_diff(&diff));
+            }
         }
         Command::Trash(trash) => {
             let result = commands::trash(&trash.session_id, &trash.ids)?;

@@ -120,6 +120,10 @@ pub fn run_scan_with_watch(
         crate::settings::apply_to_report(&settings, &mut report);
     }
     report.finalize();
+    report.previous = ScanSession::load(home)
+        .ok()
+        .flatten()
+        .map(|session| session.session_id);
     ScanSession::from_report(&report).save(home)?;
     let _ = ctx.index.persist();
     // Only clear the manifest once the recount is persisted.

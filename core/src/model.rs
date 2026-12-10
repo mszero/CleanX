@@ -98,6 +98,9 @@ pub struct ScanReport {
     pub default_selected_bytes: u64,
     pub skipped: Vec<String>,
     pub warnings: Vec<String>,
+    /// Session this scan was compared against, when one was available.
+    #[serde(default)]
+    pub previous: Option<String>,
 }
 
 impl ScanReport {
@@ -115,6 +118,7 @@ impl ScanReport {
             default_selected_bytes: 0,
             skipped: Vec::new(),
             warnings: Vec::new(),
+            previous: None,
         }
     }
 
