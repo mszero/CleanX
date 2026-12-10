@@ -12,6 +12,44 @@ use crate::session::{ScanSession, SessionItem};
 
 const MAX_DEPTH: usize = 64;
 
+/// Where cleanup is allowed to reach.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CleanupScope {
+    /// Only the home directory. The default, and what every caller gets unless it
+    /// opts in explicitly.
+    #[default]
+    Home,
+    /// Home plus removable volumes mounted under /Volumes.
+    HomeAndRemovableVolumes,
+}
+
+impl CleanupScope {
+    /// Accepts a path at most two levels below the mount point, such as
+    /// `/Volumes/Backup/proj`, and never the mount point itself.
+    ///
+    /// A volume can hold any tree; allowing an arbitrary depth inside someone else's
+    /// disk is a much larger surface than enabling this option implies.
+    pub fn permits_volume_path(real: &Path) -> bool {
+        let Ok(rest) = real.strip_prefix("/Volumes") else {
+            return false;
+        };
+        let mut parts = rest.iter();
+        let Some(volume) = parts.next() else {
+            return false;
+        };
+        // `/Volumes/<vol>` is the mount point itself; never a target.
+        if parts.next().is_none() {
+            return false;
+        }
+        if parts.count() > 1 {
+            return false;
+        }
+        // System volumes must never be targets.
+        let name = volume.to_string_lossy();
+        !["Macintosh HD", "Recovery", "VM", "Preboot", "Update"].contains(&name.as_ref())
+    }
+}
+
 pub struct ValidatedTarget {
     pub item: SessionItem,
     pub real_path: PathBuf,
@@ -23,6 +61,16 @@ pub fn validate_target(
     session: &ScanSession,
     home: &Path,
     ruleset: &Ruleset,
+) -> Result<ValidatedTarget> {
+    validate_target_in(item, session, home, ruleset, CleanupScope::Home)
+}
+
+pub fn validate_target_in(
+    item: &SessionItem,
+    session: &ScanSession,
+    home: &Path,
+    ruleset: &Ruleset,
+    scope: CleanupScope,
 ) -> Result<ValidatedTarget> {
     let lexical = normalize_lexical(Path::new(&item.path));
     if let Some(reason) = refused_path(&lexical, home) {
@@ -45,9 +93,12 @@ pub fn validate_target(
 
     let real_path = resolve_existing(&lexical)?;
     let real_home = resolve_existing(home)?;
-    if !is_strictly_within(&real_path, &real_home) {
+    let inside_home = is_strictly_within(&real_path, &real_home);
+    let inside_volume = scope == CleanupScope::HomeAndRemovableVolumes
+        && CleanupScope::permits_volume_path(&real_path);
+    if !inside_home && !inside_volume {
         bail!(
-            "目标解析后不在用户主目录内，已拒绝: {}",
+            "目标解析后不在允许清理的范围内，已拒绝: {}",
             real_path.display()
         );
     }
@@ -313,5 +364,49 @@ mod tests {
             size_bytes: 1,
         };
         assert!(validate_target(&item, &session, home.path(), &ruleset()).is_err());
+    }
+}
+
+#[cfg(test)]
+mod cleanup_scope {
+    use super::*;
+
+    #[test]
+    fn home_scope_is_the_default() {
+        assert_eq!(CleanupScope::default(), CleanupScope::Home);
+    }
+
+    #[test]
+    fn volume_paths_are_limited_to_two_levels() {
+        for (path, allowed) in [
+            ("/Volumes/XV", false),
+            ("/Volumes/XV/proj", true),
+            ("/Volumes/XV/proj/node_modules", true),
+            ("/Volumes/XV/a/b/c", false),
+            ("/Volumes", false),
+            ("/Users/ray/Library", false),
+        ] {
+            assert_eq!(
+                CleanupScope::permits_volume_path(Path::new(path)),
+                allowed,
+                "{path}"
+            );
+        }
+    }
+
+    #[test]
+    fn system_volumes_are_never_targets() {
+        for path in [
+            "/Volumes/Macintosh HD/Users",
+            "/Volumes/Recovery/data",
+            "/Volumes/VM/x",
+            "/Volumes/Preboot/x",
+            "/Volumes/Update/x",
+        ] {
+            assert!(
+                !CleanupScope::permits_volume_path(Path::new(path)),
+                "{path} 不能作为清理目标"
+            );
+        }
     }
 }

@@ -75,6 +75,9 @@ pub enum SettingsAction {
         add: Option<PathBuf>,
         remove: Option<PathBuf>,
     },
+    Volumes {
+        enabled: bool,
+    },
     Vendor {
         vendor: String,
         enabled: bool,
@@ -155,6 +158,7 @@ pub fn usage() -> String {
   cleanx settings set --category dev|ai|projects [--mode off|notify|auto] [--threshold 14] [--unit days|months] [--min-mb 100]
   cleanx settings roots [--add <目录>] [--remove <目录>]
   cleanx settings vendor --vendor ollama|hugging_face --enable|--disable
+  cleanx settings volumes --enable|--disable   允许清理外置卷（默认关闭）
   cleanx storage [--json]
   cleanx usage [--path <目录>] [--json]
   cleanx browse [--path <目录>] [--json]
@@ -411,6 +415,20 @@ fn parse_settings(args: &[String]) -> Result<SettingsArgs> {
             SettingsAction::Vendor {
                 vendor: vendor.ok_or_else(|| anyhow::anyhow!("必须提供 --vendor"))?,
                 enabled,
+            }
+        }
+        Some("volumes") => {
+            let mut enabled = None;
+            for arg in &filtered[1..] {
+                match *arg {
+                    "--enable" => enabled = Some(true),
+                    "--disable" => enabled = Some(false),
+                    other => bail!("settings volumes 不支持参数: {other}"),
+                }
+            }
+            SettingsAction::Volumes {
+                enabled: enabled
+                    .ok_or_else(|| anyhow::anyhow!("必须指定 --enable 或 --disable"))?,
             }
         }
         Some("reset") => SettingsAction::Reset,

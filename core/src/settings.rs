@@ -102,6 +102,10 @@ pub struct Settings {
     pub projects: CategoryPolicy,
     #[serde(default = "default_vendors")]
     pub vendors: Vec<String>,
+    /// Off by default. Cleanup outside the home directory removes files on someone
+    /// else's disk, so it must be enabled deliberately.
+    #[serde(default)]
+    pub allow_removable_volumes: bool,
 }
 
 /// Vendors that own a local model store CleanX knows how to reclaim.
@@ -135,6 +139,7 @@ impl Default for Settings {
                 ..CategoryPolicy::default()
             },
             vendors: default_vendors(),
+            allow_removable_volumes: false,
         }
     }
 }

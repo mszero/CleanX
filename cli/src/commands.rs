@@ -505,6 +505,9 @@ pub fn settings_apply(action: &SettingsAction) -> Result<Settings> {
             SettingsAction::Reset => {
                 *settings = Settings::default();
             }
+            SettingsAction::Volumes { enabled } => {
+                settings.allow_removable_volumes = *enabled;
+            }
             SettingsAction::Vendor { vendor, enabled } => {
                 settings.set_vendor_enabled(vendor, *enabled)?;
             }

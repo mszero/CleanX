@@ -7,7 +7,7 @@ use crate::audit::AuditLog;
 use crate::model::{bytes_to_mb, FailedItem, MovedItem, TrashResult};
 use crate::paths::home_dir;
 use crate::rules::Ruleset;
-use crate::safety::{validate_target, ValidatedTarget};
+use crate::safety::ValidatedTarget;
 use crate::session::ScanSession;
 
 pub fn delete_to_trash(path: &std::path::Path) -> Result<()> {
@@ -47,8 +47,9 @@ fn revalidate(
     session: &ScanSession,
     home: &Path,
     ruleset: &Ruleset,
+    scope: crate::safety::CleanupScope,
 ) -> Result<()> {
-    let current = crate::safety::validate_target(&target.item, session, home, ruleset)?;
+    let current = crate::safety::validate_target_in(&target.item, session, home, ruleset, scope)?;
     if current.real_path != target.real_path {
         anyhow::bail!(
             "校验后目标路径发生变化，已拒绝: {}",
@@ -68,6 +69,23 @@ pub fn move_to_trash_in(
     session_id: &str,
     item_ids: &[String],
     source: &str,
+) -> Result<TrashResult> {
+    // The scope is read from the user's settings, never from the caller.
+    let scope = match crate::settings::Settings::load(home) {
+        Ok(settings) if settings.allow_removable_volumes => {
+            crate::safety::CleanupScope::HomeAndRemovableVolumes
+        }
+        _ => crate::safety::CleanupScope::Home,
+    };
+    move_to_trash_scoped(home, session_id, item_ids, source, scope)
+}
+
+pub fn move_to_trash_scoped(
+    home: &Path,
+    session_id: &str,
+    item_ids: &[String],
+    source: &str,
+    scope: crate::safety::CleanupScope,
 ) -> Result<TrashResult> {
     let ruleset = Ruleset::embedded().context("内置规则表损坏，已停止清理")?;
     let session = ScanSession::require(home, Some(session_id))?;
@@ -98,7 +116,8 @@ pub fn move_to_trash_in(
             continue;
         };
 
-        let target = match validate_target(item, &session, home, &ruleset) {
+        let target = match crate::safety::validate_target_in(item, &session, home, &ruleset, scope)
+        {
             Ok(target) => target,
             Err(error) => {
                 failed.push(FailedItem {
@@ -111,7 +130,7 @@ pub fn move_to_trash_in(
         };
 
         let before = identity(&target).ok();
-        if let Err(error) = revalidate(&target, &session, home, &ruleset) {
+        if let Err(error) = revalidate(&target, &session, home, &ruleset, scope) {
             failed.push(FailedItem {
                 id: item.id.clone(),
                 path: item.path.clone(),
@@ -444,8 +463,16 @@ mod tests {
         let artifact = make_project(home.path());
         let item = item_for(&artifact);
         let session = session_of(vec![item.clone()], home.path());
-        let target = validate_target(&item, &session, home.path(), &ruleset()).unwrap();
-        assert!(revalidate(&target, &session, home.path(), &ruleset()).is_ok());
+        let target =
+            crate::safety::validate_target(&item, &session, home.path(), &ruleset()).unwrap();
+        assert!(revalidate(
+            &target,
+            &session,
+            home.path(),
+            &ruleset(),
+            crate::safety::CleanupScope::Home
+        )
+        .is_ok());
     }
 
     #[test]
@@ -454,14 +481,22 @@ mod tests {
         let artifact = make_project(home.path());
         let item = item_for(&artifact);
         let session = session_of(vec![item.clone()], home.path());
-        let target = validate_target(&item, &session, home.path(), &ruleset()).unwrap();
+        let target =
+            crate::safety::validate_target(&item, &session, home.path(), &ruleset()).unwrap();
 
         let elsewhere = home.path().join("elsewhere");
         fs::create_dir_all(&elsewhere).unwrap();
         fs::rename(&artifact, &elsewhere).unwrap();
         std::os::unix::fs::symlink(&elsewhere, &artifact).unwrap();
 
-        assert!(revalidate(&target, &session, home.path(), &ruleset()).is_err());
+        assert!(revalidate(
+            &target,
+            &session,
+            home.path(),
+            &ruleset(),
+            crate::safety::CleanupScope::Home
+        )
+        .is_err());
     }
 
     #[test]
@@ -470,9 +505,17 @@ mod tests {
         let artifact = make_project(home.path());
         let item = item_for(&artifact);
         let session = session_of(vec![item.clone()], home.path());
-        let target = validate_target(&item, &session, home.path(), &ruleset()).unwrap();
+        let target =
+            crate::safety::validate_target(&item, &session, home.path(), &ruleset()).unwrap();
         fs::remove_file(home.path().join("proj/package.json")).unwrap();
-        assert!(revalidate(&target, &session, home.path(), &ruleset()).is_err());
+        assert!(revalidate(
+            &target,
+            &session,
+            home.path(),
+            &ruleset(),
+            crate::safety::CleanupScope::Home
+        )
+        .is_err());
     }
 
     // --- argument validation --------------------------------------------

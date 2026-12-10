@@ -70,7 +70,9 @@ cleanx approve --list
 
 - 所有清理只走 macOS 原生废纸篓，从不执行 `rm -rf`。
 - 清理接口只接受当前扫描会话返回的 `item_id`，拒绝任意外部路径；会话 24 小时过期。
-- 目标必须真实落在 `$HOME`（或 `$HOME/Library`）内，符号链接本身与符号链接目录逃逸都会被拒绝。
+- 目标默认必须真实落在 `$HOME` 内，符号链接本身与符号链接目录逃逸都会被拒绝。
+- 外置卷清理默认**关闭**。启用（`cleanx settings volumes --enable`）后仅允许卷根下最多两层的路径，
+  且系统卷（`Macintosh HD`、`Recovery`、`VM`、`Preboot`、`Update`）永不作为目标。
 - 校验与删除之间会重新校验路径与文件身份，检测 TOCTOU。
 - 审计日志不可写时直接熔断，不再执行任何删除。
 - 每个删除、卸载、去重、启动项与策略变更都记录 `PREPARE → SUCCESS/FAILED`，失败也会留痕。

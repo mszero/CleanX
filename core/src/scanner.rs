@@ -32,11 +32,15 @@ struct ScanContext {
     index: crate::size_cache::SizeIndex,
     dirty: Option<std::sync::Arc<crate::watch::DirtySet>>,
     reused: u64,
+    allow_volumes: bool,
 }
 
 impl ScanContext {
     fn new(home: PathBuf, ruleset: Ruleset, scope: Scope) -> Self {
         let index = crate::size_cache::SizeIndex::load(&home);
+        let allow_volumes = crate::settings::Settings::load(&home)
+            .map(|settings| settings.allow_removable_volumes)
+            .unwrap_or(false);
         ScanContext {
             home,
             ruleset,
@@ -44,6 +48,7 @@ impl ScanContext {
             index,
             dirty: None,
             reused: 0,
+            allow_volumes,
             seen: HashSet::new(),
         }
     }
@@ -375,17 +380,23 @@ fn scan_projects(ctx: &mut ScanContext, roots: &[PathBuf]) {
                 if size == 0 {
                     continue;
                 }
-                // Cleanup refuses anything outside the home directory, so reporting
-                // it would show the user space they cannot actually reclaim.
-                // Both sides must be compared in the same form: the scan root may be
-                // given as /tmp while the home resolves to /private/tmp.
+                // Only offer what cleanup can remove. Outside the home directory
+                // that means a removable volume, and only when the user enabled it.
                 let home_real = ctx.home.canonicalize().unwrap_or_else(|_| ctx.home.clone());
-                let outside = match candidate.canonicalize() {
-                    Ok(real) => !crate::paths::is_within(&real, &home_real),
-                    Err(_) => false,
-                };
-                if outside && !candidate.starts_with(&ctx.home) {
-                    ctx.warn(format!("跳过主目录外的项目产物: {}", candidate.display()));
+                let real = candidate.canonicalize().ok();
+                let inside_home = real
+                    .as_ref()
+                    .map(|path| crate::paths::is_within(path, &home_real))
+                    .unwrap_or(true);
+                let inside_volume = real
+                    .as_ref()
+                    .map(|path| crate::safety::CleanupScope::permits_volume_path(path))
+                    .unwrap_or(false);
+                if !inside_home && !(ctx.allow_volumes && inside_volume) {
+                    ctx.warn(format!(
+                        "跳过不在允许清理范围内的项目产物: {}",
+                        candidate.display()
+                    ));
                     continue;
                 }
                 let age = dir_age_in_days(&candidate).unwrap_or(0);
@@ -1078,7 +1089,10 @@ mod outside_home {
             report.items.iter().map(|i| &i.path).collect::<Vec<_>>()
         );
         assert!(
-            report.warnings.iter().any(|w| w.contains("跳过主目录外")),
+            report
+                .warnings
+                .iter()
+                .any(|w| w.contains("跳过不在允许清理范围内")),
             "应说明为何跳过"
         );
     }
