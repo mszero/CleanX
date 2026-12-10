@@ -301,6 +301,11 @@ impl Server {
             .session
             .as_ref()
             .ok_or_else(|| response_error(-32602, "扫描会话不可用".to_string(), None))?;
+        // Approval is checked before any content validation: a caller without a
+        // token must be told to ask for approval, not sent off to change its item
+        // identifiers because the safety check happened to fail first.
+        require_approval(&home, arguments, Operation::Trash, &ids)?;
+
         let ruleset = Ruleset::embedded().map_err(internal)?;
         let mut rejected = Vec::new();
         for id in &ids {
@@ -320,7 +325,6 @@ impl Server {
             ));
         }
 
-        require_approval(&home, arguments, Operation::Trash, &ids)?;
         let source = "MCP_AGENT";
         match move_to_trash_in(&home, session_id, &ids, source) {
             Ok(result) => {

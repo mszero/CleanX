@@ -104,8 +104,14 @@ pub struct Settings {
     pub vendors: Vec<String>,
 }
 
+/// Vendors that own a local model store CleanX knows how to reclaim.
+pub const KNOWN_VENDORS: [&str; 2] = ["ollama", "hugging_face"];
+
 fn default_vendors() -> Vec<String> {
-    vec!["ollama".into(), "hugging_face".into()]
+    KNOWN_VENDORS
+        .iter()
+        .map(|vendor| vendor.to_string())
+        .collect()
 }
 
 impl Default for Settings {
@@ -170,8 +176,18 @@ impl Settings {
         self.vendors.iter().any(|value| value == &lower)
     }
 
-    pub fn set_vendor_enabled(&mut self, vendor: &str, enabled: bool) {
+    /// Enables or disables a model vendor.
+    ///
+    /// Unknown names are rejected: accepting them would put an entry in the settings
+    /// file that no rule can ever match, which looks configured but does nothing.
+    pub fn set_vendor_enabled(&mut self, vendor: &str, enabled: bool) -> anyhow::Result<()> {
         let lower = vendor.to_ascii_lowercase();
+        if !KNOWN_VENDORS.contains(&lower.as_str()) {
+            anyhow::bail!(
+                "未知模型厂商: {vendor}（支持: {}）",
+                KNOWN_VENDORS.join(", ")
+            );
+        }
         if enabled {
             if !self.vendors.contains(&lower) {
                 self.vendors.push(lower);
@@ -179,6 +195,7 @@ impl Settings {
         } else {
             self.vendors.retain(|value| value != &lower);
         }
+        Ok(())
     }
 
     pub fn policy(&self, category: Category) -> &CategoryPolicy {

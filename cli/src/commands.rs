@@ -498,7 +498,7 @@ pub fn settings_apply(action: &SettingsAction) -> Result<Settings> {
         SettingsAction::Show => {}
         SettingsAction::Reset => settings = Settings::default(),
         SettingsAction::Vendor { vendor, enabled } => {
-            settings.set_vendor_enabled(vendor, *enabled);
+            settings.set_vendor_enabled(vendor, *enabled)?;
         }
         SettingsAction::Roots { add, remove } => {
             if let Some(add) = add {
@@ -589,7 +589,11 @@ pub fn normalize_root(path: &std::path::Path) -> Result<String> {
 pub fn autoclean(
     dry_run: bool,
     extra_roots: &[std::path::PathBuf],
-) -> Result<(ScanReport, Option<TrashResult>)> {
+) -> Result<(
+    ScanReport,
+    Vec<cleanx_core::model::CleanableItem>,
+    Option<TrashResult>,
+)> {
     let home = paths::home_dir()?;
     let settings = Settings::load(&home)?;
     let roots: Vec<std::path::PathBuf> = settings
@@ -600,13 +604,21 @@ pub fn autoclean(
         .collect();
     let mut report = run_full_scan(Scope::All, &roots)?;
     let ids = cleanx_core::settings::auto_trash(&settings, &report.items);
+    // Report exactly the items the policy would act on, not everything that is
+    // merely default-selected: those differ when a category is not in auto mode.
+    let candidates: Vec<cleanx_core::model::CleanableItem> = report
+        .items
+        .iter()
+        .filter(|item| ids.contains(&item.id))
+        .cloned()
+        .collect();
     if dry_run || ids.is_empty() {
-        return Ok((report, None));
+        return Ok((report, candidates, None));
     }
     let result = move_to_trash_in(&home, &report.session_id, &ids, "AUTO")?;
     report.items.retain(|item| !ids.contains(&item.id));
     report.finalize();
-    Ok((report, Some(result)))
+    Ok((report, candidates, Some(result)))
 }
 
 pub fn print_rules() -> Result<String> {

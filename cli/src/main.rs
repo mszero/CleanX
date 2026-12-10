@@ -85,12 +85,10 @@ fn run(raw: Vec<String>) -> Result<()> {
             }
         }
         Command::AutoClean(auto) => {
-            let (report, result) = commands::autoclean(auto.dry_run, &auto.root)?;
+            let (report, candidates, result) = commands::autoclean(auto.dry_run, &auto.root)?;
             if auto.json {
-                let candidates: Vec<serde_json::Value> = report
-                    .items
+                let candidates: Vec<serde_json::Value> = candidates
                     .iter()
-                    .filter(|item| item.default_selected)
                     .map(|item| {
                         serde_json::json!({
                             "id": item.id,
