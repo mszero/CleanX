@@ -20,6 +20,9 @@ pub struct SessionItem {
 pub struct ScanSession {
     pub session_id: String,
     pub created_at: i64,
+    /// Sub-second creation timestamp, used to order scans that share a second.
+    #[serde(default)]
+    pub created_at_nanos: u128,
     pub roots: Vec<String>,
     pub items: Vec<SessionItem>,
 }
@@ -29,6 +32,7 @@ impl ScanSession {
         ScanSession {
             session_id: report.session_id.clone(),
             created_at: now_unix(),
+            created_at_nanos: now_unix_nanos(),
             roots: report.roots.clone(),
             items: report
                 .items
@@ -137,27 +141,36 @@ fn sessions_dir(home: &std::path::Path) -> std::path::PathBuf {
     state_dir(home).join("sessions")
 }
 
-/// Keeps the newest sessions and drops expired ones so the directory stays small.
+/// Keeps the newest sessions and drops older ones so the directory stays small.
+///
+/// Ordering uses the sub-second `created_at_nanos`: several scans can land in the
+/// same second, and on a second-granularity timestamp the comparison is a tie, so
+/// the wrong file gets evicted. Anything unreadable ranks oldest and is removed
+/// first rather than occupying a slot.
 fn prune_sessions(home: &std::path::Path) {
     const KEEP: usize = 8;
     let dir = sessions_dir(home);
     let Ok(entries) = std::fs::read_dir(&dir) else {
         return;
     };
-    let mut files: Vec<(i64, std::path::PathBuf)> = entries
+    let mut files: Vec<(u128, std::path::PathBuf)> = entries
         .flatten()
         .map(|entry| {
-            let modified = entry
-                .metadata()
-                .and_then(|meta| meta.modified())
+            let path = entry.path();
+            let key = std::fs::read(&path)
                 .ok()
-                .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
-                .map(|elapsed| elapsed.as_secs() as i64)
+                .and_then(|raw| serde_json::from_slice::<ScanSession>(&raw).ok())
+                .map(|session| {
+                    session
+                        .created_at_nanos
+                        .max((session.created_at as u128) * 1_000_000_000)
+                })
                 .unwrap_or(0);
-            (modified, entry.path())
+            (key, path)
         })
         .collect();
-    files.sort_by_key(|(modified, _)| std::cmp::Reverse(*modified));
+    // Newest first; ties broken by name so the order is deterministic.
+    files.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
     for (_, path) in files.into_iter().skip(KEEP) {
         let _ = std::fs::remove_file(path);
     }
@@ -237,6 +250,7 @@ mod legacy_tests {
         let session = ScanSession {
             session_id: "legacy-1".into(),
             created_at: now_unix(),
+            created_at_nanos: now_unix_nanos(),
             roots: vec![],
             items: vec![],
         };
@@ -259,6 +273,7 @@ mod legacy_tests {
             ScanSession {
                 session_id: id.into(),
                 created_at: now_unix(),
+                created_at_nanos: now_unix_nanos(),
                 roots: vec![],
                 items: vec![],
             }
@@ -314,5 +329,73 @@ mod pre_epoch_tests {
         let secs: i64 = -1;
         assert_eq!(secs.div_euclid(86_400), -1);
         assert_eq!(secs.rem_euclid(86_400), 86_399);
+    }
+}
+
+#[cfg(test)]
+mod pruning {
+    use super::*;
+
+    fn write_session(home: &std::path::Path, id: &str, created: i64, nanos: u128) {
+        let dir = sessions_dir(home);
+        std::fs::create_dir_all(&dir).unwrap();
+        let session = ScanSession {
+            session_id: id.to_string(),
+            created_at: created,
+            created_at_nanos: nanos,
+            roots: Vec::new(),
+            items: Vec::new(),
+        };
+        crate::safe_fs::atomic_write(
+            &dir.join(format!("{id}.json")),
+            &serde_json::to_vec(&session).unwrap(),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn prunes_the_oldest_not_an_arbitrary_file() {
+        let home = tempfile::tempdir().unwrap();
+        // Same second for all of them, as happens when scans run back to back.
+        let base = 1_800_000_000i64;
+        for i in 0..12u128 {
+            write_session(home.path(), &format!("id{i:02}"), base, (i + 1) * 1_000_000);
+        }
+        prune_sessions(home.path());
+
+        let kept: Vec<String> = std::fs::read_dir(sessions_dir(home.path()))
+            .unwrap()
+            .flatten()
+            .map(|e| {
+                e.file_name()
+                    .to_string_lossy()
+                    .trim_end_matches(".json")
+                    .to_string()
+            })
+            .collect();
+        assert_eq!(kept.len(), 8, "保留数量");
+        for i in 0..4 {
+            assert!(
+                !kept.contains(&format!("id{i:02}")),
+                "最旧的 id{i:02} 应被驱逐，实际保留 {kept:?}"
+            );
+        }
+        for i in 4..12 {
+            assert!(kept.contains(&format!("id{i:02}")), "id{i:02} 应保留");
+        }
+    }
+
+    #[test]
+    fn unreadable_entries_are_removed_first() {
+        let home = tempfile::tempdir().unwrap();
+        let dir = sessions_dir(home.path());
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("broken.json"), b"{not json").unwrap();
+        let base = 1_800_000_000i64;
+        for i in 0..8u128 {
+            write_session(home.path(), &format!("ok{i:02}"), base, (i + 1) * 1_000_000);
+        }
+        prune_sessions(home.path());
+        assert!(!dir.join("broken.json").exists(), "损坏的会话应被清理");
     }
 }

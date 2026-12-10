@@ -117,6 +117,7 @@ mod tests {
         ScanSession {
             session_id: id.to_string(),
             created_at: created,
+            created_at_nanos: 0,
             roots: Vec::new(),
             items: items
                 .iter()
@@ -178,6 +179,7 @@ mod ordering {
         let report = |id: &str, created: i64, items: &[(&str, u64)]| ScanSession {
             session_id: id.to_string(),
             created_at: created,
+            created_at_nanos: 0,
             roots: Vec::new(),
             items: items
                 .iter()

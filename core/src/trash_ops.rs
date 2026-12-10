@@ -361,6 +361,7 @@ mod tests {
         let session = ScanSession {
             session_id: "test-session".to_string(),
             created_at: crate::session::now_unix(),
+            created_at_nanos: 0,
             roots: vec![home.display().to_string()],
             items,
         };
@@ -371,6 +372,7 @@ mod tests {
         ScanSession {
             session_id: "test-session".to_string(),
             created_at: crate::session::now_unix(),
+            created_at_nanos: 0,
             roots: vec![home.display().to_string()],
             items,
         }

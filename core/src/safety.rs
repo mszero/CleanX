@@ -176,6 +176,7 @@ mod tests {
         let session = ScanSession {
             session_id: "x".into(),
             created_at: 0,
+            created_at_nanos: 0,
             roots: vec![home.path().display().to_string()],
             items: vec![],
         };
@@ -199,6 +200,7 @@ mod tests {
         let session = ScanSession {
             session_id: "x".into(),
             created_at: 0,
+            created_at_nanos: 0,
             roots: vec![home.path().display().to_string()],
             items: vec![],
         };
@@ -224,6 +226,7 @@ mod tests {
         let session = ScanSession {
             session_id: "x".into(),
             created_at: 0,
+            created_at_nanos: 0,
             roots: vec![home.path().display().to_string()],
             items: vec![],
         };
@@ -250,6 +253,7 @@ mod tests {
         let session = ScanSession {
             session_id: "x".into(),
             created_at: 0,
+            created_at_nanos: 0,
             roots: vec![home.path().display().to_string()],
             items: vec![],
         };
@@ -275,6 +279,7 @@ mod tests {
         let session = ScanSession {
             session_id: "x".into(),
             created_at: 0,
+            created_at_nanos: 0,
             roots: vec![home.path().join("elsewhere").display().to_string()],
             items: vec![],
         };
@@ -296,6 +301,7 @@ mod tests {
         let session = ScanSession {
             session_id: "x".into(),
             created_at: 0,
+            created_at_nanos: 0,
             roots: vec![],
             items: vec![],
         };
