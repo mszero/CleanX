@@ -8,6 +8,7 @@ final class CleanXViewModel {
     var route: AppRoute = .overview
     var scope: ScanScope = .all
     var report: ScanReport?
+    var scanDiff: ScanDiff?
     var selectedIds: Set<String> = []
     var isScanning = false
     var isCleaning = false
@@ -116,8 +117,12 @@ final class CleanXViewModel {
             selectedIds = Set(result.items.filter(\.defaultSelected).map(\.id))
             lastScanDate = Date()
             statusLine = L("发现 \(result.items.count) 项，可释放 \(result.totalLabel)")
+            // A first scan has nothing to compare against, so a failure here is
+            // expected and must not surface as a scan error.
+            scanDiff = try? await EngineBridge.diff()
         } catch {
             report = nil
+            scanDiff = nil
             selectedIds = []
             errorMessage = error.localizedDescription
             statusLine = L("扫描失败")

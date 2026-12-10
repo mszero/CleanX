@@ -127,6 +127,10 @@
     "en": "~/.cleanx/audit.jsonl records every action from the UI, CLI and AI agents",
     "zh-Hans": "~/.cleanx/audit.jsonl，记录界面、CLI 与 AI Agent 的每次操作"
   },
+  "…还有 \\(deltas.count - 6) 项": {
+    "en": "…and \\(deltas.count - 6) more",
+    "zh-Hans": "…还有 \\(deltas.count - 6) 项"
+  },
   "⌘R 扫描": {
     "en": "⌘R to scan",
     "zh-Hans": "⌘R 扫描"
@@ -274,6 +278,14 @@
   "取消": {
     "en": "Cancel",
     "zh-Hans": "取消"
+  },
+  "变大": {
+    "en": "Grown",
+    "zh-Hans": "变大"
+  },
+  "变小": {
+    "en": "Shrunk",
+    "zh-Hans": "变小"
   },
   "只对勾选的厂商生效，未勾选的模型缓存永远不会被自动清理": {
     "en": "Only selected vendors are auto-cleaned; unchecked caches are never touched",
@@ -639,6 +651,10 @@
     "en": "Files",
     "zh-Hans": "文件"
   },
+  "新增": {
+    "en": "New",
+    "zh-Hans": "新增"
+  },
   "无损去重": {
     "en": "Lossless dedup",
     "zh-Hans": "无损去重"
@@ -799,6 +815,10 @@
     "en": "No visible entries (turn on “Show hidden”)",
     "zh-Hans": "没有可见条目（可开启「显示隐藏项」）"
   },
+  "消失": {
+    "en": "Gone",
+    "zh-Hans": "消失"
+  },
   "添加": {
     "en": "Add",
     "zh-Hans": "添加"
@@ -899,6 +919,10 @@
     "en": "Disk Checkup",
     "zh-Hans": "磁盘体检"
   },
+  "磁盘内容与上次扫描一致。": {
+    "en": "Nothing on disk has changed since the last scan.",
+    "zh-Hans": "磁盘内容与上次扫描一致。"
+  },
   "磁盘可用空间偏低，建议执行一次智能扫描。": {
     "en": "Disk space is low; consider running a Smart Scan.",
     "zh-Hans": "磁盘可用空间偏低，建议执行一次智能扫描。"
@@ -950,6 +974,10 @@
   "系统设置管理": {
     "en": "Managed in System Settings",
     "zh-Hans": "系统设置管理"
+  },
+  "自上次扫描的变化": {
+    "en": "Changes since last scan",
+    "zh-Hans": "自上次扫描的变化"
   },
   "自动执行": {
     "en": "Automatic",

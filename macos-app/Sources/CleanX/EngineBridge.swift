@@ -162,6 +162,11 @@ struct EngineBridge {
         return try decode(ScanReport.self, from: data)
     }
 
+    static func diff() async throws -> ScanDiff {
+        let data = try await run(["diff", "--json"])
+        return try decode(ScanDiff.self, from: data)
+    }
+
     static func trash(sessionId: String, ids: [String]) async throws -> TrashResult {
         let arguments = ["trash", "--session", sessionId, "--ids", ids.joined(separator: ","), "--json"]
         let data = try await run(arguments)

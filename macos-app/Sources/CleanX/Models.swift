@@ -349,3 +349,36 @@ extension JSONEncoder {
         return encoder
     }
 }
+
+struct SizeDelta: Codable, Identifiable {
+    let path: String
+    let ruleId: String
+    let before: UInt64
+    let after: UInt64
+
+    var id: String { path }
+
+    var change: Int64 { Int64(after) - Int64(before) }
+    var grew: Bool { after > before }
+    var changeLabel: String {
+        let magnitude = ByteFormat.string(UInt64(abs(change)))
+        return change >= 0 ? "+" + magnitude : "-" + magnitude
+    }
+}
+
+struct ScanDiff: Codable {
+    let previousSession: String
+    let currentSession: String
+    let resized: [SizeDelta]
+    let added: [SizeDelta]
+    let removed: [SizeDelta]
+    let beforeBytes: UInt64
+    let afterBytes: UInt64
+
+    var change: Int64 { Int64(afterBytes) - Int64(beforeBytes) }
+    var isEmpty: Bool { resized.isEmpty && added.isEmpty && removed.isEmpty }
+    var changeLabel: String {
+        let magnitude = ByteFormat.string(UInt64(abs(change)))
+        return change >= 0 ? "+" + magnitude : "-" + magnitude
+    }
+}

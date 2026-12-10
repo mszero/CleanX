@@ -44,6 +44,9 @@ struct OverviewView: View {
                         RootsCard()
                     }
                 } else {
+                    if let diff = model.scanDiff, !diff.isEmpty {
+                        ScanDiffCard(diff: diff)
+                    }
                     SearchField()
                     ForEach(ItemCategory.allCases) { category in
                         CategorySection(category: category, items: filtered(category))
@@ -376,5 +379,81 @@ struct PlaceholderCard: View {
         .frame(maxWidth: .infinity)
         .padding(44)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+}
+
+struct ScanDiffCard: View {
+    let diff: ScanDiff
+    @State private var expanded = true
+
+    private var totalTone: Color {
+        diff.change > 0 ? .orange : (diff.change < 0 ? .green : .secondary)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.18)) { expanded.toggle() }
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                    Text(L("自上次扫描的变化"))
+                        .font(.system(size: 13, weight: .semibold))
+                    Spacer()
+                    Text(diff.changeLabel)
+                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .foregroundStyle(totalTone)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            if expanded {
+                if diff.isEmpty {
+                    Text(L("磁盘内容与上次扫描一致。"))
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                } else {
+                    VStack(alignment: .leading, spacing: 10) {
+                        rows(L("新增"), diff.added)
+                        rows(L("变大"), diff.resized.filter(\.grew))
+                        rows(L("变小"), diff.resized.filter { !$0.grew })
+                        rows(L("消失"), diff.removed)
+                    }
+                }
+            }
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 14).fill(Color.secondary.opacity(0.07)))
+    }
+
+    @ViewBuilder
+    private func rows(_ title: String, _ deltas: [SizeDelta]) -> some View {
+        if !deltas.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("\(title) · \(deltas.count)")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.secondary)
+                ForEach(deltas.prefix(6)) { delta in
+                    HStack(spacing: 8) {
+                        Text(delta.changeLabel)
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(delta.grew ? .orange : .secondary)
+                            .frame(width: 78, alignment: .leading)
+                        Text(delta.path)
+                            .font(.system(size: 11))
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                }
+                if deltas.count > 6 {
+                    Text(L("…还有 \(deltas.count - 6) 项"))
+                        .font(.system(size: 10))
+                        .foregroundStyle(.tertiary)
+                }
+            }
+        }
     }
 }
