@@ -308,6 +308,8 @@ struct AppSettings: Codable {
     var ai: CategoryPolicy
     var projects: CategoryPolicy
     var vendors: [String]
+    /// Off by default: it lets cleanup delete files outside the home directory.
+    var allowRemovableVolumes: Bool
 
     func policy(for category: ItemCategory) -> CategoryPolicy {
         switch category {

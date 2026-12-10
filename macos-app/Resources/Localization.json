@@ -151,6 +151,10 @@
     "en": "Set idle thresholds for dev caches, AI models and stale projects, then reclaim automatically",
     "zh-Hans": "为开发缓存、AI 模型与陈旧项目分别设置闲置阈值，按策略自动回收"
   },
+  "主目录外的内容不会被清理，扫描时会被跳过。": {
+    "en": "Content outside your home directory is not cleaned and is skipped during scans.",
+    "zh-Hans": "主目录外的内容不会被清理，扫描时会被跳过。"
+  },
   "人工确认": {
     "en": "Manual",
     "zh-Hans": "人工确认"
@@ -174,6 +178,10 @@
   "保存中…": {
     "en": "Saving…",
     "zh-Hans": "保存中…"
+  },
+  "允许清理外置卷": {
+    "en": "Allow cleaning removable volumes",
+    "zh-Hans": "允许清理外置卷"
   },
   "先预览命中的项目，确认后再执行，全部移入废纸篓": {
     "en": "Preview the matches first, then move them to the Trash",
@@ -1130,6 +1138,10 @@
   "预览": {
     "en": "Preview",
     "zh-Hans": "预览"
+  },
+  "默认关闭。开启后只允许卷根下两层的路径，系统卷永不作为目标。": {
+    "en": "Off by default. When on, only paths up to two levels below a volume root are eligible, and system volumes are never targets.",
+    "zh-Hans": "默认关闭。开启后只允许卷根下两层的路径，系统卷永不作为目标。"
   },
   "默认扫描 ~/Projects、~/Code、~/dev 等目录，可追加其他代码根目录。": {
     "en": "Scans ~/Projects, ~/Code, ~/dev by default; add more code roots here.",

@@ -179,6 +179,12 @@ final class CleanXViewModel {
         await persist(settings)
     }
 
+    func setRemovableVolumes(_ enabled: Bool) async {
+        guard var next = settings else { return }
+        next.allowRemovableVolumes = enabled
+        await persist(next)
+    }
+
     func setAutoMode(_ category: ItemCategory, _ mode: CleanMode) async {
         guard let current = settings else { return }
         var policy = current.policy(for: category)
@@ -206,7 +212,8 @@ final class CleanXViewModel {
                 devTools: CategoryPolicy(mode: .off, thresholdValue: 14, thresholdUnit: .days, minSizeMb: 100),
                 ai: CategoryPolicy(mode: .off, thresholdValue: 30, thresholdUnit: .days, minSizeMb: 200),
                 projects: CategoryPolicy(mode: .off, thresholdValue: 14, thresholdUnit: .days, minSizeMb: 100),
-                vendors: []
+                vendors: [],
+                allowRemovableVolumes: false
             )
         }
         settingsLoaded = true

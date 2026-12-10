@@ -23,6 +23,7 @@ struct AutomationView: View {
                         PolicyCard(category: category, policy: settings.policy(for: category))
                     }
                     vendorSection(settings)
+                    volumeSection(settings)
                     autoPreviewSection
                     safetyNote
                 } else {
@@ -163,6 +164,45 @@ struct AutomationView: View {
             }
         }
         return 0
+    }
+
+    /// Opt-in for cleaning outside the home directory.
+    ///
+    /// Deliberately reads as a warning rather than a feature: enabling it lets
+    /// cleanup delete files on another disk.
+    private func volumeSection(_ settings: AppSettings) -> some View {
+        Surface {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Image(systemName: "externaldrive.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Theme.warn)
+                        .frame(width: 24, height: 24)
+                        .background(Theme.warn.opacity(0.12), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(L("允许清理外置卷"))
+                            .font(.system(size: 13, weight: .semibold))
+                        Text(L("默认关闭。开启后只允许卷根下两层的路径，系统卷永不作为目标。"))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Toggle("", isOn: Binding(
+                        get: { settings.allowRemovableVolumes },
+                        set: { value in Task { await model.setRemovableVolumes(value) } }
+                    ))
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .labelsHidden()
+                }
+                if !settings.allowRemovableVolumes {
+                    Text(L("主目录外的内容不会被清理，扫描时会被跳过。"))
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                }
+            }
+            .padding(14)
+        }
     }
 
     private var safetyNote: some View {
