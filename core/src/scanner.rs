@@ -291,7 +291,23 @@ fn scan_projects(ctx: &mut ScanContext, roots: &[PathBuf]) {
         .project_purge_rules
         .targets
         .iter()
+        .filter(|target| target.pattern.is_none())
         .map(|target| target.dir_name.clone())
+        .collect();
+    let has_pattern_targets = ctx
+        .ruleset
+        .project_purge_rules
+        .targets
+        .iter()
+        .any(|target| target.pattern.is_some());
+
+    let patterns: Vec<regex::Regex> = ctx
+        .ruleset
+        .project_purge_rules
+        .targets
+        .iter()
+        .filter_map(|target| target.pattern.as_deref())
+        .filter_map(|raw| regex::Regex::new(raw).ok())
         .collect();
 
     for root in roots {
@@ -314,12 +330,36 @@ fn scan_projects(ctx: &mut ScanContext, roots: &[PathBuf]) {
         }
 
         for project in project_roots {
-            for artifact in &artifacts {
+            // Regex targets describe a naming convention rather than a fixed name,
+            // so the real directory entries must be read instead of iterating the
+            // static name list.
+            let mut named: Vec<String> = artifacts.iter().cloned().collect();
+            if has_pattern_targets {
+                if let Ok(entries) = fs::read_dir(&project) {
+                    for entry in entries.flatten() {
+                        let is_dir = entry.file_type().map(|t| t.is_dir()).unwrap_or(false);
+                        if !is_dir {
+                            continue;
+                        }
+                        let Some(name) = entry.file_name().to_str().map(str::to_string) else {
+                            continue;
+                        };
+                        if patterns.iter().any(|regex| regex.is_match(&name)) {
+                            named.push(name);
+                        }
+                    }
+                }
+            }
+
+            for artifact in &named {
                 let candidate = project.join(artifact);
-                let Some(target) = ctx.ruleset.target(artifact) else {
+                let Some(target) = ctx.ruleset.match_target(artifact) else {
                     continue;
                 };
-                if !project.join(&target.marker_file).is_file() || !candidate.is_dir() {
+                // `.git` is a directory for a normal checkout, so the marker must
+                // accept both files and directories.
+                let marker = project.join(&target.marker_file);
+                if !marker.exists() || !candidate.is_dir() {
                     continue;
                 }
                 let (size, reused) = match &ctx.dirty {
@@ -851,5 +891,41 @@ mod ai_rule_guards {
             rule.children.is_none(),
             "上千个临时仓库必须整体展示，逐项列出会淹没结果"
         );
+    }
+}
+
+#[cfg(test)]
+mod pattern_targets {
+    use super::*;
+
+    #[test]
+    fn workspace_copy_pattern_matches_the_real_layout() {
+        let ruleset = Ruleset::embedded().unwrap();
+        let target = ruleset
+            .match_target(".cloud-control-network-pin-r173.iGFoCLet")
+            .expect("工作副本应被识别");
+        assert!(target.manual_only, "副本里可能有未提交的改动");
+        assert!(!target.risk_level.is_safe());
+        assert_eq!(target.ecosystem, "Workspace copy");
+    }
+
+    #[test]
+    fn pattern_does_not_match_ordinary_directories() {
+        let ruleset = Ruleset::embedded().unwrap();
+        for name in [".local", "node_modules", ".next", "src", ".git"] {
+            if let Some(target) = ruleset.match_target(name) {
+                assert!(
+                    !target.manual_only || target.dir_name == name,
+                    "{name} 不应命中工作副本模式"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn exact_names_still_win_over_patterns() {
+        let ruleset = Ruleset::embedded().unwrap();
+        let target = ruleset.match_target("node_modules").expect("精确匹配优先");
+        assert_eq!(target.dir_name, "node_modules");
     }
 }

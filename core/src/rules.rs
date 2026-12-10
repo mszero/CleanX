@@ -45,6 +45,12 @@ pub struct PurgeTarget {
     pub manual_only: bool,
     #[serde(default)]
     pub note: Option<String>,
+    /// Regex matched against the directory name instead of an exact comparison.
+    ///
+    /// Used for classes of directories that share a naming convention rather than a
+    /// fixed name, such as tool-created workspace copies.
+    #[serde(default)]
+    pub pattern: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -101,6 +107,23 @@ impl Ruleset {
             .targets
             .iter()
             .find(|target| target.dir_name == dir_name)
+    }
+
+    /// Exact-name match first, then the regex patterns.
+    pub fn match_target(&self, dir_name: &str) -> Option<&PurgeTarget> {
+        if let Some(exact) = self.target(dir_name) {
+            return Some(exact);
+        }
+        self.project_purge_rules
+            .targets
+            .iter()
+            .filter_map(|target| target.pattern.as_deref().map(|pattern| (target, pattern)))
+            .find_map(|(target, pattern)| {
+                regex::Regex::new(pattern)
+                    .ok()
+                    .filter(|regex| regex.is_match(dir_name))
+                    .map(|_| target)
+            })
     }
 
     pub fn marker_files(&self) -> Vec<&str> {

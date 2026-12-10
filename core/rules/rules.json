@@ -507,6 +507,15 @@
         "risk_level": "review",
         "manual_only": true,
         "note": "项目内的 .local 常存放工作数据（补丁、日志、SQL 导出），默认永不勾选"
+      },
+      {
+        "dir_name": "*",
+        "marker_file": ".git",
+        "ecosystem": "Workspace copy",
+        "risk_level": "review",
+        "manual_only": true,
+        "pattern": "^\\.[a-z0-9-]*-[a-z0-9-]+\\.[A-Za-z0-9]{8}$",
+        "note": "形如 .name-desc.AbCdEf12 的工具工作副本，实测单个项目可达 13 GB，但其中可能是未提交的改动"
       }
     ]
   }
