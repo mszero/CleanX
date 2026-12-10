@@ -490,7 +490,7 @@ pub fn remove_apps(
         let bundle = match safe_fs::guard_in(
             Path::new(&app.path),
             home,
-            safe_fs::Scope::HomeAndApplications,
+            safe_fs::PathScope::HomeAndApplications,
         ) {
             Ok(bundle) => bundle,
             Err(error) => {

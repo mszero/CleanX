@@ -67,22 +67,27 @@ fn rejected_directory(path: &Path, home: &Path) -> Option<&'static str> {
         .then_some("该路径属于受保护或敏感目录")
 }
 
+/// Which locations beyond the home directory an operation may touch.
+///
+/// The home directory itself is always allowed and checked separately, so
+/// [`PathScope::Home`] means "home only" rather than "nothing is permitted".
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Scope {
-    HomeOnly,
+pub enum PathScope {
+    Home,
     HomeAndApplications,
     HomeAndVolumes,
 }
 
-impl Scope {
-    fn allows(self, real: &Path) -> bool {
+impl PathScope {
+    /// Whether `real` (already resolved, therefore outside home) falls in this scope.
+    fn permits_outside_home(self, real: &Path) -> bool {
         match self {
-            Scope::HomeOnly => false,
-            Scope::HomeAndApplications => {
+            PathScope::Home => false,
+            PathScope::HomeAndApplications => {
                 real == Path::new("/Applications")
                     || is_strictly_within(real, Path::new("/Applications"))
             }
-            Scope::HomeAndVolumes => {
+            PathScope::HomeAndVolumes => {
                 real == Path::new("/Volumes") || is_strictly_within(real, Path::new("/Volumes"))
             }
         }
@@ -94,14 +99,14 @@ pub fn guard(path: &Path, home: &Path, allow_volumes: bool) -> Result<GuardedTar
         path,
         home,
         if allow_volumes {
-            Scope::HomeAndVolumes
+            PathScope::HomeAndVolumes
         } else {
-            Scope::HomeOnly
+            PathScope::Home
         },
     )
 }
 
-pub fn guard_in(path: &Path, home: &Path, scope: Scope) -> Result<GuardedTarget> {
+pub fn guard_in(path: &Path, home: &Path, scope: PathScope) -> Result<GuardedTarget> {
     let lexical = normalize_lexical(path);
     if let Some(reason) = rejected_directory(&lexical, home) {
         bail!("{reason}: {}", lexical.display());
@@ -124,7 +129,7 @@ pub fn guard_in(path: &Path, home: &Path, scope: Scope) -> Result<GuardedTarget>
         .unwrap_or_else(|_| normalize_lexical(home));
 
     let inside_home = is_strictly_within(&real, &real_home);
-    if !inside_home && !scope.allows(&real) {
+    if !inside_home && !scope.permits_outside_home(&real) {
         bail!("目标解析后不在允许范围内，已拒绝: {}", real.display());
     }
     if let Some(reason) = rejected_directory(&real, &real_home) {
@@ -599,13 +604,13 @@ mod volume_tests {
         assert!(guard_in(
             Path::new("/etc/hosts"),
             home.path(),
-            Scope::HomeAndApplications
+            PathScope::HomeAndApplications
         )
         .is_err());
         assert!(guard_in(
             Path::new("/System"),
             home.path(),
-            Scope::HomeAndApplications
+            PathScope::HomeAndApplications
         )
         .is_err());
     }

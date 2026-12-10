@@ -436,11 +436,15 @@ impl Server {
 
     fn update_settings(&mut self, arguments: &Value) -> Result<Value, ErrorBody> {
         let home = home().map_err(internal)?;
-        require_approval(
+        // Binding only the literal "settings" let an approved call change any
+        // category or field. The scope records exactly what is being changed.
+        let scope = settings_scope(arguments);
+        require_approval_with_scope(
             &home,
             arguments,
             Operation::Settings,
             &["settings".to_string()],
+            Some(&scope),
         )?;
         let mut settings = Settings::load(&home).map_err(internal)?;
         if let Some(category) = arguments.get("category").and_then(Value::as_str) {
@@ -640,17 +644,28 @@ impl Server {
             .get("dry_run")
             .and_then(Value::as_bool)
             .unwrap_or(true);
+        // App removal also deletes the app's leftover files, so the approval must
+        // cover every path that will actually be touched -- not just the app IDs.
+        let scan = cleanx_core::apps::scan_home(&home).map_err(internal)?;
         if !dry_run {
-            let scope = format!("dry_run=false;apps={}", ids.len());
+            let mut targets = ids.clone();
+            for app in scan.apps.iter().filter(|app| ids.contains(&app.id)) {
+                for leftover in &app.leftovers {
+                    if !targets.contains(&leftover.path) {
+                        targets.push(leftover.path.clone());
+                    }
+                }
+            }
+            let scope = format!("leftovers={}", targets.len() - ids.len());
             require_approval_with_scope(
                 &home,
                 arguments,
                 Operation::Uninstall,
-                &ids,
+                &targets,
                 Some(&scope),
             )?;
         }
-        let session = cleanx_core::apps::scan_home(&home).map_err(internal)?;
+        let session = scan;
         let dry_run = arguments
             .get("dry_run")
             .and_then(Value::as_bool)
@@ -715,6 +730,43 @@ impl Server {
             Ok(entries) => Ok(json!({ "entries": entries })),
             Err(error) => Err(internal(error)),
         }
+    }
+}
+
+/// Canonical description of what a settings call will change.
+///
+/// Sorted so the same request always produces the same string, and the CLI's
+/// `--scope-detail` can reproduce it when issuing a token.
+fn settings_scope(arguments: &Value) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    if let Some(category) = arguments.get("category").and_then(Value::as_str) {
+        parts.push(format!("category={category}"));
+    }
+    if let Some(mode) = arguments.get("mode").and_then(Value::as_str) {
+        parts.push(format!("mode={mode}"));
+    }
+    if let Some(value) = arguments.get("threshold_value").and_then(Value::as_u64) {
+        parts.push(format!("threshold_value={value}"));
+    }
+    if let Some(unit) = arguments.get("threshold_unit").and_then(Value::as_str) {
+        parts.push(format!("threshold_unit={unit}"));
+    }
+    if let Some(value) = arguments.get("min_size_mb").and_then(Value::as_u64) {
+        parts.push(format!("min_size_mb={value}"));
+    }
+    if let Some(roots) = arguments.get("scan_roots").and_then(Value::as_array) {
+        let joined = roots
+            .iter()
+            .filter_map(Value::as_str)
+            .collect::<Vec<_>>()
+            .join(",");
+        parts.push(format!("scan_roots={joined}"));
+    }
+    parts.sort();
+    if parts.is_empty() {
+        "无变更".to_string()
+    } else {
+        parts.join(";")
     }
 }
 
@@ -987,5 +1039,46 @@ mod security {
         )
         .unwrap_err();
         assert!(error.message.contains("批准"));
+    }
+}
+
+#[cfg(test)]
+mod approval_binding {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn settings_scope_is_order_independent() {
+        let a = json!({ "category": "ai", "mode": "auto", "threshold_value": 7 });
+        let b = json!({ "threshold_value": 7, "mode": "auto", "category": "ai" });
+        assert_eq!(settings_scope(&a), settings_scope(&b));
+    }
+
+    #[test]
+    fn settings_scope_distinguishes_categories() {
+        let ai = json!({ "category": "ai", "mode": "auto" });
+        let dev = json!({ "category": "dev", "mode": "auto" });
+        assert_ne!(settings_scope(&ai), settings_scope(&dev));
+    }
+
+    #[test]
+    fn settings_scope_distinguishes_each_field() {
+        let base = json!({ "mode": "auto" });
+        for variant in [
+            json!({ "mode": "off" }),
+            json!({ "mode": "auto", "threshold_value": 3 }),
+            json!({ "mode": "auto", "threshold_unit": "months" }),
+            json!({ "mode": "auto", "min_size_mb": 10 }),
+            json!({ "mode": "auto", "scan_roots": ["/tmp/a"] }),
+        ] {
+            assert_ne!(settings_scope(&base), settings_scope(&variant));
+        }
+    }
+
+    #[test]
+    fn settings_scope_is_stable_and_readable() {
+        let one = json!({ "scan_roots": ["/a", "/b"], "mode": "notify" });
+        assert_eq!(settings_scope(&one), "mode=notify;scan_roots=/a,/b");
+        assert_eq!(settings_scope(&json!({})), "无变更");
     }
 }

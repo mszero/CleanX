@@ -50,13 +50,15 @@ MCP 的只读工具（扫描、存储分析、审计日志查询）可直接调�
 | 工具 | 操作类型 | 目标 |
 | --- | --- | --- |
 | `move_items_to_trash` | `trash` | 本次扫描返回的 `item_id` |
-| `uninstall_apps`（`dry_run=false`） | `uninstall` | 应用 ID |
+| `uninstall_apps`（`dry_run=false`） | `uninstall` | 应用 ID **及该应用的残留路径** |
 | `deduplicate_ai_models`（`dry_run=false`） | `dedup` | 模型目录 |
 | `manage_startup_items`（切换开关） | `startup` | 启动项 ID |
-| `update_settings` | `settings` | `settings` |
+| `update_settings` | `settings` | `settings`，且绑定将要修改的分类与字段 |
 | `run_auto_clean`（`dry_run=false`） | `auto_clean` | 命中的 `item_id` |
 
-令牌约束：单次有效、约 120 秒过期、绑定操作类型与目标列表，任一不匹配即拒绝，使用后立即删除。
+令牌约束：单次有效、约 120 秒过期、绑定操作类型、目标列表与执行参数，任一不匹配即拒绝，
+使用后立即删除。卸载应用时目标列表包含该应用的残留路径，改动设置时绑定具体分类与字段，
+因此批准「修改设置」并不等于批准「修改任意设置」。
 客户端自己传入的 `approved: true` 不被接受。
 
 ```bash
