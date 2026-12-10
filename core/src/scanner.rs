@@ -375,6 +375,19 @@ fn scan_projects(ctx: &mut ScanContext, roots: &[PathBuf]) {
                 if size == 0 {
                     continue;
                 }
+                // Cleanup refuses anything outside the home directory, so reporting
+                // it would show the user space they cannot actually reclaim.
+                // Both sides must be compared in the same form: the scan root may be
+                // given as /tmp while the home resolves to /private/tmp.
+                let home_real = ctx.home.canonicalize().unwrap_or_else(|_| ctx.home.clone());
+                let outside = match candidate.canonicalize() {
+                    Ok(real) => !crate::paths::is_within(&real, &home_real),
+                    Err(_) => false,
+                };
+                if outside && !candidate.starts_with(&ctx.home) {
+                    ctx.warn(format!("跳过主目录外的项目产物: {}", candidate.display()));
+                    continue;
+                }
                 let age = dir_age_in_days(&candidate).unwrap_or(0);
                 ctx.push(project_item(ProjectArtifact {
                     project: &project,
@@ -1031,5 +1044,50 @@ mod global_rule_guards {
                 rule.id
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod outside_home {
+    use super::*;
+    use std::fs;
+
+    fn seed(root: &Path) {
+        let nm = root.join("proj/node_modules");
+        fs::create_dir_all(&nm).unwrap();
+        fs::write(root.join("proj/package.json"), b"{}").unwrap();
+        fs::write(nm.join("f.bin"), vec![0u8; 8192]).unwrap();
+    }
+
+    #[test]
+    fn artifacts_outside_home_are_not_offered_for_cleanup() {
+        let home = tempfile::tempdir().unwrap();
+        let elsewhere = tempfile::tempdir().unwrap();
+        seed(elsewhere.path());
+
+        // Scanning a root outside home reports nothing: cleanup would refuse it.
+        let report = run_scan(
+            home.path(),
+            Scope::Projects,
+            &[elsewhere.path().to_path_buf()],
+        )
+        .unwrap();
+        assert!(
+            report.items.is_empty(),
+            "主目录外的产物不应作为可清理项: {:?}",
+            report.items.iter().map(|i| &i.path).collect::<Vec<_>>()
+        );
+        assert!(
+            report.warnings.iter().any(|w| w.contains("跳过主目录外")),
+            "应说明为何跳过"
+        );
+    }
+
+    #[test]
+    fn artifacts_inside_home_are_still_reported() {
+        let home = tempfile::tempdir().unwrap();
+        seed(home.path());
+        let report = run_scan(home.path(), Scope::Projects, &[home.path().to_path_buf()]).unwrap();
+        assert_eq!(report.items.len(), 1, "主目录内的产物必须照常报告");
     }
 }
