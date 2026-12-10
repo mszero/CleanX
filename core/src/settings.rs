@@ -161,6 +161,23 @@ impl Settings {
         write_json_atomic(&Self::path(home), &self.clone().normalized())
     }
 
+    /// Applies `change` to the current on-disk settings under an exclusive lock.
+    ///
+    /// Two processes calling `save` concurrently both read the same file and the
+    /// later write wins, silently discarding the other's change. Callers that read
+    /// modify and write must go through here instead.
+    pub fn update<F>(home: &Path, change: F) -> Result<Self>
+    where
+        F: FnOnce(&mut Settings) -> Result<()>,
+    {
+        std::fs::create_dir_all(state_dir(home))?;
+        let _guard = crate::audit::exclusive_lock(&state_dir(home).join("settings.lock"))?;
+        let mut settings = Settings::load(home)?;
+        change(&mut settings)?;
+        settings.save(home)?;
+        Ok(settings)
+    }
+
     fn normalized(mut self) -> Self {
         self.version = 1;
         for policy in [&mut self.dev_tools, &mut self.ai, &mut self.projects] {
@@ -364,5 +381,51 @@ mod tests {
         let loaded = Settings::load(dir.path()).unwrap();
         assert_eq!(loaded.ai.mode, CleanMode::Auto);
         assert_eq!(loaded.ai.threshold_days(), 60);
+    }
+}
+
+#[cfg(test)]
+mod concurrency {
+    use super::*;
+
+    #[test]
+    fn update_does_not_discard_other_categories() {
+        let home = tempfile::tempdir().unwrap();
+        Settings::default().save(home.path()).unwrap();
+
+        // Mirrors what two processes editing different categories must produce.
+        Settings::update(home.path(), |s| {
+            s.dev_tools.mode = CleanMode::Auto;
+            s.dev_tools.threshold_value = 11;
+            Ok(())
+        })
+        .unwrap();
+        Settings::update(home.path(), |s| {
+            s.ai.mode = CleanMode::Auto;
+            s.ai.threshold_value = 22;
+            Ok(())
+        })
+        .unwrap();
+
+        let final_state = Settings::load(home.path()).unwrap();
+        assert_eq!(final_state.dev_tools.mode, CleanMode::Auto);
+        assert_eq!(final_state.dev_tools.threshold_value, 11);
+        assert_eq!(final_state.ai.mode, CleanMode::Auto);
+        assert_eq!(final_state.ai.threshold_value, 22);
+    }
+
+    #[test]
+    fn a_failing_change_leaves_the_file_untouched() {
+        let home = tempfile::tempdir().unwrap();
+        Settings::default().save(home.path()).unwrap();
+        let before = Settings::load(home.path()).unwrap();
+
+        let result = Settings::update(home.path(), |s| {
+            s.ai.threshold_value = 99;
+            anyhow::bail!("拒绝写入")
+        });
+        assert!(result.is_err());
+        let after = Settings::load(home.path()).unwrap();
+        assert_eq!(after.ai.threshold_value, before.ai.threshold_value);
     }
 }

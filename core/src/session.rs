@@ -147,8 +147,13 @@ fn sessions_dir(home: &std::path::Path) -> std::path::PathBuf {
 /// same second, and on a second-granularity timestamp the comparison is a tie, so
 /// the wrong file gets evicted. Anything unreadable ranks oldest and is removed
 /// first rather than occupying a slot.
+pub const PRUNE_KEEP: usize = 64;
+
 fn prune_sessions(home: &std::path::Path) {
-    const KEEP: usize = 8;
+    // 8 was too tight: a burst of concurrent scans evicted the sessions a caller
+    // was about to act on. A session file is a few KB, so 64 costs well under a
+    // megabyte while leaving room for parallel automation.
+    const KEEP: usize = PRUNE_KEEP;
     let dir = sessions_dir(home);
     let Ok(entries) = std::fs::read_dir(&dir) else {
         return;
@@ -357,8 +362,10 @@ mod pruning {
     fn prunes_the_oldest_not_an_arbitrary_file() {
         let home = tempfile::tempdir().unwrap();
         // Same second for all of them, as happens when scans run back to back.
+        // One more than the limit, so exactly one must be evicted.
         let base = 1_800_000_000i64;
-        for i in 0..12u128 {
+        let total = crate::session::PRUNE_KEEP + 1;
+        for i in 0..total as u128 {
             write_session(home.path(), &format!("id{i:02}"), base, (i + 1) * 1_000_000);
         }
         prune_sessions(home.path());
@@ -373,16 +380,12 @@ mod pruning {
                     .to_string()
             })
             .collect();
-        assert_eq!(kept.len(), 8, "保留数量");
-        for i in 0..4 {
-            assert!(
-                !kept.contains(&format!("id{i:02}")),
-                "最旧的 id{i:02} 应被驱逐，实际保留 {kept:?}"
-            );
-        }
-        for i in 4..12 {
-            assert!(kept.contains(&format!("id{i:02}")), "id{i:02} 应保留");
-        }
+        assert_eq!(kept.len(), crate::session::PRUNE_KEEP, "保留数量");
+        assert!(
+            !kept.iter().any(|k| k == "id00"),
+            "最旧的会话应被驱逐，实际保留 {kept:?}"
+        );
+        assert!(kept.iter().any(|k| k == "id01"), "次新的会话应保留");
     }
 
     #[test]
@@ -392,10 +395,43 @@ mod pruning {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("broken.json"), b"{not json").unwrap();
         let base = 1_800_000_000i64;
-        for i in 0..8u128 {
+        for i in 0..(crate::session::PRUNE_KEEP as u128 + 1) {
             write_session(home.path(), &format!("ok{i:02}"), base, (i + 1) * 1_000_000);
         }
         prune_sessions(home.path());
         assert!(!dir.join("broken.json").exists(), "损坏的会话应被清理");
+    }
+}
+
+#[cfg(test)]
+mod keep_limit {
+    use super::*;
+
+    #[test]
+    fn concurrent_burst_does_not_evict_live_sessions() {
+        let home = tempfile::tempdir().unwrap();
+        let base = 1_800_000_000i64;
+        // 20 scans, matching a burst of parallel automation.
+        for i in 0..20u128 {
+            let dir = sessions_dir(home.path());
+            std::fs::create_dir_all(&dir).unwrap();
+            let session = ScanSession {
+                session_id: format!("s{i:02}"),
+                created_at: base,
+                created_at_nanos: (i + 1) * 1_000_000,
+                roots: Vec::new(),
+                items: Vec::new(),
+            };
+            crate::safe_fs::atomic_write(
+                &dir.join(format!("s{i:02}.json")),
+                &serde_json::to_vec(&session).unwrap(),
+            )
+            .unwrap();
+            prune_sessions(home.path());
+        }
+        let kept = std::fs::read_dir(sessions_dir(home.path()))
+            .unwrap()
+            .count();
+        assert_eq!(kept, 20, "20 个并发扫描的会话都应保留");
     }
 }

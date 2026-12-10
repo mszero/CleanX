@@ -493,59 +493,67 @@ pub fn settings_show() -> Result<Settings> {
 
 pub fn settings_apply(action: &SettingsAction) -> Result<Settings> {
     let home = paths::home_dir()?;
-    let mut settings = Settings::load(&home)?;
-    match action {
-        SettingsAction::Show => {}
-        SettingsAction::Reset => settings = Settings::default(),
-        SettingsAction::Vendor { vendor, enabled } => {
-            settings.set_vendor_enabled(vendor, *enabled)?;
-        }
-        SettingsAction::Roots { add, remove } => {
-            if let Some(add) = add {
-                let normalized = crate::commands::normalize_root(add)?;
-                if !settings.scan_roots.contains(&normalized) {
-                    settings.scan_roots.push(normalized);
+    // A read outside the lock is fine for a display-only action.
+    if matches!(action, SettingsAction::Show) {
+        return Settings::load(&home);
+    }
+    // Every mutating action goes through the locked read-modify-write: two processes
+    // editing different categories must not discard each other's change.
+    Settings::update(&home, |settings| {
+        match action {
+            SettingsAction::Show => {}
+            SettingsAction::Reset => {
+                *settings = Settings::default();
+            }
+            SettingsAction::Vendor { vendor, enabled } => {
+                settings.set_vendor_enabled(vendor, *enabled)?;
+            }
+            SettingsAction::Roots { add, remove } => {
+                if let Some(add) = add {
+                    let normalized = crate::commands::normalize_root(add)?;
+                    if !settings.scan_roots.contains(&normalized) {
+                        settings.scan_roots.push(normalized);
+                    }
+                }
+                if let Some(remove) = remove {
+                    let target = remove.display().to_string();
+                    settings.scan_roots.retain(|root| root != &target);
                 }
             }
-            if let Some(remove) = remove {
-                let target = remove.display().to_string();
-                settings.scan_roots.retain(|root| root != &target);
+            SettingsAction::Set {
+                category,
+                mode,
+                threshold,
+                unit,
+                min_mb,
+            } => {
+                let category = parse_category(category)?;
+                let policy = settings.policy_mut(category);
+                if let Some(mode) = mode {
+                    policy.mode = match mode.as_str() {
+                        "off" | "关闭" => cleanx_core::CleanMode::Off,
+                        "notify" | "提醒" => cleanx_core::CleanMode::Notify,
+                        "auto" | "自动" => cleanx_core::CleanMode::Auto,
+                        other => anyhow::bail!("未知模式 {other}，仅支持 off / notify / auto"),
+                    };
+                }
+                if let Some(value) = threshold {
+                    policy.threshold_value = *value;
+                }
+                if let Some(unit) = unit {
+                    policy.threshold_unit = match unit.as_str() {
+                        "days" | "天" => cleanx_core::ThresholdUnit::Days,
+                        "months" | "月" => cleanx_core::ThresholdUnit::Months,
+                        other => anyhow::bail!("未知单位 {other}，仅支持 days / months"),
+                    };
+                }
+                if let Some(value) = min_mb {
+                    policy.min_size_mb = *value;
+                }
             }
         }
-        SettingsAction::Set {
-            category,
-            mode,
-            threshold,
-            unit,
-            min_mb,
-        } => {
-            let category = parse_category(category)?;
-            let policy = settings.policy_mut(category);
-            if let Some(mode) = mode {
-                policy.mode = match mode.as_str() {
-                    "off" | "关闭" => cleanx_core::CleanMode::Off,
-                    "notify" | "提醒" => cleanx_core::CleanMode::Notify,
-                    "auto" | "自动" => cleanx_core::CleanMode::Auto,
-                    other => anyhow::bail!("未知模式 {other}，仅支持 off / notify / auto"),
-                };
-            }
-            if let Some(value) = threshold {
-                policy.threshold_value = *value;
-            }
-            if let Some(unit) = unit {
-                policy.threshold_unit = match unit.as_str() {
-                    "days" | "天" => cleanx_core::ThresholdUnit::Days,
-                    "months" | "月" => cleanx_core::ThresholdUnit::Months,
-                    other => anyhow::bail!("未知单位 {other}，仅支持 days / months"),
-                };
-            }
-            if let Some(value) = min_mb {
-                policy.min_size_mb = *value;
-            }
-        }
-    }
-    settings.save(&home)?;
-    Ok(settings)
+        Ok(())
+    })
 }
 
 pub fn normalize_root(path: &std::path::Path) -> Result<String> {

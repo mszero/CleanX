@@ -21,6 +21,29 @@ pub fn audit_path(home: &std::path::Path) -> PathBuf {
     state_dir(home).join("audit.jsonl")
 }
 
+/// Takes an exclusive cross-process lock on `path`, creating it if needed.
+///
+/// The returned handle releases the lock when dropped. Used for read-modify-write
+/// sequences on shared state, where two processes would otherwise discard each
+/// other's changes.
+pub fn exclusive_lock(path: &std::path::Path) -> Result<std::fs::File> {
+    use std::os::unix::fs::OpenOptionsExt;
+
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let file = OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .mode(0o600)
+        .open(path)
+        .with_context(|| format!("无法打开锁文件 {}", path.display()))?;
+    file.lock()
+        .with_context(|| format!("无法获取锁 {}", path.display()))?;
+    Ok(file)
+}
+
 /// Cross-process lock so two `cleanx` invocations cannot interleave writes.
 fn audit_lock(home: &std::path::Path) -> Result<std::fs::File> {
     use std::os::unix::fs::OpenOptionsExt;
