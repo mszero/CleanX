@@ -179,6 +179,22 @@ final class CleanXViewModel {
         await persist(settings)
     }
 
+    /// Model stores that exist on this machine.
+    ///
+    /// The engine refuses an empty list, and passing nothing meant the dedup button
+    /// could only ever show an error.
+    private func modelDirectories() -> [String] {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let candidates = [
+            "\(home)/.ollama/models",
+            "\(home)/.cache/huggingface/hub",
+            "\(home)/.cache/lm-studio/models",
+            "\(home)/.lmstudio/models",
+            "\(home)/.cache/modelscope/hub",
+        ]
+        return candidates.filter { FileManager.default.fileExists(atPath: $0) }
+    }
+
     func setRemovableVolumes(_ enabled: Bool) async {
         guard var next = settings else { return }
         next.allowRemovableVolumes = enabled
@@ -418,7 +434,12 @@ final class CleanXViewModel {
         dedupRunning = true
         errorMessage = nil
         do {
-            dedupReport = try await EngineBridge.dedup(dirs: [], apply: false)
+            guard !modelDirectories().isEmpty else {
+                errorMessage = L("本机没有发现 Ollama、Hugging Face 或 LM Studio 的模型目录")
+                dedupRunning = false
+                return
+            }
+            dedupReport = try await EngineBridge.dedup(dirs: modelDirectories(), apply: false)
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -430,7 +451,12 @@ final class CleanXViewModel {
         dedupRunning = true
         errorMessage = nil
         do {
-            dedupReport = try await EngineBridge.dedup(dirs: [], apply: true)
+            guard !modelDirectories().isEmpty else {
+                errorMessage = L("本机没有发现 Ollama、Hugging Face 或 LM Studio 的模型目录")
+                dedupRunning = false
+                return
+            }
+            dedupReport = try await EngineBridge.dedup(dirs: modelDirectories(), apply: true)
             await refreshAudit()
         } catch {
             errorMessage = error.localizedDescription

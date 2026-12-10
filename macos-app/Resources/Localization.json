@@ -739,6 +739,10 @@
     "en": "Nothing selected",
     "zh-Hans": "未选择"
   },
+  "本机没有发现 Ollama、Hugging Face 或 LM Studio 的模型目录": {
+    "en": "No Ollama, Hugging Face or LM Studio model directory was found on this machine",
+    "zh-Hans": "本机没有发现 Ollama、Hugging Face 或 LM Studio 的模型目录"
+  },
   "本次扫描没有发现值得清理的内容，可以切换扫描范围或添加自定义目录。": {
     "en": "Nothing worth cleaning this time. Try another scope or add a custom directory.",
     "zh-Hans": "本次扫描没有发现值得清理的内容，可以切换扫描范围或添加自定义目录。"
