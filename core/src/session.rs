@@ -177,14 +177,22 @@ pub fn now_unix_nanos() -> u128 {
 ///
 /// Implemented directly on `SystemTime` so the crate tree does not need a
 /// calendar library for a single formatting call.
+///
+/// A clock set before the Unix epoch is reported explicitly rather than silently
+/// mapped to 1970: an audit record claiming 1970 looks legitimate and would
+/// corrupt the ordering that the log is meant to support.
 pub fn now_rfc3339() -> String {
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default();
-    let secs = now.as_secs();
-    let millis = now.subsec_millis();
-    let days = (secs / 86_400) as i64;
-    let seconds_of_day = secs % 86_400;
+    // Signed seconds since the epoch: the civil conversion handles negatives, so a
+    // pre-1970 clock yields a real date instead of a fabricated 1970 timestamp.
+    let (secs, millis) = match SystemTime::now().duration_since(UNIX_EPOCH) {
+        Ok(now) => (now.as_secs() as i64, now.subsec_millis()),
+        Err(error) => (
+            -(error.duration().as_secs() as i64),
+            error.duration().subsec_millis(),
+        ),
+    };
+    let days = secs.div_euclid(86_400);
+    let seconds_of_day = secs.rem_euclid(86_400) as u64;
     let (year, month, day) = civil_from_days(days);
     format!(
         "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{millis:03}Z",
@@ -281,5 +289,26 @@ mod timestamp_tests {
         assert_eq!(&now[4..5], "-");
         assert_eq!(&now[10..11], "T");
         assert_eq!(&now[19..20], ".");
+    }
+}
+
+#[cfg(test)]
+mod pre_epoch_tests {
+    use super::*;
+
+    #[test]
+    fn civil_conversion_handles_dates_before_1970() {
+        assert_eq!(civil_from_days(-1), (1969, 12, 31));
+        assert_eq!(civil_from_days(-365), (1969, 1, 1));
+        assert_eq!(civil_from_days(-366), (1968, 12, 31));
+        assert_eq!(civil_from_days(-1_096), (1967, 1, 1));
+    }
+
+    #[test]
+    fn negative_seconds_floor_toward_the_right_day() {
+        // -1 second is still 1969-12-31, not 1970-01-01.
+        let secs: i64 = -1;
+        assert_eq!(secs.div_euclid(86_400), -1);
+        assert_eq!(secs.rem_euclid(86_400), 86_399);
     }
 }
