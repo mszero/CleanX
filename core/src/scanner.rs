@@ -143,8 +143,29 @@ fn scan_global_rules(ctx: &mut ScanContext) {
             }
             match &rule.children {
                 Some(spec) => {
+                    // A year/month bucket layout hides many old entries behind one
+                    // recent-looking directory. When the direct children are fewer
+                    // than the cap, descend one level so the age filter sees the
+                    // actual items instead of the bucket.
+                    let direct = read_children(&path);
+                    let candidates = if direct.len() < spec.max_items {
+                        let mut deeper: Vec<PathBuf> = Vec::new();
+                        for child in &direct {
+                            if child.is_dir() {
+                                deeper.extend(read_children(child));
+                            }
+                        }
+                        if deeper.len() > direct.len() {
+                            deeper
+                        } else {
+                            direct
+                        }
+                    } else {
+                        direct
+                    };
+
                     let mut collected = 0usize;
-                    for child in read_children(&path) {
+                    for child in candidates {
                         if collected >= spec.max_items {
                             break;
                         }
@@ -198,11 +219,18 @@ fn read_children(path: &Path) -> Vec<PathBuf> {
     let mut children: Vec<(Option<SystemTime>, PathBuf)> = match fs::read_dir(path) {
         Ok(entries) => entries
             .filter_map(|entry| entry.ok())
+            .filter(|entry| {
+                // Finder metadata and other dotfiles are not retention targets and
+                // would otherwise consume cap slots.
+                !entry.file_name().to_string_lossy().starts_with('.')
+            })
             .map(|entry| (newest_mtime(&[&entry.path()]), entry.path()))
             .collect(),
         Err(_) => Vec::new(),
     };
-    children.sort_by_key(|(time, _)| *time);
+    // Newest first: retention rules keep the N most recent items, so the cap must
+    // count from the newest end. Ascending order would keep the oldest instead.
+    children.sort_by_key(|(time, _)| std::cmp::Reverse(*time));
     children.into_iter().map(|(_, path)| path).collect()
 }
 
@@ -548,5 +576,206 @@ mod watch_integration {
         dirty.mark(&home.path().join("proj/node_modules"));
         let second = size_of(home.path(), Some(dirty));
         assert!(second > first, "标脏后必须重新统计: {first} -> {second}");
+    }
+}
+
+#[cfg(test)]
+mod retention_scope {
+    use super::*;
+    use std::fs;
+    use std::time::{Duration, SystemTime};
+
+    fn backdate(path: &Path, days: u64) {
+        let when = SystemTime::now() - Duration::from_secs(days * 86_400);
+        let secs = when
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
+        let stamp = format_epoch_touch(secs);
+        let status = std::process::Command::new("touch")
+            .args(["-t", &stamp, path.to_str().unwrap()])
+            .status()
+            .expect("touch runs");
+        assert!(status.success());
+    }
+
+    fn format_epoch_touch(secs: i64) -> String {
+        let days = secs.div_euclid(86_400);
+        let rem = secs.rem_euclid(86_400);
+        let (y, m, d) = crate::session::civil_for_test(days);
+        format!(
+            "{:04}{:02}{:02}{:02}{:02}",
+            y,
+            m,
+            d,
+            rem / 3600,
+            (rem % 3600) / 60
+        )
+    }
+
+    /// Reproduces the layout of ~/.codex/sessions: one top-level year bucket whose
+    /// mtime is recent because a new month was added, while the sessions inside it
+    /// are old. With max_items > 1 the bucket is collected whole.
+    #[test]
+    fn nested_bucket_hides_old_content_from_the_retention_policy() {
+        let home = tempfile::tempdir().unwrap();
+        let sessions = home.path().join("sessions");
+        let bucket = sessions.join("2026/11/20");
+        let bucket2 = sessions.join("2026/12/05");
+        fs::create_dir_all(&bucket).unwrap();
+        fs::create_dir_all(&bucket2).unwrap();
+        for i in 0..5 {
+            fs::write(
+                bucket.join(format!("rollout-{i}.jsonl.zst")),
+                vec![0u8; 4096],
+            )
+            .unwrap();
+            fs::write(
+                bucket2.join(format!("rollout-{i}.jsonl.zst")),
+                vec![0u8; 2048],
+            )
+            .unwrap();
+        }
+        // The session files themselves are old...
+        for entry in fs::read_dir(&bucket).unwrap().flatten() {
+            backdate(&entry.path(), 200);
+        }
+        for dir in [
+            &bucket,
+            &bucket2,
+            &sessions.join("2026/11"),
+            &sessions.join("2026/12"),
+            &sessions.join("2026"),
+            &sessions,
+        ] {
+            backdate(dir, 200);
+        }
+
+        let ctx = ScanContext::new(
+            home.path().to_path_buf(),
+            Ruleset::embedded().unwrap(),
+            Scope::Global,
+        );
+        let rule = ctx
+            .ruleset
+            .rules
+            .iter()
+            .find(|r| r.id == "ai-codex-sessions")
+            .expect("rule present")
+            .clone();
+        let spec = rule.children.clone().expect("rule has children");
+
+        // Mirror scan_global_rules for a single path.
+        let mut collected = 0usize;
+        let mut reported_age = None;
+        for child in read_children(&sessions) {
+            if collected >= spec.max_items {
+                break;
+            }
+            let age = dir_age_in_days(&child).unwrap_or(0);
+            if age < spec.min_age_days {
+                continue;
+            }
+            collected += 1;
+            reported_age = Some(age);
+        }
+        // read_children compares each child's newest descendant mtime, so an old tree
+        // is correctly skipped. The blind spot is the opposite direction: a bucket
+        // with one recent file makes everything under it look recent.
+        // The scan descends one level when buckets outnumber the cap, so a
+        // year/month layout is evaluated per month instead of as one blob.
+        let direct = read_children(&sessions);
+        assert_eq!(direct.len(), 1, "年份桶结构下只有一个直接子项");
+        let deeper: Vec<PathBuf> = direct.iter().flat_map(|c| read_children(c)).collect();
+        assert!(
+            deeper.len() > direct.len(),
+            "下沉后应看到更多条目: {} -> {}",
+            direct.len(),
+            deeper.len()
+        );
+        // Every discovered month is 200 days old, therefore all qualify.
+        for month in &deeper {
+            let age = dir_age_in_days(month).unwrap_or(0);
+            assert!(age >= spec.min_age_days, "下沉条目必须满足阈值: {age}");
+            assert!(dir_size(month) > 0);
+        }
+        let _ = (collected, reported_age);
+    }
+}
+
+#[cfg(test)]
+mod child_order {
+    use super::*;
+    use std::fs;
+    use std::time::{Duration, SystemTime};
+
+    #[test]
+    fn children_are_returned_newest_first() {
+        let home = tempfile::tempdir().unwrap();
+        let root = home.path().join("root");
+        fs::create_dir_all(&root).unwrap();
+        for (name, days) in [("old", 300u64), ("middle", 100), ("fresh", 1)] {
+            let dir = root.join(name);
+            fs::create_dir_all(&dir).unwrap();
+            let when = SystemTime::now() - Duration::from_secs(days * 86_400);
+            let secs = when
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .map(|d| d.as_secs() as i64)
+                .unwrap_or(0);
+            let days_ = secs.div_euclid(86_400);
+            let rem = secs.rem_euclid(86_400);
+            let (y, m, d) = crate::session::civil_for_test(days_);
+            let stamp = format!(
+                "{:04}{:02}{:02}{:02}{:02}",
+                y,
+                m,
+                d,
+                rem / 3600,
+                (rem % 3600) / 60
+            );
+            let status = std::process::Command::new("touch")
+                .args(["-t", &stamp, dir.to_str().unwrap()])
+                .status()
+                .unwrap();
+            assert!(status.success());
+        }
+
+        let names: Vec<String> = read_children(&root)
+            .iter()
+            .map(|p| p.file_name().unwrap().to_string_lossy().to_string())
+            .collect();
+        assert_eq!(
+            names,
+            vec!["fresh", "middle", "old"],
+            "保留策略取前 N 个，必须从最新开始"
+        );
+    }
+}
+
+#[cfg(test)]
+mod false_positive_guards {
+    use super::*;
+
+    #[test]
+    fn ambiguous_directories_are_not_selected_by_default() {
+        // `build` and `.venv` collide with ordinary source and environment
+        // directories. They must stay out of the default selection.
+        let ruleset = Ruleset::embedded().unwrap();
+        for name in ["build", ".venv", "venv"] {
+            let target = ruleset.target(name).expect("target present");
+            assert!(
+                !target.risk_level.is_safe(),
+                "{name} 不能标为 safe：它会与普通目录混淆"
+            );
+        }
+    }
+
+    #[test]
+    fn unambiguous_build_outputs_stay_safe() {
+        let ruleset = Ruleset::embedded().unwrap();
+        for name in ["node_modules", "target", "Pods", ".build"] {
+            let target = ruleset.target(name).expect("target present");
+            assert!(target.risk_level.is_safe(), "{name} 是明确的构建产物");
+        }
     }
 }

@@ -445,7 +445,8 @@
         "dir_name": ".venv",
         "marker_file": "pyproject.toml",
         "ecosystem": "Python",
-        "risk_level": "safe"
+        "risk_level": "review",
+        "note": "虚拟环境可能包含未记录在 pyproject.toml 中的包，重建需重新安装"
       },
       {
         "dir_name": "venv",
@@ -469,7 +470,8 @@
         "dir_name": "build",
         "marker_file": "CMakeLists.txt",
         "ecosystem": "CMake",
-        "risk_level": "safe"
+        "risk_level": "review",
+        "note": "build 是常见的源码目录名，删除前请确认目录内是否只有构建产物"
       }
     ]
   }
