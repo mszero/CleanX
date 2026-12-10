@@ -1,7 +1,8 @@
 /target
 /build
 .DS_Store
-docs/
+docs/*
+!docs/engineering/
 *.xcuserstate
 xcuserdata/
 *.dmg
