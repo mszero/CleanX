@@ -14,6 +14,7 @@ pub mod scanner;
 pub mod session;
 pub mod settings;
 pub mod size;
+pub mod size_cache;
 pub mod storage;
 pub mod trash_ops;
 

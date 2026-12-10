@@ -128,6 +128,10 @@ Test coverage is measured, not estimated. Run `./scripts/coverage.sh` for the cu
 The safety-critical paths (path validation, symlink escape, TOCTOU re-check, audit fail-closed,
 APFS clone) are covered; the CLI and the UI layer are not.
 
+Scan results are cached in `~/.cleanx/index.json` using directory identity plus child
+stamps, so a warm scan of the same tree skips re-walking untouched artifacts. A
+corrupt or outdated index is discarded rather than trusted.
+
 Benchmark (`./scripts/bench.sh`, global cache scope on a 500 GB SSD):
 
 | Metric | Value |

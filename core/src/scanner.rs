@@ -29,14 +29,19 @@ struct ScanContext {
     ruleset: Ruleset,
     report: ScanReport,
     seen: HashSet<PathBuf>,
+    index: crate::size_cache::SizeIndex,
+    reused: u64,
 }
 
 impl ScanContext {
     fn new(home: PathBuf, ruleset: Ruleset, scope: Scope) -> Self {
+        let index = crate::size_cache::SizeIndex::load(&home);
         ScanContext {
             home,
             ruleset,
             report: ScanReport::empty(scope),
+            index,
+            reused: 0,
             seen: HashSet::new(),
         }
     }
@@ -93,6 +98,7 @@ pub fn run_scan(home: &Path, scope: Scope, extra_roots: &[PathBuf]) -> Result<Sc
     }
     report.finalize();
     ScanSession::from_report(&report).save(home)?;
+    let _ = ctx.index.persist();
     Ok(report)
 }
 
@@ -256,7 +262,10 @@ fn scan_projects(ctx: &mut ScanContext, roots: &[PathBuf]) {
                 if !project.join(&target.marker_file).is_file() || !candidate.is_dir() {
                     continue;
                 }
-                let size = dir_size(&candidate);
+                let (size, reused) = crate::size::dir_size_indexed(&ctx.index, &candidate);
+                if reused {
+                    ctx.reused += 1;
+                }
                 if size == 0 {
                     continue;
                 }
