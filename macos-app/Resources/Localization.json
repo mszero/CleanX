@@ -295,6 +295,10 @@
     "en": "Cancel",
     "zh-Hans": "取消"
   },
+  "取消扫描": {
+    "en": "Cancel Scan",
+    "zh-Hans": "取消扫描"
+  },
   "变大": {
     "en": "Grown",
     "zh-Hans": "变大"
@@ -611,6 +615,10 @@
     "en": "Scan failed",
     "zh-Hans": "扫描失败"
   },
+  "扫描已取消": {
+    "en": "Scan canceled",
+    "zh-Hans": "扫描已取消"
+  },
   "扫描开发缓存、AI 残留与陈旧项目，安全清理全部走废纸篓": {
     "en": "Scan dev caches, AI leftovers and stale projects; everything goes to the Trash",
     "zh-Hans": "扫描开发缓存、AI 残留与陈旧项目，安全清理全部走废纸篓"
@@ -866,6 +874,14 @@
   "清理完成": {
     "en": "Cleanup complete",
     "zh-Hans": "清理完成"
+  },
+  "清理引擎输出超出大小限制": {
+    "en": "The cleanup engine exceeded the output size limit",
+    "zh-Hans": "清理引擎输出超出大小限制"
+  },
+  "清理引擎运行超时": {
+    "en": "The cleanup engine timed out",
+    "zh-Hans": "清理引擎运行超时"
   },
   "清理引擎退出码 \\(process.terminationStatus)": {
     "en": "Engine exited with code \\(process.terminationStatus)",

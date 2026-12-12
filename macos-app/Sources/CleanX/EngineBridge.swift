@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 enum EngineError: LocalizedError {
@@ -5,6 +6,8 @@ enum EngineError: LocalizedError {
     case launchFailed(String)
     case commandFailed(String)
     case decoding(String)
+    case timedOut
+    case outputLimitExceeded
 
     var errorDescription: String? {
         switch self {
@@ -14,6 +17,10 @@ enum EngineError: LocalizedError {
             return L("无法启动清理引擎：\(message)")
         case .commandFailed(let message):
             return message.trimmingCharacters(in: .whitespacesAndNewlines)
+        case .timedOut:
+            return L("清理引擎运行超时")
+        case .outputLimitExceeded:
+            return L("清理引擎输出超出大小限制")
         case .decoding(let message):
             return L("无法解析引擎输出：\(message)")
         }
@@ -87,9 +94,14 @@ struct EngineBridge {
 
     static func run(_ arguments: [String]) async throws -> Data {
         guard let binary = resolveBinary() else { throw EngineError.binaryMissing }
-        return try await Task.detached(priority: .userInitiated) {
-            try blockingRun(binary: binary, arguments: arguments)
-        }.value
+        let timeout: Duration
+        switch arguments.first {
+        case "dedup": timeout = .seconds(2 * 60 * 60)
+        case "scan", "storage", "usage", "browse", "apps", "autoclean", "trash":
+            timeout = .seconds(30 * 60)
+        default: timeout = .seconds(120)
+        }
+        return try await run(binary: binary, arguments: arguments, timeout: timeout)
     }
 
     private static let cliQueue = DispatchQueue(
@@ -99,17 +111,51 @@ struct EngineBridge {
     )
     private static let cliLimit = DispatchSemaphore(value: 3)
 
-    private static func blockingRun(binary: URL, arguments: [String]) throws -> Data {
-        cliLimit.wait()
-        defer { cliLimit.signal() }
-        var result: Result<Data, Error> = .failure(EngineError.binaryMissing)
-        cliQueue.sync {
-            result = execute(binary: binary, arguments: arguments)
+    private final class Cancellation: @unchecked Sendable {
+        private let lock = NSLock()
+        private var cancelled = false
+
+        func cancel() {
+            lock.withLock { cancelled = true }
         }
-        return try result.get()
+
+        func check() throws {
+            if lock.withLock({ cancelled }) {
+                throw CancellationError()
+            }
+        }
     }
 
-    private static func execute(binary: URL, arguments: [String]) -> Result<Data, Error> {
+    static func run(
+        binary: URL, arguments: [String], timeout: Duration,
+        stdoutLimit: Int = 64 * 1024 * 1024, stderrLimit: Int = 4 * 1024 * 1024
+    ) async throws -> Data {
+        let cancellation = Cancellation()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                cliQueue.async {
+                    continuation.resume(with: Result {
+                        while cliLimit.wait(timeout: .now() + .milliseconds(100)) == .timedOut {
+                            try cancellation.check()
+                        }
+                        defer { cliLimit.signal() }
+                        try cancellation.check()
+                        return try execute(
+                            binary: binary, arguments: arguments, timeout: timeout,
+                            cancellation: cancellation, limits: [stdoutLimit, stderrLimit]
+                        )
+                    })
+                }
+            }
+        } onCancel: {
+            cancellation.cancel()
+        }
+    }
+
+    private static func execute(
+        binary: URL, arguments: [String], timeout: Duration,
+        cancellation: Cancellation, limits: [Int]
+    ) throws -> Data {
         let process = Process()
         process.executableURL = binary
         process.arguments = arguments
@@ -122,26 +168,77 @@ struct EngineBridge {
         let stderr = Pipe()
         process.standardOutput = stdout
         process.standardError = stderr
+        let readers = [stdout.fileHandleForReading, stderr.fileHandleForReading]
+        defer {
+            for reader in readers { try? reader.close() }
+        }
+        var channels = try readers.map { reader in
+            let fd = reader.fileDescriptor
+            let flags = fcntl(fd, F_GETFL)
+            guard flags >= 0, fcntl(fd, F_SETFL, flags | O_NONBLOCK) >= 0 else {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
+            return pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+        }
 
         do {
             try process.run()
         } catch {
-            return .failure(EngineError.launchFailed(error.localizedDescription))
+            throw EngineError.launchFailed(error.localizedDescription)
+        }
+        defer {
+            if process.isRunning {
+                process.terminate()
+                let grace = ContinuousClock.now + .seconds(1)
+                while process.isRunning && ContinuousClock.now < grace {
+                    usleep(20_000)
+                }
+                if process.isRunning {
+                    kill(process.processIdentifier, SIGKILL)
+                }
+            }
+            process.waitUntilExit()
         }
 
-        let output = stdout.fileHandleForReading.readDataToEndOfFile()
-        let errorOutput = stderr.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
+        let deadline = ContinuousClock.now + timeout
+        var buffers = [Data(), Data()]
+        var chunk = [UInt8](repeating: 0, count: 64 * 1024)
+        while true {
+            try cancellation.check()
+            guard ContinuousClock.now < deadline else { throw EngineError.timedOut }
+            let running = process.isRunning
+            let ready = poll(&channels, nfds_t(channels.count), running ? 100 : 0)
+            if ready < 0 {
+                if errno == EINTR { continue }
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
+            // A descendant may inherit an output pipe. Once the CLI has exited,
+            // collect bytes already available and stop without waiting for its EOF.
+            if ready == 0 && !running { break }
+            for index in channels.indices where channels[index].revents != 0 {
+                let count = chunk.withUnsafeMutableBytes {
+                    Darwin.read(channels[index].fd, $0.baseAddress, $0.count)
+                }
+                if count == 0 {
+                    channels[index].fd = -1
+                } else if count > 0 {
+                    guard count <= limits[index] - buffers[index].count else {
+                        throw EngineError.outputLimitExceeded
+                    }
+                    buffers[index].append(contentsOf: chunk.prefix(count))
+                } else if errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR {
+                    throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                }
+            }
+        }
 
         if process.terminationStatus != 0 {
-            let message = String(data: errorOutput, encoding: .utf8) ?? ""
-            return .failure(
-                EngineError.commandFailed(
-                    message.isEmpty ? L("清理引擎退出码 \(process.terminationStatus)") : message
-                )
+            let message = String(data: buffers[1], encoding: .utf8) ?? ""
+            throw EngineError.commandFailed(
+                message.isEmpty ? L("清理引擎退出码 \(process.terminationStatus)") : message
             )
         }
-        return .success(output)
+        return buffers[0]
     }
 
     static func decode<T: Decodable>(_ type: T.Type, from data: Data) throws -> T {

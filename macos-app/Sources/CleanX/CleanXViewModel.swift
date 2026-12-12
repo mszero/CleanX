@@ -89,6 +89,14 @@ final class CleanXViewModel {
     }
 
     private var pendingScan = false
+    private var scanTask: Task<ScanReport, Error>?
+
+    var canCancelScan: Bool { scanTask != nil }
+
+    func cancelScan() {
+        pendingScan = false
+        scanTask?.cancel()
+    }
 
     func scanNow() async {
         if isScanning {
@@ -100,7 +108,15 @@ final class CleanXViewModel {
         statusLine = L("正在扫描…")
         do {
             let roots = settings?.scanRoots ?? []
-            let result = try await EngineBridge.scan(scope: scope, roots: roots)
+            let scanScope = scope
+            let task = Task { try await EngineBridge.scan(scope: scanScope, roots: roots) }
+            scanTask = task
+            let result = try await withTaskCancellationHandler {
+                try await task.value
+            } onCancel: {
+                task.cancel()
+            }
+            scanTask = nil
             report = result
             selectedIds = Set(result.items.filter(\.defaultSelected).map(\.id))
             lastScanDate = Date()
@@ -108,6 +124,8 @@ final class CleanXViewModel {
             // A first scan has nothing to compare against, so a failure here is
             // expected and must not surface as a scan error.
             scanDiff = try? await EngineBridge.diff()
+        } catch is CancellationError {
+            statusLine = L("扫描已取消")
         } catch {
             report = nil
             scanDiff = nil
@@ -115,6 +133,7 @@ final class CleanXViewModel {
             errorMessage = error.localizedDescription
             statusLine = L("扫描失败")
         }
+        scanTask = nil
         isScanning = false
         if pendingScan {
             pendingScan = false

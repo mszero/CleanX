@@ -104,6 +104,10 @@ struct TopBar: View {
                 }
                 Spacer()
                 ScanScopePicker()
+                if model.canCancelScan {
+                    Button(L("取消扫描")) { model.cancelScan() }
+                        .buttonStyle(GhostButtonStyle(tint: Theme.accent))
+                }
                 Button {
                     Task { await model.scanNow() }
                 } label: {
