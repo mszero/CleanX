@@ -8,7 +8,8 @@ use std::sync::Mutex;
 
 use crate::audit::state_dir;
 
-const INDEX_VERSION: u32 = 1;
+const INDEX_VERSION: u32 = 2;
+const MAX_AGE_SECONDS: i64 = 300;
 const MAX_ENTRIES: usize = 20_000;
 
 /// Validation data for a cached directory size.
@@ -32,6 +33,7 @@ pub struct Stamp {
 pub struct CachedSize {
     pub stamp: Stamp,
     pub bytes: u64,
+    measured_at: i64,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -109,6 +111,14 @@ impl SizeIndex {
         }
     }
 
+    /// A new scan cannot prove continuous watcher coverage since an earlier scan.
+    pub(crate) fn fresh_scan(home: &Path) -> Self {
+        Self {
+            path: Self::path_for(home),
+            ..Self::empty()
+        }
+    }
+
     pub fn empty() -> Self {
         SizeIndex {
             path: PathBuf::new(),
@@ -135,13 +145,23 @@ impl SizeIndex {
         let guard = self.entries.lock().ok()?;
         guard
             .get(&key)
-            .filter(|entry| entry.stamp == stamp)
+            .filter(|entry| {
+                let age = crate::session::now_unix().saturating_sub(entry.measured_at);
+                entry.stamp == stamp && (0..MAX_AGE_SECONDS).contains(&age)
+            })
             .map(|entry| entry.bytes)
     }
 
     pub fn insert(&self, path: &Path, stamp: Stamp, bytes: u64) {
         if let Ok(mut guard) = self.entries.lock() {
-            guard.insert(path.display().to_string(), CachedSize { stamp, bytes });
+            guard.insert(
+                path.display().to_string(),
+                CachedSize {
+                    stamp,
+                    bytes,
+                    measured_at: crate::session::now_unix(),
+                },
+            );
             if let Ok(mut dirty) = self.dirty.lock() {
                 *dirty = true;
             }
@@ -173,7 +193,7 @@ impl SizeIndex {
                 .map_err(|_| anyhow::anyhow!("索引锁已中毒"))?;
             if guard.len() > MAX_ENTRIES {
                 let mut items: Vec<(&String, &CachedSize)> = guard.iter().collect();
-                items.sort_by_key(|(_, entry)| std::cmp::Reverse(entry.stamp.modified_secs));
+                items.sort_by_key(|(_, entry)| std::cmp::Reverse(entry.measured_at));
                 items
                     .into_iter()
                     .take(MAX_ENTRIES)
@@ -260,6 +280,25 @@ mod tests {
         let mut other = stamp.clone();
         other.modified_nanos = other.modified_nanos.wrapping_add(1);
         assert_eq!(index.get(&target, other), None, "时间戳不同必须视为未命中");
+    }
+
+    #[test]
+    fn expired_entry_is_a_miss_after_reload_even_with_the_same_stamp() {
+        let home = tempfile::tempdir().unwrap();
+        let target = home.path().join("tree");
+        fs::create_dir(&target).unwrap();
+        let stamp = stamp_of(&target).unwrap();
+        let index = SizeIndex::load(home.path());
+        index.insert(&target, stamp.clone(), 42);
+        index
+            .entries
+            .lock()
+            .unwrap()
+            .get_mut(target.to_str().unwrap())
+            .unwrap()
+            .measured_at -= MAX_AGE_SECONDS;
+        index.persist().unwrap();
+        assert_eq!(SizeIndex::load(home.path()).get(&target, stamp), None);
     }
 
     #[test]

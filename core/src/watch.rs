@@ -96,8 +96,10 @@ pub fn start(roots: &[PathBuf], index: Arc<SizeIndex>) -> Result<WatchHandle> {
         .name("cleanx-watch".to_string())
         .spawn(move || {
             for result in rx {
-                let Ok(event) = result else { continue };
-                handle_event(&event, &sink, &index);
+                match result {
+                    Ok(event) => handle_event(&event, &sink, &index),
+                    Err(_) => sink.mark(Path::new("/")),
+                }
             }
         })
         .context("无法启动监听线程")?;
@@ -109,6 +111,10 @@ pub fn start(roots: &[PathBuf], index: Arc<SizeIndex>) -> Result<WatchHandle> {
 }
 
 fn handle_event(event: &Event, sink: &DirtySet, index: &SizeIndex) {
+    if event.need_rescan() {
+        sink.mark(Path::new("/"));
+        return;
+    }
     if is_invalidation(&event.kind) {
         // A dropped or rescan-required batch reports a root, not a file.
         for path in &event.paths {

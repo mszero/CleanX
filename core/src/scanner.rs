@@ -37,7 +37,7 @@ struct ScanContext {
 
 impl ScanContext {
     fn new(home: PathBuf, ruleset: Ruleset, scope: Scope) -> Self {
-        let index = crate::size_cache::SizeIndex::load(&home);
+        let index = crate::size_cache::SizeIndex::fresh_scan(&home);
         let allow_volumes = crate::settings::Settings::load(&home)
             .map(|settings| settings.allow_removable_volumes)
             .unwrap_or(false);
@@ -89,18 +89,7 @@ pub fn run_scan_with_watch(
 ) -> Result<ScanReport> {
     let ruleset = Ruleset::embedded().context("内置规则表损坏，已停止扫描")?;
     let mut ctx = ScanContext::new(home.to_path_buf(), ruleset, scope);
-    ctx.dirty = dirty.or_else(|| {
-        // A watcher process may have left markers behind; honour them so an
-        // independent scan never trusts a size the watcher saw change.
-        let persisted = crate::size_cache::load_dirty(home);
-        (!persisted.is_empty()).then(|| {
-            let set = crate::watch::DirtySet::new();
-            for path in persisted {
-                set.mark(&path);
-            }
-            set
-        })
-    });
+    ctx.dirty = dirty;
 
     if scope.includes_global() {
         scan_global_rules(&mut ctx);
@@ -131,8 +120,6 @@ pub fn run_scan_with_watch(
         .map(|session| session.session_id);
     ScanSession::from_report(&report).save(home)?;
     let _ = ctx.index.persist();
-    // Only clear the manifest once the recount is persisted.
-    let _ = crate::size_cache::save_dirty(home, &[]);
     Ok(report)
 }
 

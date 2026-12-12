@@ -725,8 +725,8 @@ pub fn full_disk_access(home: &std::path::Path) -> bool {
 
 /// Keeps the size index warm by watching project roots with FSEvents.
 ///
-/// Runs until interrupted. Each event marks the affected subtree dirty; the next
-/// scan recounts only that subtree instead of trusting a stale cached size.
+/// Runs until interrupted and records advisory invalidations. Independent scans
+/// recount their targets because the watcher cannot prove continuous coverage.
 pub fn watch(extra_roots: &[std::path::PathBuf]) -> Result<()> {
     let home = paths::home_dir()?;
     let settings = Settings::load(&home)?;

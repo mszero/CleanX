@@ -132,9 +132,9 @@ APFS clone) are covered; the CLI and the UI layer are not.
 one by path, so the report shows what actually grew, appeared or disappeared on disk
 rather than which identifiers changed.
 
-`cleanx watch` keeps the index warm with FSEvents: changes are recorded as dirty
-subtrees in `~/.cleanx/dirty.json`, and the next scan recounts them instead of
-trusting a cached size.
+`cleanx watch` records FSEvents invalidations in `~/.cleanx/dirty.json`.
+Each independent scan recomputes artifact sizes because continuous event coverage
+between scans cannot be verified.
 
 Debug builds expose a loopback socket (`$TMPDIR/cleanx-test-<uid>.sock`, mode 0600) that
 accepts a fixed list of commands mirroring the buttons, so interaction can be checked
@@ -144,9 +144,8 @@ compile the endpoint out entirely.
 Engineering notes live in [`docs/engineering/`](docs/engineering/): the incremental scan
 feasibility study and an empirical FSEvents drop-rate measurement.
 
-Scan results are cached in `~/.cleanx/index.json` using directory identity plus child
-stamps, so a warm scan of the same tree skips re-walking untouched artifacts. A
-corrupt or outdated index is discarded rather than trusted.
+The size index in `~/.cleanx/index.json` expires entries after five minutes.
+Each scan starts with an empty index and records its new measurements.
 
 Benchmark (`./scripts/bench.sh`, global cache scope on a 500 GB SSD):
 
