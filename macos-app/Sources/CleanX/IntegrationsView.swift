@@ -143,7 +143,11 @@ struct IntegrationsView: View {
                     HStack(spacing: 20) {
                         stat(L("模型文件"), "\(report.scannedFiles)")
                         stat(L("疑似重复组"), "\(report.candidateGroups)")
-                        stat(report.dryRun ? L("理论可省") : L("已合并"), report.referenceLabel)
+                        if report.dryRun {
+                            stat(L("理论可省"), report.referenceLabel)
+                        } else {
+                            stat(L("已合并"), "\(report.duplicateFiles)")
+                        }
                     }
                     ForEach(report.actions.prefix(5)) { action in
                         HStack(spacing: 8) {
