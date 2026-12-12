@@ -89,6 +89,7 @@ dependencies = [
  "anyhow",
  "blake3",
  "dirs",
+ "getrandom 0.4.3",
  "jwalk",
  "libc",
  "notify",

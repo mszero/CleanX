@@ -8,6 +8,7 @@ license.workspace = true
 anyhow = "1.0"
 blake3 = "1.5"
 dirs = "5.0"
+getrandom = "0.4"
 jwalk = "0.8"
 rayon = "1.10"
 libc = "0.2"

@@ -82,10 +82,21 @@ pub fn issue_with_scope(
     source: &str,
     scope: Option<&str>,
 ) -> Result<ApprovalRequest> {
+    issue_using_entropy(home, operation, targets, source, scope, getrandom::fill)
+}
+
+fn issue_using_entropy(
+    home: &Path,
+    operation: Operation,
+    targets: &[String],
+    source: &str,
+    scope: Option<&str>,
+    fill: impl FnOnce(&mut [u8]) -> std::result::Result<(), getrandom::Error>,
+) -> Result<ApprovalRequest> {
+    let token = random_token(fill)?;
     let dir = approval_dir(home);
     fs::create_dir_all(&dir).with_context(|| format!("无法创建批准目录 {}", dir.display()))?;
 
-    let token = random_token();
     let now = now_unix();
     let request = ApprovalRequest {
         token: token.clone(),
@@ -247,22 +258,31 @@ pub fn pending(home: &Path) -> Result<Vec<ApprovalRequest>> {
     Ok(items)
 }
 
-fn random_token() -> String {
+fn random_token(
+    fill: impl FnOnce(&mut [u8]) -> std::result::Result<(), getrandom::Error>,
+) -> Result<String> {
     let mut bytes = [0u8; 24];
-    if fs::File::open("/dev/urandom")
-        .and_then(|mut source| std::io::Read::read_exact(&mut source, &mut bytes))
-        .is_err()
-    {
-        let nanos = crate::session::now_unix_nanos();
-        bytes[..16].copy_from_slice(&nanos.to_le_bytes());
-    }
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+    fill(&mut bytes)
+        .map_err(|error| anyhow::anyhow!("无法获取授权令牌所需的安全随机数: {error}"))?;
+    Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn entropy_failure_refuses_to_issue_a_token() {
+        let home = tempfile::tempdir().unwrap();
+        let result =
+            issue_using_entropy(home.path(), Operation::Trash, &[], "TEST", None, |bytes| {
+                bytes[0] = 42;
+                Err(getrandom::Error::UNSUPPORTED)
+            });
+        assert!(result.is_err());
+        assert!(!approval_dir(home.path()).exists());
+    }
 
     #[test]
     fn token_round_trip() {
