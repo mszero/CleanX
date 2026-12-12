@@ -14,7 +14,7 @@ description: 当磁盘空间不足（No space left on device）、用户要求�
 1. 遇到磁盘告警或用户要求清理时，先调用 `scan_dev_storage`（只读）获取可清理项与 `session_id`。
 2. 以清单形式向用户汇报：默认勾选的项、每项体积、风险等级（`safe` / `review`）以及重建代价。
 3. 用户逐个确认后，只把确认过的 `item_id` 连同 `session_id` 传给 `move_items_to_trash`。
-4. 汇报释放的空间，并告知用户可在废纸篓中「放回原处」恢复。
+4. 汇报移入废纸篓的容量，并告知用户可手动拖回原目录。
 
 ## 自动清理策略
 

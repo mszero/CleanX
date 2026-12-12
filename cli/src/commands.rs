@@ -709,23 +709,12 @@ pub fn doctor() -> Result<String> {
     Ok(out)
 }
 
-/// Reports which removal strategy will run: the atomic `renameat` path, or the
-/// NSFileManager fallback.
+/// Reports whether descriptor-based moves can open the home volume's Trash.
 pub fn deletion_path(home: &std::path::Path) -> &'static str {
-    let trash = home.join(".Trash");
-    let readable = std::fs::File::open(&trash)
-        .or_else(|_| {
-            use std::os::unix::fs::OpenOptionsExt;
-            std::fs::OpenOptions::new()
-                .read(true)
-                .custom_flags(libc::O_DIRECTORY)
-                .open(&trash)
-        })
-        .is_ok();
-    if readable {
-        "原子 renameat（无路径再解析窗口）"
+    if cleanx_core::safe_fs::ParentDir::open_path(&home.join(".Trash")).is_ok() {
+        "通过目录描述符执行 renameatx_np（RENAME_EXCL）"
     } else {
-        "NSFileManager 回退（存在极小时序窗口）"
+        "无法打开主目录所在卷的废纸篓，同卷清理会停止并保留原文件"
     }
 }
 

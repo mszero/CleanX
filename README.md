@@ -93,7 +93,7 @@ The **AI Integrations** page can write this configuration into Claude Code, Curs
 
 ## Safety commitments
 
-1. Never `rm -rf`: everything goes through the native macOS Trash and can be restored with **Put Back**.
+1. Cleanup moves items into the same volume's Trash through directory descriptors. Move an item back to its original directory to restore it.
 2. Session-scoped only: the cleanup API rejects arbitrary paths, IDs must come from the current scan, sessions expire after 24 hours.
 3. Symlink defence: real paths are resolved and must stay inside `$HOME`; symlinks and symlink directory escapes are rejected.
 4. TOCTOU re-checks: path and file identity are verified again immediately before the move.
