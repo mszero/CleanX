@@ -118,6 +118,7 @@ mod tests {
             session_id: id.to_string(),
             created_at: created,
             created_at_nanos: 0,
+            workspace_signatures: Default::default(),
             roots: Vec::new(),
             items: items
                 .iter()
@@ -180,6 +181,7 @@ mod ordering {
             session_id: id.to_string(),
             created_at: created,
             created_at_nanos: 0,
+            workspace_signatures: Default::default(),
             roots: Vec::new(),
             items: items
                 .iter()

@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 /// Whether a copy holds work that its parent repository does not.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CopyState {
-    /// Identical to the parent checkout, safe to treat as a rebuildable artifact.
+    /// Reserved for a copy verified against a consistent filesystem snapshot.
     Redundant,
     /// Contains files or edits the parent does not have.
     Diverged,
@@ -26,79 +26,102 @@ impl CopyState {
     }
 }
 
-/// Compares a copy directory against the repository that contains it.
-///
-/// These copies usually have no `.git` of their own, so asking git would report the
-/// parent repository's status. The comparison is therefore a direct file walk:
-/// every file in the copy is looked up in the parent, and any file that is missing
-/// or differs there means the copy holds work the parent does not.
-///
-/// Read-only; a copy is never called redundant by accident.
+const SKIP: [&str; 5] = ["node_modules", "target", "dist", ".git", ".svelte-kit"];
+
 pub fn copy_state(copy: &Path, parent: &Path) -> CopyState {
-    if !copy.is_dir() || !parent.is_dir() {
-        return CopyState::Unknown;
-    }
-    let mut entries = 0usize;
-    let mut divergent = 0usize;
-
-    for found in walk_files(copy) {
-        let Ok(relative) = found.strip_prefix(copy) else {
-            continue;
-        };
-        entries += 1;
-        let Ok(bytes) = std::fs::read(&found) else {
-            return CopyState::Unknown;
-        };
-        match std::fs::read(parent.join(relative)) {
-            Ok(other) if other == bytes => {}
-            _ => divergent += 1,
-        }
-        // A handful of differences settles the question; there is no need to hash a
-        // multi-gigabyte tree in full.
-        if divergent > 0 && entries >= 64 {
-            break;
-        }
-    }
-
-    if entries == 0 {
-        CopyState::Unknown
-    } else if divergent == 0 {
-        CopyState::Redundant
-    } else {
-        CopyState::Diverged
-    }
+    inspect(copy, parent).map_or(CopyState::Unknown, |(state, _)| state)
 }
 
-fn walk_files(root: &Path) -> Vec<PathBuf> {
-    // Dependency and build directories are excluded: they differ by definition and
-    // would make every copy look divergent.
-    const SKIP: [&str; 5] = ["node_modules", "target", "dist", ".git", ".svelte-kit"];
-    let mut out = Vec::new();
-    let mut stack = vec![root.to_path_buf()];
+/// Records the important files and their parent counterparts for manual cleanup.
+/// Generated trees are excluded, and the live filesystem offers no consistent
+/// snapshot. Even when every comparison matches, the copy needs human review.
+pub(crate) fn inspect(copy: &Path, parent: &Path) -> Result<(CopyState, String)> {
+    use crate::safe_fs::FileIdentity;
+    use std::fs;
+    use std::os::unix::ffi::OsStrExt;
+
+    let initial = FileIdentity::of(copy)?;
+    anyhow::ensure!(initial.is_directory(), "工作区副本必须是目录");
+    let mut signature = blake3::Hasher::new();
+    signature.update(format!("{initial:?}").as_bytes());
+    let mut stack = vec![copy.to_path_buf()];
+    let mut divergent = false;
+
     while let Some(dir) = stack.pop() {
-        let Ok(entries) = std::fs::read_dir(&dir) else {
-            continue;
-        };
-        for entry in entries.flatten() {
+        crate::safe_fs::ensure_no_symlink_components(&dir)?;
+        let mut entries = fs::read_dir(&dir)?.collect::<std::io::Result<Vec<_>>>()?;
+        entries.sort_by_key(|entry| entry.file_name());
+        for entry in entries {
             let path = entry.path();
-            let name = entry.file_name().to_string_lossy().to_string();
-            let Ok(kind) = entry.file_type() else {
-                continue;
-            };
-            if kind.is_symlink() {
-                continue;
-            }
+            let kind = entry.file_type()?;
+            let relative = path.strip_prefix(copy)?;
+            let raw = relative.as_os_str().as_bytes();
+            signature.update(&(raw.len() as u64).to_le_bytes());
+            signature.update(raw);
             if kind.is_dir() {
-                if SKIP.contains(&name.as_str()) {
-                    continue;
+                signature.update(b"d");
+                if !SKIP.iter().any(|name| entry.file_name() == *name) {
+                    stack.push(path);
                 }
-                stack.push(path);
+            } else if kind.is_symlink() {
+                signature.update(b"l");
+                signature
+                    .update(blake3::hash(fs::read_link(path)?.as_os_str().as_bytes()).as_bytes());
             } else if kind.is_file() {
-                out.push(path);
+                signature.update(b"f");
+                let hash = hash_file(&path)?;
+                signature.update(hash.as_bytes());
+                let peer = parent.join(relative);
+                let other = match fs::symlink_metadata(&peer) {
+                    Ok(meta) if meta.is_file() => Some(hash_file(&peer)?),
+                    Ok(_) => None,
+                    Err(error)
+                        if error.kind() == std::io::ErrorKind::NotFound
+                            || error.kind() == std::io::ErrorKind::NotADirectory =>
+                    {
+                        None
+                    }
+                    Err(error) => return Err(error.into()),
+                };
+                signature.update(&[u8::from(other.is_some())]);
+                if let Some(other) = other {
+                    signature.update(other.as_bytes());
+                }
+                divergent |= other != Some(hash);
+            } else {
+                anyhow::bail!("工作区包含无法核验的特殊文件: {}", path.display());
             }
         }
     }
-    out
+    anyhow::ensure!(
+        FileIdentity::of(copy)? == initial,
+        "检查期间工作区副本发生变化"
+    );
+    let state = if divergent {
+        CopyState::Diverged
+    } else {
+        CopyState::Unknown
+    };
+    Ok((state, signature.finalize().to_hex().to_string()))
+}
+
+fn hash_file(path: &Path) -> Result<blake3::Hash> {
+    use std::fs::OpenOptions;
+    use std::os::unix::fs::OpenOptionsExt;
+    crate::safe_fs::ensure_no_symlink_components(path)?;
+    let before = crate::safe_fs::FileIdentity::of(path)?;
+    let mut file = OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)?;
+    anyhow::ensure!(file.metadata()?.is_file(), "文件类型发生变化");
+    let mut hash = blake3::Hasher::new();
+    std::io::copy(&mut file, &mut hash)?;
+    anyhow::ensure!(
+        crate::safe_fs::FileIdentity::of(path)? == before,
+        "检查期间文件发生变化"
+    );
+    Ok(hash.finalize())
 }
 
 /// The repository a copy belongs to, assuming the copy sits directly inside it.
@@ -114,7 +137,7 @@ mod tests {
     use std::fs;
 
     #[test]
-    fn identical_copy_is_redundant() {
+    fn apparently_identical_copy_is_unknown() {
         let home = tempfile::tempdir().unwrap();
         let parent = home.path().join("repo");
         fs::create_dir_all(parent.join("src")).unwrap();
@@ -124,7 +147,7 @@ mod tests {
         fs::create_dir_all(copy.join("src")).unwrap();
         fs::write(copy.join("src/a.rs"), b"base").unwrap();
 
-        assert_eq!(copy_state(&copy, &parent), CopyState::Redundant);
+        assert_eq!(copy_state(&copy, &parent), CopyState::Unknown);
     }
 
     #[test]
@@ -157,7 +180,7 @@ mod tests {
     }
 
     #[test]
-    fn build_directories_are_ignored() {
+    fn skipped_build_directories_do_not_prove_redundancy() {
         let home = tempfile::tempdir().unwrap();
         let parent = home.path().join("repo");
         fs::create_dir_all(&parent).unwrap();
@@ -168,7 +191,7 @@ mod tests {
         fs::write(copy.join("a.rs"), b"base").unwrap();
         fs::write(copy.join("target/build.o"), b"binary").unwrap();
 
-        assert_eq!(copy_state(&copy, &parent), CopyState::Redundant);
+        assert_eq!(copy_state(&copy, &parent), CopyState::Unknown);
     }
 
     #[test]

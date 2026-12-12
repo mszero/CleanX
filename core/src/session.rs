@@ -24,6 +24,8 @@ pub struct ScanSession {
     #[serde(default)]
     pub created_at_nanos: u128,
     pub roots: Vec<String>,
+    #[serde(default, skip_serializing_if = "std::collections::HashMap::is_empty")]
+    pub workspace_signatures: std::collections::HashMap<String, String>,
     pub items: Vec<SessionItem>,
 }
 
@@ -33,6 +35,7 @@ impl ScanSession {
             session_id: report.session_id.clone(),
             created_at: now_unix(),
             created_at_nanos: now_unix_nanos(),
+            workspace_signatures: Default::default(),
             roots: report.roots.clone(),
             items: report
                 .items
@@ -256,6 +259,7 @@ mod legacy_tests {
             session_id: "legacy-1".into(),
             created_at: now_unix(),
             created_at_nanos: now_unix_nanos(),
+            workspace_signatures: Default::default(),
             roots: vec![],
             items: vec![],
         };
@@ -279,6 +283,7 @@ mod legacy_tests {
                 session_id: id.into(),
                 created_at: now_unix(),
                 created_at_nanos: now_unix_nanos(),
+                workspace_signatures: Default::default(),
                 roots: vec![],
                 items: vec![],
             }
@@ -348,6 +353,7 @@ mod pruning {
             session_id: id.to_string(),
             created_at: created,
             created_at_nanos: nanos,
+            workspace_signatures: Default::default(),
             roots: Vec::new(),
             items: Vec::new(),
         };
@@ -419,6 +425,7 @@ mod keep_limit {
                 session_id: format!("s{i:02}"),
                 created_at: base,
                 created_at_nanos: (i + 1) * 1_000_000,
+                workspace_signatures: Default::default(),
                 roots: Vec::new(),
                 items: Vec::new(),
             };

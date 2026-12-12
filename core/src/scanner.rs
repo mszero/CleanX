@@ -1,5 +1,5 @@
 use anyhow::{Context, Result};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -29,6 +29,7 @@ struct ScanContext {
     ruleset: Ruleset,
     report: ScanReport,
     seen: HashSet<PathBuf>,
+    workspace_signatures: HashMap<String, String>,
     index: crate::size_cache::SizeIndex,
     dirty: Option<std::sync::Arc<crate::watch::DirtySet>>,
     reused: u64,
@@ -50,6 +51,7 @@ impl ScanContext {
             reused: 0,
             allow_volumes,
             seen: HashSet::new(),
+            workspace_signatures: HashMap::new(),
         }
     }
 
@@ -118,7 +120,9 @@ pub fn run_scan_with_watch(
         .ok()
         .flatten()
         .map(|session| session.session_id);
-    ScanSession::from_report(&report).save(home)?;
+    let mut session = ScanSession::from_report(&report);
+    session.workspace_signatures = ctx.workspace_signatures;
+    session.save(home)?;
     let _ = ctx.index.persist();
     Ok(report)
 }
@@ -387,6 +391,19 @@ fn scan_projects(ctx: &mut ScanContext, roots: &[PathBuf]) {
                     continue;
                 }
                 let age = dir_age_in_days(&candidate).unwrap_or(0);
+                let copy_state = (target.ecosystem == "Workspace copy").then(|| {
+                    match crate::workspace::inspect(real.as_deref().unwrap_or(&candidate), &project)
+                    {
+                        Ok((state, signature)) => {
+                            ctx.workspace_signatures
+                                .insert(candidate.display().to_string(), signature);
+                            state
+                        }
+                        Err(_) => crate::workspace::CopyState::Unknown,
+                    }
+                    .as_str()
+                    .to_string()
+                });
                 ctx.push(project_item(ProjectArtifact {
                     project: &project,
                     candidate: &candidate,
@@ -397,13 +414,7 @@ fn scan_projects(ctx: &mut ScanContext, roots: &[PathBuf]) {
                     age_days: age,
                     stale_days: ctx.ruleset.project_purge_rules.stale_threshold_days,
                     manual_only: target.manual_only,
-                    // A workspace copy is only safe to delete when the parent already
-                    // holds everything it contains.
-                    copy_state: (target.ecosystem == "Workspace copy").then(|| {
-                        crate::workspace::copy_state(&candidate, &project)
-                            .as_str()
-                            .to_string()
-                    }),
+                    copy_state,
                 }));
             }
         }
@@ -929,6 +940,35 @@ mod pattern_targets {
         assert!(target.manual_only, "副本里可能有未提交的改动");
         assert!(!target.risk_level.is_safe());
         assert_eq!(target.ecosystem, "Workspace copy");
+    }
+
+    #[test]
+    fn workspace_copy_is_manual_and_changed_sources_require_a_fresh_scan() {
+        let temp = tempfile::tempdir().unwrap();
+        let home = temp.path().canonicalize().unwrap();
+        let project = home.join("repo");
+        let copy = project.join(".tool-work.AbCdEf12");
+        fs::create_dir_all(project.join(".git")).unwrap();
+        fs::create_dir_all(&copy).unwrap();
+        fs::write(project.join("src.rs"), b"initial").unwrap();
+        fs::write(copy.join("src.rs"), b"initial").unwrap();
+
+        let report = run_scan(&home, Scope::Projects, std::slice::from_ref(&home)).unwrap();
+        let item = report
+            .items
+            .iter()
+            .find(|item| item.path == copy.to_str().unwrap())
+            .unwrap();
+        assert!(!item.default_selected);
+        assert!(!item.risk_level.is_safe());
+        assert_eq!(item.copy_state.as_deref(), Some("unknown"));
+        let session = ScanSession::require(&home, Some(&report.session_id)).unwrap();
+        let item = session.item(&item.id).unwrap();
+        let ruleset = Ruleset::embedded().unwrap();
+        assert!(crate::safety::validate_target(item, &session, &home, &ruleset).is_ok());
+
+        fs::write(copy.join("src.rs"), b"changed").unwrap();
+        assert!(crate::safety::validate_target(item, &session, &home, &ruleset).is_err());
     }
 
     #[test]

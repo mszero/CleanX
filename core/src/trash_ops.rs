@@ -22,7 +22,7 @@ fn revalidate(
     home: &Path,
     ruleset: &Ruleset,
     scope: crate::safety::CleanupScope,
-) -> Result<()> {
+) -> Result<ValidatedTarget> {
     let current = crate::safety::validate_target_in(&target.item, session, home, ruleset, scope)?;
     if current.real_path != target.real_path {
         anyhow::bail!(
@@ -30,7 +30,7 @@ fn revalidate(
             target.real_path.display()
         );
     }
-    Ok(())
+    Ok(current)
 }
 
 pub fn move_to_trash(session_id: &str, item_ids: &[String], source: &str) -> Result<TrashResult> {
@@ -103,22 +103,18 @@ pub fn move_to_trash_scoped(
             }
         };
 
-        let before = identity(&target).ok();
-        if let Err(error) = revalidate(&target, &session, home, &ruleset, scope) {
-            failed.push(FailedItem {
-                id: item.id.clone(),
-                path: item.path.clone(),
-                reason: error.to_string(),
-            });
-            continue;
-        }
-        let Some(before) = before else {
-            failed.push(FailedItem {
-                id: item.id.clone(),
-                path: item.path.clone(),
-                reason: "无法确认目标身份，已拒绝".to_string(),
-            });
-            continue;
+        let (before, target) = match identity(&target).and_then(|before| {
+            revalidate(&target, &session, home, &ruleset, scope).map(|current| (before, current))
+        }) {
+            Ok(verified) => verified,
+            Err(error) => {
+                failed.push(FailedItem {
+                    id: item.id.clone(),
+                    path: item.path.clone(),
+                    reason: format!("{error:#}"),
+                });
+                continue;
+            }
         };
         match identity(&target) {
             Ok(after) if after == before => {}
@@ -286,6 +282,7 @@ mod tests {
             session_id: "test-session".to_string(),
             created_at: crate::session::now_unix(),
             created_at_nanos: 0,
+            workspace_signatures: Default::default(),
             roots: vec![home.display().to_string()],
             items,
         };
@@ -297,6 +294,7 @@ mod tests {
             session_id: "test-session".to_string(),
             created_at: crate::session::now_unix(),
             created_at_nanos: 0,
+            workspace_signatures: Default::default(),
             roots: vec![home.display().to_string()],
             items,
         }

@@ -152,7 +152,7 @@ fn validate_project_artifact(
         .rule_id
         .strip_prefix("project-")
         .context("项目规则标识损坏，已拒绝")?;
-    let Some(target) = ruleset.target(artifact) else {
+    let Some(target) = ruleset.match_target(artifact) else {
         bail!("未知的项目清理目标 {}，已拒绝", artifact);
     };
     let file_name = real_path
@@ -163,7 +163,9 @@ fn validate_project_artifact(
         bail!("目标目录名与规则不匹配，已拒绝: {}", item.path);
     }
     let project = real_path.parent().context("项目路径缺少上级目录，已拒绝")?;
-    if !project.join(&target.marker_file).is_file() {
+    let marker = project.join(&target.marker_file);
+    let marker_ok = marker.is_file() || (target.ecosystem == "Workspace copy" && marker.is_dir());
+    if !marker_ok {
         bail!(
             "缺少 {} 项目特征，已拒绝: {}",
             target.marker_file,
@@ -182,6 +184,17 @@ fn validate_project_artifact(
     }
     if is_within(&real_home, real_path) {
         bail!("目标覆盖用户主目录，已拒绝");
+    }
+    if target.ecosystem == "Workspace copy" {
+        let expected = session
+            .workspace_signatures
+            .get(&item.path)
+            .context("缺少工作区副本核验记录，请重新扫描并确认")?;
+        let (_, current) = crate::workspace::inspect(real_path, project)
+            .context("无法重新核验工作区副本，请手动检查")?;
+        if &current != expected {
+            bail!("工作区副本或父项目的重要文件已变化，请重新扫描并确认");
+        }
     }
     Ok(())
 }
@@ -228,6 +241,7 @@ mod tests {
             session_id: "x".into(),
             created_at: 0,
             created_at_nanos: 0,
+            workspace_signatures: Default::default(),
             roots: vec![home.path().display().to_string()],
             items: vec![],
         };
@@ -252,6 +266,7 @@ mod tests {
             session_id: "x".into(),
             created_at: 0,
             created_at_nanos: 0,
+            workspace_signatures: Default::default(),
             roots: vec![home.path().display().to_string()],
             items: vec![],
         };
@@ -278,6 +293,7 @@ mod tests {
             session_id: "x".into(),
             created_at: 0,
             created_at_nanos: 0,
+            workspace_signatures: Default::default(),
             roots: vec![home.path().display().to_string()],
             items: vec![],
         };
@@ -305,6 +321,7 @@ mod tests {
             session_id: "x".into(),
             created_at: 0,
             created_at_nanos: 0,
+            workspace_signatures: Default::default(),
             roots: vec![home.path().display().to_string()],
             items: vec![],
         };
@@ -331,6 +348,7 @@ mod tests {
             session_id: "x".into(),
             created_at: 0,
             created_at_nanos: 0,
+            workspace_signatures: Default::default(),
             roots: vec![home.path().join("elsewhere").display().to_string()],
             items: vec![],
         };
@@ -353,6 +371,7 @@ mod tests {
             session_id: "x".into(),
             created_at: 0,
             created_at_nanos: 0,
+            workspace_signatures: Default::default(),
             roots: vec![],
             items: vec![],
         };
