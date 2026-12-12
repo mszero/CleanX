@@ -18,6 +18,11 @@ final class CleanXViewModel {
     var lastScanDate: Date?
     var dedupReport: DedupReport?
     var dedupRunning = false
+    private static let recoveryKey = "dedupRecovery"
+    private(set) var dedupRecovery: [DedupRecovery] = {
+        guard let data = UserDefaults.standard.data(forKey: recoveryKey) else { return [] }
+        return (try? JSONDecoder().decode([DedupRecovery].self, from: data)) ?? []
+    }()
     var auditEntries: [AuditEntry] = []
     var doctorReport = ""
     var settings: AppSettings?
@@ -456,12 +461,26 @@ final class CleanXViewModel {
                 dedupRunning = false
                 return
             }
-            dedupReport = try await EngineBridge.dedup(dirs: modelDirectories(), apply: true)
+            let result = try await EngineBridge.dedup(dirs: modelDirectories(), apply: true)
+            dedupReport = result
+            dedupRecovery.insert(contentsOf: result.recovery ?? [], at: 0)
+            saveDedupRecovery()
             await refreshAudit()
         } catch {
             errorMessage = error.localizedDescription
         }
         dedupRunning = false
+    }
+
+    func dismissDedupRecovery(_ id: String) {
+        dedupRecovery.removeAll { $0.id == id }
+        saveDedupRecovery()
+    }
+
+    private func saveDedupRecovery() {
+        if let data = try? JSONEncoder().encode(dedupRecovery) {
+            UserDefaults.standard.set(data, forKey: Self.recoveryKey)
+        }
     }
 
     func refreshAudit() async {

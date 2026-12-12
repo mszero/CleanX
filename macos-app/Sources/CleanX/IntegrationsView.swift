@@ -65,6 +65,10 @@ struct IntegrationsView: View {
 
                 dedupSection
 
+                if !model.dedupRecovery.isEmpty {
+                    recoverySection
+                }
+
                 Divider()
 
                 auditSection
@@ -157,6 +161,12 @@ struct IntegrationsView: View {
                             .font(.system(size: 9.5))
                             .foregroundStyle(.secondary)
                     }
+                    ForEach(Array(report.failed.enumerated()), id: \.offset) { _, entry in
+                        Text("\(entry.path) · \(entry.reason)")
+                            .font(.caption)
+                            .foregroundStyle(Theme.warn)
+                            .textSelection(.enabled)
+                    }
                     if report.dryRun && !report.actions.isEmpty {
                         Button(L("执行无损合并")) {
                             Task { await model.deduplicateModels() }
@@ -168,6 +178,50 @@ struct IntegrationsView: View {
                     Text(L("点击「扫描重复」预览可无损释放的空间。"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private var recoverySection: some View {
+        Surface {
+            VStack(alignment: .leading, spacing: 12) {
+                Label(L("恢复中心"), systemImage: "arrow.uturn.backward.circle")
+                    .font(.subheadline.weight(.semibold))
+                ForEach(model.dedupRecovery) { entry in
+                    VStack(alignment: .leading, spacing: 5) {
+                        switch entry.status {
+                        case .restored:
+                            Text(L("原文件已恢复"))
+                        case .manualRestore:
+                            Text(L("请核验备份和目标文件，再手动恢复"))
+                        case .backupRetained:
+                            Text(L("模型已合并，备份仍占用空间"))
+                        }
+                        Text(entry.targetPath)
+                            .textSelection(.enabled)
+                        if entry.status != .restored {
+                            Text(entry.backupPath)
+                                .textSelection(.enabled)
+                        }
+                        if let detail = entry.detail {
+                            Text(detail)
+                                .foregroundStyle(Theme.warn)
+                        }
+                        HStack {
+                            if entry.status != .restored {
+                                Button(L("在访达中显示备份")) {
+                                    NSWorkspace.shared.activateFileViewerSelecting([
+                                        URL(fileURLWithPath: entry.backupPath)
+                                    ])
+                                }
+                            }
+                            Button(L("关闭记录")) {
+                                model.dismissDedupRecovery(entry.id)
+                            }
+                        }
+                    }
+                    .font(.caption)
                 }
             }
         }

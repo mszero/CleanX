@@ -142,6 +142,21 @@ pub fn format_dedup(report: &cleanx_core::DedupReport) -> String {
     for failed in &report.failed {
         out.push_str(&format!("  失败 {}: {}\n", failed.path, failed.reason));
     }
+    for entry in &report.recovery {
+        use cleanx_core::model::DedupRecoveryStatus::*;
+        let status = match entry.status {
+            Restored => "原文件已恢复",
+            ManualRestore => "需要手动核验并恢复",
+            BackupRetained => "合并成功，仍保留备份",
+        };
+        out.push_str(&format!(
+            "  {status} {} (备份 {})\n",
+            entry.target_path, entry.backup_path
+        ));
+        if let Some(detail) = &entry.detail {
+            out.push_str(&format!("    {detail}\n"));
+        }
+    }
     for warning in &report.warnings {
         out.push_str(&format!("提示: {warning}\n"));
     }

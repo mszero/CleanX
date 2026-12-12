@@ -221,6 +221,22 @@ pub struct DedupAction {
     pub backup_path: Option<String>,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DedupRecoveryStatus {
+    Restored,
+    ManualRestore,
+    BackupRetained,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DedupRecovery {
+    pub target_path: String,
+    pub backup_path: String,
+    pub status: DedupRecoveryStatus,
+    pub detail: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DedupReport {
     pub dry_run: bool,
@@ -230,6 +246,8 @@ pub struct DedupReport {
     pub reclaimed_bytes: u64,
     pub reclaimed_mb: f64,
     pub actions: Vec<DedupAction>,
+    #[serde(default)]
+    pub recovery: Vec<DedupRecovery>,
     pub failed: Vec<FailedItem>,
     #[serde(default)]
     pub reference_bytes: u64,
@@ -249,6 +267,7 @@ impl DedupReport {
             reclaimed_bytes: 0,
             reclaimed_mb: 0.0,
             actions: Vec::new(),
+            recovery: Vec::new(),
             failed: Vec::new(),
             reference_bytes: 0,
             reference_mb: 0.0,
@@ -264,7 +283,11 @@ impl DedupReport {
         self.reclaimed_bytes = if self.dry_run {
             0
         } else {
-            self.actions.iter().map(|action| action.size_bytes).sum()
+            self.actions
+                .iter()
+                .filter(|action| action.backup_path.is_none())
+                .map(|action| action.size_bytes)
+                .sum()
         };
         self.reclaimed_mb = bytes_to_mb(self.reclaimed_bytes);
         if !self.actions.is_empty() {

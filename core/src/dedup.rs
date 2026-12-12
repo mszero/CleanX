@@ -8,7 +8,9 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use crate::audit::AuditLog;
-use crate::model::{bytes_to_mb, DedupAction, DedupReport, FailedItem};
+use crate::model::{
+    bytes_to_mb, DedupAction, DedupRecovery, DedupRecoveryStatus, DedupReport, FailedItem,
+};
 use crate::paths::{home_dir, is_strictly_within, normalize_lexical};
 use crate::safe_fs::{self, FileIdentity};
 
@@ -188,8 +190,14 @@ fn run_dedup(
                 continue;
             }
             for item in group {
-                let digest = item.digest()?;
-                by_hash.entry(digest).or_default().push(item);
+                match item.digest() {
+                    Ok(digest) => by_hash.entry(digest).or_default().push(item),
+                    Err(error) => report.failed.push(FailedItem {
+                        id: item.path.display().to_string(),
+                        path: item.path.display().to_string(),
+                        reason: format!("{error:#}"),
+                    }),
+                }
             }
         }
 
@@ -221,42 +229,40 @@ fn run_dedup(
                     }
                 }
 
-                match apply_clone(master, target, dry_run) {
+                let mut recovery = None;
+                let result = apply_clone(master, target, dry_run, &mut recovery);
+                let phase = match result {
                     Ok(()) => {
                         report.actions.push(DedupAction {
                             master_path: master.path.display().to_string(),
                             target_path: target.path.display().to_string(),
                             size_bytes: size,
                             shared_master: true,
-                            backup_path: None,
+                            backup_path: recovery
+                                .as_ref()
+                                .map(|entry: &DedupRecovery| entry.backup_path.clone()),
                         });
-                        if let Some(log) = audit.as_mut() {
-                            let _ = log.transition(
-                                source,
-                                "APFS_DEDUP",
-                                "SUCCESS",
-                                &operation,
-                                &target.path,
-                                size,
-                            );
-                        }
+                        "SUCCESS"
                     }
                     Err(error) => {
-                        if let Some(log) = audit.as_mut() {
-                            let _ = log.transition(
-                                source,
-                                "APFS_DEDUP",
-                                "FAILED",
-                                &operation,
-                                &target.path,
-                                size,
-                            );
-                        }
                         report.failed.push(FailedItem {
                             id: target.path.display().to_string(),
                             path: target.path.display().to_string(),
-                            reason: error.to_string(),
+                            reason: format!("{error:#}"),
                         });
+                        "FAILED"
+                    }
+                };
+                report.recovery.extend(recovery);
+                if let Some(log) = audit.as_mut() {
+                    if let Err(error) =
+                        log.transition(source, "APFS_DEDUP", phase, &operation, &target.path, size)
+                    {
+                        report.warnings.push(format!(
+                            "去重审计写入失败（{phase}），后续操作已停止。{}: {error:#}",
+                            target.path.display()
+                        ));
+                        return Ok(());
                     }
                 }
             }
@@ -349,84 +355,104 @@ fn stage_clone(master: &Guarded, target: &Guarded) -> Result<PathBuf> {
     let temp = safe_fs::unique_sibling(&target.path, "apfs-clone")?;
     apfs_clonefile(&master.path, &temp)?;
 
-    let staged = FileIdentity::of(&temp)?;
-    if staged.size != master.size {
+    let verified = (|| -> Result<()> {
+        let staged = FileIdentity::of(&temp)?;
+        anyhow::ensure!(staged.size == master.size, "克隆文件大小与基准不一致");
+        anyhow::ensure!(
+            file_hash(&temp)? == master.digest()?,
+            "克隆文件内容与基准不一致"
+        );
+        Ok(())
+    })();
+    if let Err(error) = verified {
         let _ = fs::remove_file(&temp);
-        bail!("克隆文件大小与基准不一致，已放弃");
-    }
-    let staged_hash = file_hash(&temp)?;
-    if staged_hash != master.digest()? {
-        let _ = fs::remove_file(&temp);
-        bail!("克隆文件内容与基准不一致，已放弃");
+        return Err(error);
     }
     Ok(temp)
 }
 
-fn commit_swap(master: &Guarded, target: &Guarded, staged: &Path) -> Result<()> {
+fn commit_swap(
+    master: &Guarded,
+    target: &Guarded,
+    staged: &Path,
+    recovery: &mut Option<DedupRecovery>,
+) -> Result<()> {
+    let staged_identity = FileIdentity::of(staged)?;
+    master.verify_content()?;
     master.unchanged()?;
     target.unchanged()?;
-    master.verify_content()?;
 
     let backup = safe_fs::unique_sibling(&target.path, "backup")?;
     safe_fs::rename_exclusive(&target.path, &backup)
         .with_context(|| format!("无法备份目标 {}", target.path.display()))?;
 
-    if let Err(error) = safe_fs::rename_exclusive(staged, &target.path) {
-        rollback(&backup, &target.path);
-        let _ = fs::remove_file(staged);
-        return Err(error);
-    }
-
-    let installed = FileIdentity::of(&target.path)?;
-    if installed.size != master.size {
-        rollback(&backup, &target.path);
-        bail!("替换后大小异常，已恢复备份");
-    }
-
-    let installed_hash = file_hash(&target.path)?;
-    if installed_hash != master.digest()? {
-        rollback(&backup, &target.path);
-        bail!("替换后内容与基准不一致，已恢复备份");
-    }
-
-    // Dedup is only useful if it frees space; keeping the pre-clone copy would
-    // leave the directory larger than before the operation. A failure here must not
-    // be reported as a failed swap -- the content is already verified.
-    if fs::remove_file(&backup).is_err() {
-        eprintln!(
-            "warning: 去重成功但无法删除备份 {}，可手动清理",
-            backup.display()
+    let install = (|| -> Result<()> {
+        anyhow::ensure!(
+            FileIdentity::of(&backup)? == target.identity,
+            "备份身份与原文件不一致"
         );
-    }
-    Ok(())
+        safe_fs::rename_exclusive(staged, &target.path)?;
+        anyhow::ensure!(
+            FileIdentity::of(&target.path)? == staged_identity
+                && file_hash(&target.path)? == master.digest()?
+                && FileIdentity::of(&target.path)? == staged_identity,
+            "替换后无法确认模型的身份或内容"
+        );
+        Ok(())
+    })();
+    let (status, detail) = if install.is_err() {
+        match rollback(&backup, &target.path) {
+            Ok(()) => (DedupRecoveryStatus::Restored, None),
+            Err(error) => (
+                DedupRecoveryStatus::ManualRestore,
+                Some(format!("{error:#}")),
+            ),
+        }
+    } else {
+        let remove = (|| -> Result<()> {
+            anyhow::ensure!(
+                FileIdentity::of(&backup)? == target.identity,
+                "备份身份已变化"
+            );
+            fs::remove_file(&backup)?;
+            Ok(())
+        })();
+        match remove {
+            Ok(()) => return Ok(()),
+            Err(error) => (
+                DedupRecoveryStatus::BackupRetained,
+                Some(format!("{error:#}")),
+            ),
+        }
+    };
+    *recovery = Some(DedupRecovery {
+        target_path: target.path.display().to_string(),
+        backup_path: backup.display().to_string(),
+        status,
+        detail,
+    });
+    install
 }
 
-/// Restores the backup without overwriting whatever currently sits at the target.
-///
-/// `fs::rename` replaces silently on APFS, so a blind restore would destroy work
-/// another process wrote while the swap was in flight. If the target is occupied the
-/// backup is left in place for manual recovery.
-fn rollback(backup: &Path, target: &Path) {
-    if safe_fs::rename_exclusive(backup, target).is_err() {
-        eprintln!(
-            "warning: 回滚时目标已被占用，原文件保留在 {}",
-            backup.display()
-        );
-    }
+fn rollback(backup: &Path, target: &Path) -> Result<()> {
+    safe_fs::rename_exclusive(backup, target)
 }
 
-fn apply_clone(master: &Guarded, target: &Guarded, dry_run: bool) -> Result<()> {
+fn apply_clone(
+    master: &Guarded,
+    target: &Guarded,
+    dry_run: bool,
+    recovery: &mut Option<DedupRecovery>,
+) -> Result<()> {
     if dry_run {
         return Ok(());
     }
     let staged = stage_clone(master, target)?;
-    match commit_swap(master, target, &staged) {
-        Ok(()) => Ok(()),
-        Err(error) => {
-            let _ = fs::remove_file(&staged);
-            Err(error)
-        }
+    let result = commit_swap(master, target, &staged, recovery);
+    if result.is_err() {
+        let _ = fs::remove_file(&staged);
     }
+    result
 }
 
 pub fn dedup_summary(report: &DedupReport) -> String {
@@ -495,7 +521,7 @@ mod hardening {
         fs::write(&target_path, vec![9u8; 4096]).unwrap();
 
         let staged = stage_clone(&master, &target).unwrap();
-        let result = commit_swap(&master, &target, &staged);
+        let result = commit_swap(&master, &target, &staged, &mut None);
         let _ = fs::remove_file(&staged);
 
         assert!(result.is_err(), "目标变化后必须放弃替换");
@@ -525,7 +551,7 @@ mod hardening {
         // The master changed, so either staging or the commit check must refuse.
         let outcome = match stage_clone(&master, &target) {
             Ok(staged) => {
-                let result = commit_swap(&master, &target, &staged);
+                let result = commit_swap(&master, &target, &staged, &mut None);
                 let _ = fs::remove_file(&staged);
                 result
             }
@@ -534,6 +560,23 @@ mod hardening {
 
         assert!(outcome.is_err(), "基准变化后必须放弃替换");
         assert_eq!(fs::read(&target_path).unwrap(), original);
+    }
+
+    #[test]
+    fn failed_post_install_verification_reports_the_preserved_original() {
+        let home = tempfile::tempdir().unwrap();
+        let master_path = model(&home.path().join("a"), "x.gguf", b"original");
+        let target_path = model(&home.path().join("b"), "x.gguf", b"original");
+        let master = Guarded::capture(&master_path, home.path()).unwrap();
+        let target = Guarded::capture(&target_path, home.path()).unwrap();
+        master.digest().unwrap();
+        let staged = model(&home.path().join("b"), "staged.gguf", b"modified");
+        let mut recovery = None;
+        assert!(commit_swap(&master, &target, &staged, &mut recovery).is_err());
+        let entry = recovery.unwrap();
+        assert!(matches!(entry.status, DedupRecoveryStatus::ManualRestore));
+        assert_eq!(fs::read(entry.backup_path).unwrap(), b"original");
+        assert_eq!(fs::read(target_path).unwrap(), b"modified");
     }
 
     #[test]
@@ -547,7 +590,7 @@ mod hardening {
 
         let master = Guarded::capture(&master_path, home.path()).unwrap();
         let target = Guarded::capture(&target_path, home.path()).unwrap();
-        apply_clone(&master, &target, false).unwrap();
+        apply_clone(&master, &target, false, &mut None).unwrap();
 
         assert_eq!(fs::read(&target_path).unwrap(), payload, "目标内容保持完整");
         let leftover_backups: Vec<_> = fs::read_dir(&b)
@@ -627,7 +670,7 @@ mod rollback_safety {
         fs::write(&target, b"someone-elses-work").unwrap();
         fs::write(&backup, b"original").unwrap();
 
-        rollback(&backup, &target);
+        assert!(rollback(&backup, &target).is_err());
 
         assert_eq!(
             fs::read(&target).unwrap(),
@@ -648,7 +691,7 @@ mod rollback_safety {
         let backup = dir.path().join("model.gguf.backup");
         fs::write(&backup, b"original").unwrap();
 
-        rollback(&backup, &target);
+        rollback(&backup, &target).unwrap();
 
         assert_eq!(fs::read(&target).unwrap(), b"original");
         assert!(!backup.exists(), "恢复后备份应被移走");

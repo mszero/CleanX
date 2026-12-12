@@ -219,6 +219,10 @@
     "en": "Off",
     "zh-Hans": "关闭"
   },
+  "关闭记录": {
+    "en": "Dismiss Record",
+    "zh-Hans": "关闭记录"
+  },
   "其他": {
     "en": "Other",
     "zh-Hans": "其他"
@@ -278,6 +282,10 @@
   "卸载确认标题": {
     "en": "Confirm uninstall",
     "zh-Hans": "卸载确认标题"
+  },
+  "原文件已恢复": {
+    "en": "Original file restored",
+    "zh-Hans": "原文件已恢复"
   },
   "发现 \\(result.items.count) 项，可释放 \\(result.totalLabel)": {
     "en": "\\(result.items.count) items, \\(result.totalLabel) reclaimable",
@@ -370,6 +378,10 @@
   "在 Finder 显示": {
     "en": "Reveal in Finder",
     "zh-Hans": "在 Finder 显示"
+  },
+  "在访达中显示备份": {
+    "en": "Show Backup in Finder",
+    "zh-Hans": "在访达中显示备份"
   },
   "备份配置文件失败，已停止写入：\\(path)（\\(reason)）": {
     "en": "Failed to back up the config; write aborted: \\(path) (\\(reason))",
@@ -558,6 +570,10 @@
   "恢复": {
     "en": "Recovery",
     "zh-Hans": "恢复"
+  },
+  "恢复中心": {
+    "en": "Recovery Center",
+    "zh-Hans": "恢复中心"
   },
   "恢复分区": {
     "en": "Recovery Partition",
@@ -774,6 +790,10 @@
   "模型厂商参与自动清理": {
     "en": "Vendors in auto-clean",
     "zh-Hans": "模型厂商参与自动清理"
+  },
+  "模型已合并，备份仍占用空间": {
+    "en": "Model merged with backup still on disk",
+    "zh-Hans": "模型已合并，备份仍占用空间"
   },
   "模型文件": {
     "en": "Model files",
@@ -1026,6 +1046,10 @@
   "请先退出应用": {
     "en": "Quit the app first",
     "zh-Hans": "请先退出应用"
+  },
+  "请核验备份和目标文件，再手动恢复": {
+    "en": "Check the backup and target before restoring manually",
+    "zh-Hans": "请核验备份和目标文件，再手动恢复"
   },
   "读取中…": {
     "en": "Loading…",

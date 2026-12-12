@@ -221,6 +221,21 @@ struct DedupAction: Codable, Identifiable {
     var id: String { targetPath }
 }
 
+struct DedupRecovery: Codable, Identifiable {
+    enum Status: String, Codable {
+        case restored
+        case manualRestore = "manual_restore"
+        case backupRetained = "backup_retained"
+    }
+
+    let targetPath: String
+    let backupPath: String
+    let status: Status
+    let detail: String?
+
+    var id: String { backupPath }
+}
+
 struct DedupReport: Codable {
     let dryRun: Bool
     let scannedFiles: UInt64
@@ -229,6 +244,7 @@ struct DedupReport: Codable {
     let reclaimedBytes: UInt64
     let reclaimedMb: Double
     let actions: [DedupAction]
+    let recovery: [DedupRecovery]?
     let failed: [FailedItem]
     let referenceBytes: UInt64
     let referenceMb: Double
