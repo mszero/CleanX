@@ -248,9 +248,8 @@ impl ParentDir {
 
 /// Moves an entry into the Trash using descriptors pinned by the caller.
 ///
-/// `renameat` operates on directory descriptors, so the entry cannot be swapped for
-/// another path between validation and the move: the name is resolved inside the
-/// already-verified directory. This is the atomic form of removal CleanX can offer.
+/// The rename resolves the name in the pinned parent. macOS does not provide an
+/// inode precondition for this operation, so this does not lock the source entry.
 pub fn rename_into_trash(parent: &ParentDir, name: &str, trash_dir: &Path) -> Result<()> {
     use std::ffi::CString;
 
@@ -303,6 +302,16 @@ pub fn rename_into_trash(parent: &ParentDir, name: &str, trash_dir: &Path) -> Re
     }
 }
 
+pub fn move_guarded_to_trash(target: &GuardedTarget, home: &Path) -> Result<()> {
+    let trash_dir = trash_dir_for(&target.real, home)?;
+    ensure_no_symlink_components(&trash_dir)?;
+    let mut result = Ok(());
+    verify_before_removal_with(target, |parent, name| {
+        result = rename_into_trash(parent, name, &trash_dir);
+    })?;
+    result
+}
+
 pub fn still_matches(target: &GuardedTarget) -> Result<()> {
     let current = FileIdentity::of(&target.real)?;
     if current != target.identity {
@@ -314,12 +323,6 @@ pub fn still_matches(target: &GuardedTarget) -> Result<()> {
     Ok(())
 }
 
-/// Final check before handing a path to a path-based API.
-///
-/// The directory descriptor is opened with `O_NOFOLLOW` and the entry is re-stated
-/// through `fstatat(AT_SYMLINK_NOFOLLOW)`. This removes the window where a parent
-/// directory could be swapped for a symlink between validation and removal; the
-/// remaining window between this call and `NSFileManager` is inherent to path APIs.
 /// Renames without ever replacing an existing destination.
 ///
 /// `std::fs::rename` follows the POSIX rule and silently overwrites, which turns a

@@ -1,6 +1,6 @@
 use anyhow::{Context, Result};
 use std::fs;
-use std::os::unix::fs::{FileTypeExt, MetadataExt};
+use std::os::unix::fs::FileTypeExt;
 use std::path::Path;
 
 use crate::audit::AuditLog;
@@ -10,36 +10,10 @@ use crate::rules::Ruleset;
 use crate::safety::ValidatedTarget;
 use crate::session::ScanSession;
 
-pub fn delete_to_trash(path: &std::path::Path) -> Result<()> {
-    use trash::macos::{DeleteMethod, TrashContextExtMacos};
-    let mut context = trash::TrashContext::default();
-    context.set_delete_method(DeleteMethod::NsFileManager);
-    context
-        .delete(path)
-        .map_err(|error| anyhow::anyhow!("{error}"))
-}
+pub const UNDO_HINT: &str = "项目已移至 macOS 废纸篓，可手动拖回原目录。";
 
-pub const UNDO_HINT: &str = "所有项目已移至 macOS 废纸篓，可在废纸篓中右键「放回原处」恢复。";
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Identity {
-    device: u64,
-    inode: u64,
-    modified_secs: i64,
-    modified_nanos: i32,
-    is_dir: bool,
-}
-
-fn identity(target: &ValidatedTarget) -> Result<Identity> {
-    let meta = fs::symlink_metadata(&target.real_path)
-        .with_context(|| format!("无法读取目标信息 {}", target.real_path.display()))?;
-    Ok(Identity {
-        device: meta.dev(),
-        inode: meta.ino(),
-        modified_secs: meta.mtime(),
-        modified_nanos: meta.mtime_nsec() as i32,
-        is_dir: meta.is_dir(),
-    })
+fn identity(target: &ValidatedTarget) -> Result<crate::safe_fs::FileIdentity> {
+    crate::safe_fs::FileIdentity::of(&target.real_path)
 }
 
 fn revalidate(
@@ -180,54 +154,12 @@ pub fn move_to_trash_scoped(
         let guarded = crate::safe_fs::GuardedTarget {
             lexical: target.real_path.clone(),
             real: target.real_path.clone(),
-            identity: crate::safe_fs::FileIdentity::of(&target.real_path)?,
+            identity: before,
             size_bytes: target.size_bytes,
         };
-        let mut atomic_error = None;
-        let verified = crate::safe_fs::verify_before_removal_with(&guarded, |parent, name| {
-            let trash_dir = match crate::safe_fs::trash_dir_for(&target.real_path, home) {
-                Ok(dir) => dir,
-                Err(error) => {
-                    atomic_error = Some(error.to_string());
-                    return;
-                }
-            };
-            if let Err(error) = crate::safe_fs::rename_into_trash(parent, name, &trash_dir) {
-                atomic_error = Some(error.to_string());
-            } else {
-                atomic_error = None;
-            }
-        });
-        if let Err(error) = verified {
-            let _ = audit.transition_with_session(
-                source,
-                "MOVE_TO_TRASH",
-                crate::audit::PHASE_FAILED,
-                &operation,
-                Path::new(&item.path),
-                target.size_bytes,
-                &session.session_id,
-            );
-            failed.push(FailedItem {
-                id: item.id.clone(),
-                path: item.path.clone(),
-                reason: error.to_string(),
-            });
-            continue;
-        }
-        if let Some(reason) = atomic_error {
-            // Fall back to the system API only when the atomic move was impossible
-            // (for example the trash directory is not readable without Full Disk Access).
-            let _ = reason;
-            // The fallback re-resolves a path, so re-check identity through a pinned
-            // parent descriptor first: the atomic attempt may have spent time failing
-            // while the target was swapped.
-            let still_ours = match identity(&target) {
-                Ok(current) => current == before,
-                Err(_) => false,
-            };
-            if !still_ours {
-                let _ = audit.transition_with_session(
+        if let Err(error) = crate::safe_fs::move_guarded_to_trash(&guarded, home) {
+            if audit
+                .transition_with_session(
                     source,
                     "MOVE_TO_TRASH",
                     crate::audit::PHASE_FAILED,
@@ -235,61 +167,33 @@ pub fn move_to_trash_scoped(
                     Path::new(&item.path),
                     target.size_bytes,
                     &session.session_id,
-                );
-                failed.push(FailedItem {
-                    id: item.id.clone(),
-                    path: item.path.clone(),
-                    reason: "回退前复检失败，目标已被替换（TOCTOU），已拒绝".to_string(),
-                });
-                continue;
+                )
+                .is_err()
+            {
+                audit_broken = true;
             }
-            match delete_to_trash(&target.real_path) {
-                Ok(()) => {
-                    let _ = audit.transition_with_session(
-                        source,
-                        "MOVE_TO_TRASH",
-                        crate::audit::PHASE_SUCCESS,
-                        &operation,
-                        Path::new(&item.path),
-                        target.size_bytes,
-                        &session.session_id,
-                    );
-                    moved.push(MovedItem {
-                        id: item.id.clone(),
-                        path: item.path.clone(),
-                        size_bytes: target.size_bytes,
-                        rule_id: item.rule_id.clone(),
-                    });
-                }
-                Err(error) => {
-                    let _ = audit.transition_with_session(
-                        source,
-                        "MOVE_TO_TRASH",
-                        crate::audit::PHASE_FAILED,
-                        &operation,
-                        Path::new(&item.path),
-                        target.size_bytes,
-                        &session.session_id,
-                    );
-                    failed.push(FailedItem {
-                        id: item.id.clone(),
-                        path: item.path.clone(),
-                        reason: format!("移入废纸篓失败: {error}"),
-                    });
-                }
-            }
+            failed.push(FailedItem {
+                id: item.id.clone(),
+                path: item.path.clone(),
+                reason: format!("移入废纸篓失败: {error:#}"),
+            });
             continue;
         }
 
-        let _ = audit.transition_with_session(
-            source,
-            "MOVE_TO_TRASH",
-            crate::audit::PHASE_SUCCESS,
-            &operation,
-            Path::new(&item.path),
-            target.size_bytes,
-            &session.session_id,
-        );
+        if audit
+            .transition_with_session(
+                source,
+                "MOVE_TO_TRASH",
+                crate::audit::PHASE_SUCCESS,
+                &operation,
+                Path::new(&item.path),
+                target.size_bytes,
+                &session.session_id,
+            )
+            .is_err()
+        {
+            audit_broken = true;
+        }
         moved.push(MovedItem {
             id: item.id.clone(),
             path: item.path.clone(),
@@ -377,6 +281,7 @@ mod tests {
     }
 
     fn store(home: &Path, items: Vec<SessionItem>) {
+        fs::create_dir_all(home.join(".Trash")).unwrap();
         let session = ScanSession {
             session_id: "test-session".to_string(),
             created_at: crate::session::now_unix(),
@@ -695,9 +600,12 @@ mod tests {
     }
 
     #[test]
-    fn delete_to_trash_rejects_missing_path() {
+    fn unavailable_trash_leaves_the_source_in_place() {
         let home = tempfile::tempdir().unwrap();
-        assert!(delete_to_trash(&home.path().join("missing")).is_err());
+        let artifact = make_project(home.path());
+        let target = crate::safe_fs::guard(&artifact, home.path(), false).unwrap();
+        assert!(crate::safe_fs::move_guarded_to_trash(&target, home.path()).is_err());
+        assert!(artifact.join("dep.js").exists());
     }
 
     #[test]

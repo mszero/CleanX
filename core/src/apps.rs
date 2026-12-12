@@ -455,7 +455,6 @@ pub fn remove_apps(
 ) -> Result<RemovalReport> {
     use crate::audit::{AuditLog, PHASE_FAILED, PHASE_PREPARE, PHASE_SUCCESS};
     use crate::safe_fs;
-    use crate::trash_ops::delete_to_trash;
 
     let mut audit = AuditLog::open(home)?;
     let mut removed = Vec::new();
@@ -534,23 +533,7 @@ pub fn remove_apps(
             continue;
         }
 
-        if let Err(error) = safe_fs::still_matches(&bundle) {
-            let _ = audit.transition(
-                source,
-                "UNINSTALL_APP",
-                PHASE_FAILED,
-                &operation,
-                Path::new(&app.path),
-                app.bytes,
-            );
-            failed.push(RemovalFailure {
-                path: app.path.clone(),
-                reason: error.to_string(),
-            });
-            continue;
-        }
-
-        match delete_to_trash(&bundle.real) {
+        match safe_fs::move_guarded_to_trash(&bundle, home) {
             Ok(()) => {
                 removed.push(app.path.clone());
                 reclaimed += bundle.size_bytes;
@@ -582,9 +565,7 @@ pub fn remove_apps(
                                 warnings.push("审计日志不可写，残留清理已停止".to_string());
                                 break;
                             }
-                            if safe_fs::still_matches(&item).is_err()
-                                || delete_to_trash(&item.real).is_err()
-                            {
+                            if let Err(error) = safe_fs::move_guarded_to_trash(&item, home) {
                                 let _ = audit.transition(
                                     source,
                                     "UNINSTALL_LEFTOVER",
@@ -595,7 +576,7 @@ pub fn remove_apps(
                                 );
                                 failed.push(RemovalFailure {
                                     path: leftover.path.clone(),
-                                    reason: "残留文件在校验后被修改，已跳过".to_string(),
+                                    reason: format!("{error:#}"),
                                 });
                                 continue;
                             }
