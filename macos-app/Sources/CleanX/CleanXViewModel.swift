@@ -357,14 +357,19 @@ final class CleanXViewModel {
     }
 
     func uninstall(_ app: AppItem) async {
-        guard let session = appsReport else { return }
+        guard appsReport != nil else { return }
         do {
             let report = try await EngineBridge.uninstallApps(ids: [app.id])
             removalReport = report
-            statusLine = L("已卸载 \(app.name)，释放 \(report.reclaimedLabel)")
+            let issues = (report.warnings ?? []) + report.failed.map { "\($0.path) · \($0.reason)" }
+            if !issues.isEmpty {
+                errorMessage = issues.joined(separator: "\n")
+            }
+            if !report.removed.isEmpty {
+                statusLine = L("已卸载 \(app.name)，释放 \(report.reclaimedLabel)")
+            }
             appsReport = try? await EngineBridge.apps()
             await refreshAudit()
-            _ = session
         } catch {
             errorMessage = error.localizedDescription
         }

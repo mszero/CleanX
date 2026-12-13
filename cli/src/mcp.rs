@@ -672,6 +672,8 @@ impl Server {
             "removed": report.removed,
             "failed": report.failed,
             "reclaimed_human": human_size(report.reclaimed_bytes),
+            "audit_broken": report.audit_broken,
+            "warnings": report.warnings,
         }))
     }
 

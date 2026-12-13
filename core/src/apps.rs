@@ -7,6 +7,7 @@ use std::process::Command;
 
 use crate::model::bytes_to_mb;
 use crate::paths::{home_dir, normalize_lexical};
+use crate::safe_fs::FileIdentity;
 use crate::size::dir_size;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -23,12 +24,16 @@ pub struct AppItem {
     pub leftovers: Vec<LeftoverItem>,
     pub running: bool,
     pub description: String,
+    #[serde(default, skip_serializing)]
+    identity: Option<FileIdentity>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LeftoverItem {
     pub path: String,
     pub bytes: u64,
+    #[serde(default, skip_serializing)]
+    identity: Option<FileIdentity>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -96,9 +101,11 @@ pub fn scan_home(home: &Path) -> Result<AppScanReport> {
         }
         app.leftovers = leftover_paths(home, app)
             .into_iter()
-            .map(probe_leftover)
+            .filter_map(|path| probe_leftover(home, &path))
             .filter(|item| item.bytes > 0)
             .collect();
+        app.leftovers.sort_unstable_by(|a, b| a.path.cmp(&b.path));
+        app.id = removal_id(app)?;
         app.running = app.path.ends_with(".app") && is_running(&app.name);
     }
     if receipts.is_empty() {
@@ -162,7 +169,8 @@ fn app_from_bundle(path: &Path) -> Option<AppItem> {
         .map(|value| value.to_string());
     let bytes = dir_size(path);
     Some(AppItem {
-        id: stable_id(path),
+        id: String::new(),
+        identity: Some(FileIdentity::of(path).ok()?),
         name,
         path: path.display().to_string(),
         kind: "app".to_string(),
@@ -177,9 +185,15 @@ fn app_from_bundle(path: &Path) -> Option<AppItem> {
     })
 }
 
-fn stable_id(path: &Path) -> String {
-    let digest = blake3::hash(path.display().to_string().as_bytes());
-    digest.to_hex().to_string()[..32].to_string()
+// The ID changes if a later scan would move a different bundle or residual entry.
+fn removal_id(app: &AppItem) -> Result<String> {
+    let leftovers: Vec<_> = app
+        .leftovers
+        .iter()
+        .map(|entry| (&entry.path, &entry.identity))
+        .collect();
+    let manifest = (&app.path, &app.identity, &app.bundle_id, leftovers);
+    Ok(blake3::hash(&serde_json::to_vec(&manifest)?).to_hex()[..32].to_string())
 }
 
 fn read_plist(path: PathBuf) -> Option<plist::Value> {
@@ -268,16 +282,19 @@ fn leftover_paths(home: &Path, app: &AppItem) -> Vec<PathBuf> {
     let group_containers = home.join("Library/Group Containers");
     let saved_state = home.join("Library/Saved Application State");
     let logs = home.join("Library/Logs");
-    let appp = home.join("Library/Application Support");
 
-    if let Some(bundle) = &app.bundle_id {
+    let safe_name = valid_component(&app.name);
+    if let Some(bundle) = app
+        .bundle_id
+        .as_deref()
+        .filter(|bundle| valid_component(bundle))
+    {
         let candidates = [
             caches.join(bundle),
             prefs.join(format!("{bundle}.plist")),
             containers.join(bundle),
             saved_state.join(format!("{bundle}.savedState")),
-            logs.join(&app.name),
-            appp.join(bundle),
+            support.join(bundle),
         ];
         for candidate in candidates {
             if candidate.exists() {
@@ -287,11 +304,18 @@ fn leftover_paths(home: &Path, app: &AppItem) -> Vec<PathBuf> {
         if let Ok(read_dir) = fs::read_dir(&group_containers) {
             for entry in read_dir.flatten() {
                 let name = entry.file_name().to_string_lossy().to_string();
-                if name == *bundle || name.starts_with(&format!("{bundle}.")) {
+                if name == bundle || name.starts_with(&format!("{bundle}.")) {
                     paths.push(entry.path());
                 }
             }
         }
+    }
+    if !safe_name {
+        return paths;
+    }
+    let log = logs.join(&app.name);
+    if app.bundle_id.is_some() && log.exists() {
+        paths.push(log);
     }
     for root in [&support, &prefs] {
         if let Ok(read_dir) = fs::read_dir(root) {
@@ -317,16 +341,44 @@ fn leftover_paths(home: &Path, app: &AppItem) -> Vec<PathBuf> {
         .collect()
 }
 
-fn probe_leftover(path: PathBuf) -> LeftoverItem {
-    let bytes = match fs::symlink_metadata(&path) {
-        Ok(meta) if meta.is_dir() => dir_size(&path),
-        Ok(meta) => meta.len(),
-        Err(_) => 0,
-    };
-    LeftoverItem {
-        path: path.display().to_string(),
-        bytes,
-    }
+fn valid_component(value: &str) -> bool {
+    let mut components = Path::new(value).components();
+    matches!(components.next(), Some(std::path::Component::Normal(name)) if name == value)
+        && components.next().is_none()
+        && !value.as_bytes().contains(&0)
+}
+
+fn guard_leftover(home: &Path, path: &Path) -> Result<crate::safe_fs::GuardedTarget> {
+    let item = crate::safe_fs::guard(path, home, false)?;
+    let relative = item.lexical.strip_prefix(normalize_lexical(home))?;
+    let real_home = home.canonicalize()?;
+    let library = real_home.join("Library");
+    anyhow::ensure!(
+        item.real == real_home.join(relative)
+            && item.real.parent().is_some_and(|parent| [
+                "Application Support",
+                "Caches",
+                "Preferences",
+                "Containers",
+                "Group Containers",
+                "Saved Application State",
+                "Logs",
+            ]
+            .iter()
+            .any(|name| parent == library.join(name))),
+        "残留文件不在允许的目录内: {}",
+        path.display()
+    );
+    Ok(item)
+}
+
+fn probe_leftover(home: &Path, path: &Path) -> Option<LeftoverItem> {
+    let item = guard_leftover(home, path).ok()?;
+    Some(LeftoverItem {
+        path: item.lexical.to_str()?.to_string(),
+        bytes: item.size_bytes,
+        identity: Some(item.identity),
+    })
 }
 
 fn is_running(name: &str) -> bool {
@@ -500,18 +552,19 @@ pub fn remove_apps(
                 continue;
             }
         };
-        let parent_ok = bundle
-            .lexical
-            .parent()
-            .map(|parent| {
-                parent == Path::new("/Applications")
-                    || parent == Path::new("/Applications/Utilities")
-            })
-            .unwrap_or(false);
-        if !parent_ok {
+        let home_apps = home.canonicalize()?.join("Applications");
+        let parent_ok = bundle.real.parent().is_some_and(|parent| {
+            parent == Path::new("/Applications")
+                || parent == Path::new("/Applications/Utilities")
+                || parent == home_apps
+        });
+        if !parent_ok
+            || bundle.lexical.extension().is_none_or(|ext| ext != "app")
+            || app.identity.as_ref() != Some(&bundle.identity)
+        {
             failed.push(RemovalFailure {
                 path: app.path.clone(),
-                reason: "仅允许卸载 Applications 目录中的应用".to_string(),
+                reason: "应用位置或身份与扫描结果不符，请重新扫描".to_string(),
             });
             continue;
         }
@@ -533,84 +586,100 @@ pub fn remove_apps(
             continue;
         }
 
-        match safe_fs::move_guarded_to_trash(&bundle, home) {
-            Ok(()) => {
-                removed.push(app.path.clone());
-                reclaimed += bundle.size_bytes;
-                let _ = audit.transition(
-                    source,
-                    "UNINSTALL_APP",
-                    PHASE_SUCCESS,
-                    &operation,
-                    Path::new(&app.path),
-                    bundle.size_bytes,
-                );
+        let result = safe_fs::move_guarded_to_trash(&bundle, home);
+        let phase = if result.is_ok() {
+            PHASE_SUCCESS
+        } else {
+            PHASE_FAILED
+        };
+        if let Err(error) = audit.transition(
+            source,
+            "UNINSTALL_APP",
+            phase,
+            &operation,
+            Path::new(&app.path),
+            bundle.size_bytes,
+        ) {
+            audit_broken = true;
+            warnings.push(format!(
+                "卸载审计写入失败（{phase}），后续操作已停止: {error:#}"
+            ));
+        }
+        if let Err(error) = result {
+            failed.push(RemovalFailure {
+                path: app.path.clone(),
+                reason: format!("{error:#}"),
+            });
+            continue;
+        }
+        removed.push(app.path.clone());
+        reclaimed += bundle.size_bytes;
+        if audit_broken {
+            continue;
+        }
 
-                for leftover in &app.leftovers {
-                    match safe_fs::guard(Path::new(&leftover.path), home, false) {
-                        Ok(item) => {
-                            let op = format!("leftover:{}", leftover.path);
-                            if audit
-                                .transition(
-                                    source,
-                                    "UNINSTALL_LEFTOVER",
-                                    PHASE_PREPARE,
-                                    &op,
-                                    Path::new(&leftover.path),
-                                    item.size_bytes,
-                                )
-                                .is_err()
-                            {
-                                audit_broken = true;
-                                warnings.push("审计日志不可写，残留清理已停止".to_string());
-                                break;
-                            }
-                            if let Err(error) = safe_fs::move_guarded_to_trash(&item, home) {
-                                let _ = audit.transition(
-                                    source,
-                                    "UNINSTALL_LEFTOVER",
-                                    PHASE_FAILED,
-                                    &op,
-                                    Path::new(&leftover.path),
-                                    item.size_bytes,
-                                );
-                                failed.push(RemovalFailure {
-                                    path: leftover.path.clone(),
-                                    reason: format!("{error:#}"),
-                                });
-                                continue;
-                            }
-                            removed.push(leftover.path.clone());
-                            reclaimed += item.size_bytes;
-                            let _ = audit.transition(
-                                source,
-                                "UNINSTALL_LEFTOVER",
-                                PHASE_SUCCESS,
-                                &op,
-                                Path::new(&leftover.path),
-                                item.size_bytes,
-                            );
-                        }
-                        Err(error) => failed.push(RemovalFailure {
-                            path: leftover.path.clone(),
-                            reason: error.to_string(),
-                        }),
-                    }
-                }
-            }
-            Err(error) => {
-                let _ = audit.transition(
-                    source,
-                    "UNINSTALL_APP",
-                    PHASE_FAILED,
-                    &operation,
-                    Path::new(&app.path),
-                    app.bytes,
+        for leftover in &app.leftovers {
+            let path = Path::new(&leftover.path);
+            let item = match guard_leftover(home, path).and_then(|item| {
+                anyhow::ensure!(
+                    leftover.identity.as_ref() == Some(&item.identity),
+                    "残留文件身份与扫描结果不符，请重新扫描"
                 );
-                failed.push(RemovalFailure {
-                    path: app.path.clone(),
-                    reason: error.to_string(),
-                });
+                Ok(item)
+            }) {
+                Ok(item) => item,
+                Err(error) => {
+                    failed.push(RemovalFailure {
+                        path: leftover.path.clone(),
+                        reason: format!("{error:#}"),
+                    });
+                    continue;
+                }
+            };
+            let op = format!("leftover:{}", leftover.path);
+            if let Err(error) = audit.transition(
+                source,
+                "UNINSTALL_LEFTOVER",
+                PHASE_PREPARE,
+                &op,
+                path,
+                item.size_bytes,
+            ) {
+                audit_broken = true;
+                warnings.push(format!("残留清理审计写入失败，后续操作已停止: {error:#}"));
+                break;
+            }
+            let result = safe_fs::move_guarded_to_trash(&item, home);
+            let phase = if result.is_ok() {
+                PHASE_SUCCESS
+            } else {
+                PHASE_FAILED
+            };
+            if let Err(error) = audit.transition(
+                source,
+                "UNINSTALL_LEFTOVER",
+                phase,
+                &op,
+                path,
+                item.size_bytes,
+            ) {
+                audit_broken = true;
+                warnings.push(format!(
+                    "残留清理审计写入失败（{phase}），后续操作已停止: {error:#}"
+                ));
+            }
+            match result {
+                Ok(()) => {
+                    removed.push(leftover.path.clone());
+                    reclaimed += item.size_bytes;
+                }
+                Err(error) => failed.push(RemovalFailure {
+                    path: leftover.path.clone(),
+                    reason: format!("{error:#}"),
+                }),
+            }
+            if audit_broken {
+                break;
             }
         }
     }
@@ -888,6 +957,7 @@ mod tests {
     fn app_with(bundle: Option<&str>, name: &str) -> AppItem {
         AppItem {
             id: "app-1".into(),
+            identity: None,
             name: name.into(),
             path: "/Applications/Test.app".into(),
             kind: "app".into(),
@@ -959,6 +1029,28 @@ mod tests {
         assert!(!leftovers
             .iter()
             .any(|path| path.contains("com.example.appother")));
+    }
+
+    #[test]
+    fn residual_metadata_must_be_a_single_component() {
+        for value in ["", ".", "..", "../other", "/absolute", "name/"] {
+            assert!(!valid_component(value));
+        }
+        assert!(valid_component("My App"));
+    }
+
+    #[test]
+    fn changing_a_residual_object_changes_the_reviewed_application_id() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("Library/Caches/com.example.app");
+        write(&path, b"old");
+        let mut app = app_with(Some("com.example.app"), "Example");
+        app.leftovers = vec![probe_leftover(home.path(), &path).unwrap()];
+        let reviewed = removal_id(&app).unwrap();
+        fs::rename(&path, path.with_extension("old")).unwrap();
+        write(&path, b"new");
+        app.leftovers = vec![probe_leftover(home.path(), &path).unwrap()];
+        assert_ne!(reviewed, removal_id(&app).unwrap());
     }
 
     #[test]

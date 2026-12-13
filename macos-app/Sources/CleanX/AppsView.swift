@@ -77,6 +77,7 @@ struct AppsView: View {
             Button(L("取消"), role: .cancel) { pendingRemoval = nil }
         } message: { app in
             Text(L("应用包与 \(app.leftovers.count) 项残留将移入废纸篓（\(app.sizeLabel) + \(app.leftoversLabel)），可在废纸篓恢复。"))
+            Text(verbatim: ([app.path] + app.leftovers.map(\.path)).joined(separator: "\n"))
         }
     }
 

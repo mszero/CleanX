@@ -322,6 +322,7 @@ struct RemovalReport: Codable {
     let failed: [RemovalFailure]
     let reclaimedBytes: UInt64
     let reclaimedMb: Double
+    let warnings: [String]?
 
     var reclaimedLabel: String { ByteFormat.string(reclaimedBytes) }
 }
