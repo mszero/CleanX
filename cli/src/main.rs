@@ -154,10 +154,10 @@ fn run(raw: Vec<String>) -> Result<()> {
                 } else {
                     for item in items {
                         println!(
-                            "{}  {}  ->  {}",
-                            item.token,
+                            "{}  ->  {}  ({})",
                             item.operation.as_str(),
-                            item.targets.join(", ")
+                            item.targets.join(", "),
+                            item.scope.as_deref().unwrap_or_default()
                         );
                     }
                 }

@@ -136,6 +136,22 @@ impl ScanSession {
         Ok(session)
     }
 
+    pub fn approval_scope(&self, ids: &[String]) -> Result<String> {
+        let mut items = ids
+            .iter()
+            .map(|id| {
+                let item = self.item(id).context("批准项目不在扫描会话内")?;
+                anyhow::ensure!(item.identity.is_some(), "扫描缺少目标身份，请重新扫描");
+                Ok(item)
+            })
+            .collect::<Result<Vec<_>>>()?;
+        items.sort_unstable_by(|a, b| a.id.cmp(&b.id));
+        Ok(format!(
+            "selection={}",
+            blake3::hash(&serde_json::to_vec(&items)?)
+        ))
+    }
+
     pub fn item(&self, id: &str) -> Option<&SessionItem> {
         self.items.iter().find(|item| item.id == id)
     }

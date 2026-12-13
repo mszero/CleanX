@@ -36,16 +36,12 @@ struct ErrorBody {
 
 struct Server {
     initialized: bool,
-    session: Option<ScanSession>,
 }
 
 pub fn serve() -> Result<()> {
     let stdin = io::stdin();
     let mut stdout = io::BufWriter::new(io::stdout());
-    let mut server = Server {
-        initialized: false,
-        session: None,
-    };
+    let mut server = Server { initialized: false };
 
     for line in stdin.lock().lines() {
         let line = line?;
@@ -105,9 +101,6 @@ impl Server {
         match request.method.as_str() {
             "initialize" => {
                 self.initialized = true;
-                if let Ok(home) = home() {
-                    self.session = ScanSession::load(&home).ok().flatten();
-                }
                 Some((
                     id,
                     Ok(json!({
@@ -186,30 +179,27 @@ impl Server {
             })
             .unwrap_or_default();
         match run_full_scan(scope, &roots) {
-            Ok(report) => {
-                self.session = Some(ScanSession::from_report(&report));
-                Ok(json!({
-                    "session_id": report.session_id,
-                    "total_mb": report.total_mb,
-                    "total_human": human_size(report.total_bytes),
-                    "default_selected_human": human_size(report.default_selected_bytes),
-                    "items": report.items.iter().map(|item| json!({
-                        "id": item.id,
-                        "rule_id": item.rule_id,
-                        "name": item.name,
-                        "path": item.path,
-                        "size_mb": item.size_mb,
-                        "size_human": human_size(item.size_bytes),
-                        "risk_level": item.risk_level.label(),
-                        "description": item.description,
-                        "rebuild_hint": item.rebuild_hint,
-                        "age_days": item.age_days,
-                        "default_selected": item.default_selected,
-                        "category": item.category.label(),
-                    })).collect::<Vec<_>>(),
-                    "warnings": report.warnings,
-                }))
-            }
+            Ok(report) => Ok(json!({
+                "session_id": report.session_id,
+                "total_mb": report.total_mb,
+                "total_human": human_size(report.total_bytes),
+                "default_selected_human": human_size(report.default_selected_bytes),
+                "items": report.items.iter().map(|item| json!({
+                    "id": item.id,
+                    "rule_id": item.rule_id,
+                    "name": item.name,
+                    "path": item.path,
+                    "size_mb": item.size_mb,
+                    "size_human": human_size(item.size_bytes),
+                    "risk_level": item.risk_level.label(),
+                    "description": item.description,
+                    "rebuild_hint": item.rebuild_hint,
+                    "age_days": item.age_days,
+                    "default_selected": item.default_selected,
+                    "category": item.category.label(),
+                })).collect::<Vec<_>>(),
+                "warnings": report.warnings,
+            })),
             Err(error) => Err(response_error(-32603, format!("扫描失败: {error}"), None)),
         }
     }
@@ -239,23 +229,20 @@ impl Server {
             ));
         }
         match run_full_scan(Scope::Projects, std::slice::from_ref(&canonical)) {
-            Ok(report) => {
-                self.session = Some(ScanSession::from_report(&report));
-                Ok(json!({
-                    "session_id": report.session_id,
-                    "directory": canonical.display().to_string(),
-                    "total_mb": report.total_mb,
-                    "items": report.items.iter().map(|item| json!({
-                        "id": item.id,
-                        "path": item.path,
-                        "size_mb": item.size_mb,
-                        "age_days": item.age_days,
-                        "risk_level": item.risk_level.label(),
-                        "rebuild_hint": item.rebuild_hint,
-                        "default_selected": item.default_selected,
-                    })).collect::<Vec<_>>(),
-                }))
-            }
+            Ok(report) => Ok(json!({
+                "session_id": report.session_id,
+                "directory": canonical.display().to_string(),
+                "total_mb": report.total_mb,
+                "items": report.items.iter().map(|item| json!({
+                    "id": item.id,
+                    "path": item.path,
+                    "size_mb": item.size_mb,
+                    "age_days": item.age_days,
+                    "risk_level": item.risk_level.label(),
+                    "rebuild_hint": item.rebuild_hint,
+                    "default_selected": item.default_selected,
+                })).collect::<Vec<_>>(),
+            })),
             Err(error) => Err(internal(error)),
         }
     }
@@ -291,20 +278,14 @@ impl Server {
         }
 
         let home = home().map_err(internal)?;
-        if !session_matches(&self.session, session_id) {
-            let session = ScanSession::require(&home, Some(session_id)).map_err(|error| {
-                response_error(-32602, format!("扫描会话无效或已过期: {error}"), None)
-            })?;
-            self.session = Some(session);
-        }
-        let session = self
-            .session
-            .as_ref()
-            .ok_or_else(|| response_error(-32602, "扫描会话不可用".to_string(), None))?;
-        // Approval is checked before any content validation: a caller without a
-        // token must be told to ask for approval, not sent off to change its item
-        // identifiers because the safety check happened to fail first.
-        require_approval(&home, arguments, Operation::Trash, &ids)?;
+        let session = ScanSession::require(&home, Some(session_id)).map_err(|error| {
+            response_error(-32602, format!("扫描会话无效或已过期: {error}"), None)
+        })?;
+        let scope = format!(
+            "session_id={session_id};{}",
+            session.approval_scope(&ids).map_err(internal)?
+        );
+        require_approval_with_scope(&home, arguments, Operation::Trash, &ids, Some(&scope))?;
 
         let ruleset = Ruleset::embedded().map_err(internal)?;
         let mut rejected = Vec::new();
@@ -313,7 +294,7 @@ impl Server {
                 rejected.push(json!({ "id": id, "reason": "该标识不在本次扫描结果中" }));
                 continue;
             };
-            if let Err(error) = validate_target(item, session, &home, &ruleset) {
+            if let Err(error) = validate_target(item, &session, &home, &ruleset) {
                 rejected.push(json!({ "id": id, "reason": error.to_string() }));
             }
         }
@@ -327,34 +308,24 @@ impl Server {
 
         let source = "MCP_AGENT";
         match move_to_trash_in(&home, session_id, &ids, source) {
-            Ok(result) => {
-                let moved_ids: std::collections::HashSet<&str> =
-                    result.moved.iter().map(|item| item.id.as_str()).collect();
-                if let Some(session) = self.session.as_mut() {
-                    session
-                        .items
-                        .retain(|item| !moved_ids.contains(item.id.as_str()));
-                    let _ = session.save(&home);
-                }
-                Ok(json!({
-                    "moved": result.moved.iter().map(|item| json!({
-                        "id": item.id,
-                        "path": item.path,
-                        "size_human": human_size(item.size_bytes),
-                    })).collect::<Vec<_>>(),
-                    "failed": result.failed.iter().map(|item| json!({
-                        "id": item.id,
-                        "path": item.path,
-                        "reason": item.reason,
-                    })).collect::<Vec<_>>(),
-                    "reclaimed_mb": result.reclaimed_mb,
-                    "trash_mb": result.trash_mb,
-                    "undo_hint": result.undo_hint,
-                    "audit_broken": result.audit_broken,
-                    "warnings": result.warnings,
-                    "audit_log": audit::audit_path(&home).display().to_string(),
-                }))
-            }
+            Ok(result) => Ok(json!({
+                "moved": result.moved.iter().map(|item| json!({
+                    "id": item.id,
+                    "path": item.path,
+                    "size_human": human_size(item.size_bytes),
+                })).collect::<Vec<_>>(),
+                "failed": result.failed.iter().map(|item| json!({
+                    "id": item.id,
+                    "path": item.path,
+                    "reason": item.reason,
+                })).collect::<Vec<_>>(),
+                "reclaimed_mb": result.reclaimed_mb,
+                "trash_mb": result.trash_mb,
+                "undo_hint": result.undo_hint,
+                "audit_broken": result.audit_broken,
+                "warnings": result.warnings,
+                "audit_log": audit::audit_path(&home).display().to_string(),
+            })),
             Err(error) => Err(internal(error)),
         }
     }
@@ -534,16 +505,19 @@ impl Server {
                 })
             })
             .collect();
+        let session = ScanSession::require(&home, Some(&report.session_id)).map_err(internal)?;
+        let scope = session.approval_scope(&ids).map_err(internal)?;
         if dry_run {
             return Ok(json!({
                 "dry_run": true,
                 "session_id": report.session_id,
                 "candidates": candidates,
+                "scope_detail": scope,
             }));
         }
         // Approval is checked before the empty-candidate shortcut so that an
         // unauthorised caller always gets the same rejection.
-        require_approval(&home, arguments, Operation::AutoClean, &ids)
+        require_approval_with_scope(&home, arguments, Operation::AutoClean, &ids, Some(&scope))
             .map_err(|error| response_error(error.code, error.message, error.data))?;
         if ids.is_empty() {
             return Ok(json!({
@@ -742,45 +716,19 @@ impl Server {
 /// Sorted so the same request always produces the same string, and the CLI's
 /// `--scope-detail` can reproduce it when issuing a token.
 fn settings_scope(arguments: &Value) -> String {
-    let mut parts: Vec<String> = Vec::new();
-    if let Some(category) = arguments.get("category").and_then(Value::as_str) {
-        parts.push(format!("category={category}"));
-    }
-    if let Some(mode) = arguments.get("mode").and_then(Value::as_str) {
-        parts.push(format!("mode={mode}"));
-    }
-    if let Some(value) = arguments.get("threshold_value").and_then(Value::as_u64) {
-        parts.push(format!("threshold_value={value}"));
-    }
-    if let Some(unit) = arguments.get("threshold_unit").and_then(Value::as_str) {
-        parts.push(format!("threshold_unit={unit}"));
-    }
-    if let Some(value) = arguments.get("min_size_mb").and_then(Value::as_u64) {
-        parts.push(format!("min_size_mb={value}"));
-    }
-    if let Some(roots) = arguments.get("scan_roots").and_then(Value::as_array) {
-        let joined = roots
-            .iter()
-            .filter_map(Value::as_str)
-            .collect::<Vec<_>>()
-            .join(",");
-        parts.push(format!("scan_roots={joined}"));
-    }
-    parts.sort();
-    if parts.is_empty() {
-        "无变更".to_string()
-    } else {
-        parts.join(";")
-    }
-}
-
-fn require_approval(
-    home: &std::path::Path,
-    arguments: &Value,
-    operation: Operation,
-    targets: &[String],
-) -> Result<(), ErrorBody> {
-    require_approval_with_scope(home, arguments, operation, targets, None)
+    let fields = [
+        "category",
+        "mode",
+        "threshold_value",
+        "threshold_unit",
+        "min_size_mb",
+        "scan_roots",
+    ];
+    let settings: std::collections::BTreeMap<_, _> = fields
+        .into_iter()
+        .filter_map(|field| arguments.get(field).map(|value| (field, value)))
+        .collect();
+    serde_json::to_string(&settings).expect("JSON values can be serialized")
 }
 
 fn require_approval_with_scope(
@@ -797,19 +745,14 @@ fn require_approval_with_scope(
                 "该操作需要本地批准。请先在 CleanX 中批准 {} 操作，并提供 approval_token",
                 operation.as_str()
             ),
-            Some(json!({ "operation": operation.as_str(), "targets": targets })),
+            Some(
+                json!({ "operation": operation.as_str(), "targets": targets, "scope_detail": scope }),
+            ),
         ));
     };
     approval::consume_with_scope(home, token, operation, targets, scope)
         .map(|_| ())
         .map_err(|error| response_error(-32602, error.to_string(), None))
-}
-
-fn session_matches(session: &Option<ScanSession>, session_id: &str) -> bool {
-    session
-        .as_ref()
-        .map(|session| session.session_id == session_id)
-        .unwrap_or(false)
 }
 
 fn home() -> Result<std::path::PathBuf> {
@@ -964,10 +907,7 @@ mod security {
     }
 
     fn server() -> Server {
-        Server {
-            initialized: true,
-            session: None,
-        }
+        Server { initialized: true }
     }
 
     const SIDE_EFFECT_TOOLS: [&str; 4] = [
@@ -1080,9 +1020,20 @@ mod approval_binding {
     }
 
     #[test]
+    fn settings_scope_preserves_path_boundaries() {
+        assert_ne!(
+            settings_scope(&json!({"scan_roots": ["/a,/b"]})),
+            settings_scope(&json!({"scan_roots": ["/a", "/b"]}))
+        );
+    }
+
+    #[test]
     fn settings_scope_is_stable_and_readable() {
         let one = json!({ "scan_roots": ["/a", "/b"], "mode": "notify" });
-        assert_eq!(settings_scope(&one), "mode=notify;scan_roots=/a,/b");
-        assert_eq!(settings_scope(&json!({})), "无变更");
+        assert_eq!(
+            settings_scope(&one),
+            r#"{"mode":"notify","scan_roots":["/a","/b"]}"#
+        );
+        assert_eq!(settings_scope(&json!({})), "{}");
     }
 }
