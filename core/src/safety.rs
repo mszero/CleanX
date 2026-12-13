@@ -251,6 +251,7 @@ mod tests {
             rule_id: "xcode-derived-data".into(),
             category: Category::DevTools,
             size_bytes: 1,
+            identity: None,
         };
         assert!(validate_target(&item, &session, home.path(), &ruleset()).is_err());
     }
@@ -276,6 +277,7 @@ mod tests {
             rule_id: "xcode-derived-data".into(),
             category: Category::DevTools,
             size_bytes: 1,
+            identity: None,
         };
         assert!(validate_target(&item, &session, home.path(), &ruleset()).is_err());
     }
@@ -303,6 +305,7 @@ mod tests {
             rule_id: "project-node_modules".into(),
             category: Category::Projects,
             size_bytes: 1,
+            identity: None,
         };
         let validated = validate_target(&item, &session, home.path(), &ruleset()).unwrap();
         assert_eq!(validated.real_path, artifact.canonicalize().unwrap());
@@ -331,6 +334,7 @@ mod tests {
             rule_id: "project-node_modules".into(),
             category: Category::Projects,
             size_bytes: 1,
+            identity: None,
         };
         assert!(validate_target(&item, &session, home.path(), &ruleset()).is_err());
     }
@@ -358,6 +362,7 @@ mod tests {
             rule_id: "project-node_modules".into(),
             category: Category::Projects,
             size_bytes: 1,
+            identity: None,
         };
         assert!(validate_target(&item, &session, home.path(), &ruleset()).is_err());
     }
@@ -381,6 +386,7 @@ mod tests {
             rule_id: "xcode-derived-data".into(),
             category: Category::DevTools,
             size_bytes: 1,
+            identity: None,
         };
         assert!(validate_target(&item, &session, home.path(), &ruleset()).is_err());
     }

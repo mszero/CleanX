@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use crate::paths::{home_dir, is_strictly_within, normalize_lexical, refused_path};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct FileIdentity {
     pub device: u64,
     pub inode: u64,

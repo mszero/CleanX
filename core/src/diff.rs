@@ -128,6 +128,7 @@ mod tests {
                     rule_id: "project-node_modules".to_string(),
                     category: Category::DevTools,
                     size_bytes: *size,
+                    identity: None,
                 })
                 .collect(),
         }
@@ -191,6 +192,7 @@ mod ordering {
                     rule_id: "project-node_modules".to_string(),
                     category: crate::model::Category::DevTools,
                     size_bytes: *size,
+                    identity: None,
                 })
                 .collect(),
         };

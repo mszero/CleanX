@@ -14,6 +14,8 @@ pub struct SessionItem {
     pub rule_id: String,
     pub category: Category,
     pub size_bytes: u64,
+    #[serde(default)]
+    pub identity: Option<crate::safe_fs::FileIdentity>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -46,12 +48,14 @@ impl ScanSession {
                     rule_id: item.rule_id.clone(),
                     category: item.category,
                     size_bytes: item.size_bytes,
+                    identity: None,
                 })
                 .collect(),
         }
     }
 
     pub fn save(&self, home: &std::path::Path) -> Result<()> {
+        validate_session_id(&self.session_id)?;
         let dir = sessions_dir(home);
         std::fs::create_dir_all(&dir)?;
         let mut body = serde_json::to_vec_pretty(self)?;
@@ -111,6 +115,7 @@ impl ScanSession {
         let session = match session_id {
             // Look the identifier up directly so concurrent scans cannot invalidate it.
             Some(expected) => {
+                validate_session_id(expected)?;
                 Self::read_file(&sessions_dir(home).join(format!("{expected}.json")))?
                     .or_else(|| {
                         Self::read_file(&state_dir(home).join("session.json"))
@@ -134,6 +139,17 @@ impl ScanSession {
     pub fn item(&self, id: &str) -> Option<&SessionItem> {
         self.items.iter().find(|item| item.id == id)
     }
+}
+
+fn validate_session_id(id: &str) -> Result<()> {
+    if id.is_empty()
+        || !id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+    {
+        bail!("扫描会话标识无效，请重新扫描");
+    }
+    Ok(())
 }
 
 pub fn sessions_dir_for(home: &std::path::Path) -> std::path::PathBuf {

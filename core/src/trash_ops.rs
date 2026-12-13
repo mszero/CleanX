@@ -104,6 +104,10 @@ pub fn move_to_trash_scoped(
         };
 
         let (before, target) = match identity(&target).and_then(|before| {
+            anyhow::ensure!(
+                item.identity.as_ref() == Some(&before),
+                "目标身份与扫描记录不符，请重新扫描并确认"
+            );
             revalidate(&target, &session, home, &ruleset, scope).map(|current| (before, current))
         }) {
             Ok(verified) => verified,
@@ -261,6 +265,7 @@ mod tests {
             rule_id: "project-node_modules".to_string(),
             category: Category::Projects,
             size_bytes: 1,
+            identity: None,
         }
     }
 
@@ -273,10 +278,14 @@ mod tests {
             rule_id: "node-package-caches".to_string(),
             category: Category::DevTools,
             size_bytes: 1,
+            identity: None,
         }
     }
 
-    fn store(home: &Path, items: Vec<SessionItem>) {
+    fn store(home: &Path, mut items: Vec<SessionItem>) {
+        for item in &mut items {
+            item.identity = crate::safe_fs::FileIdentity::of(Path::new(&item.path)).ok();
+        }
         fs::create_dir_all(home.join(".Trash")).unwrap();
         let session = ScanSession {
             session_id: "test-session".to_string(),
@@ -465,12 +474,25 @@ mod tests {
                 rule_id: "node-package-caches".into(),
                 category: Category::DevTools,
                 size_bytes: 1,
+                identity: None,
             }],
         );
         let result =
             move_to_trash_in(home.path(), "test-session", &["evil".into()], "TEST").unwrap();
         assert!(result.moved.is_empty());
         assert!(!result.failed.is_empty());
+    }
+
+    #[test]
+    fn a_recreated_target_requires_a_new_scan() {
+        let home = tempfile::tempdir().unwrap();
+        let item = cache_item(home.path());
+        store(home.path(), vec![item.clone()]);
+        fs::rename(&item.path, home.path().join("previous-cache")).unwrap();
+        write(&Path::new(&item.path).join("new"), b"replacement");
+        let result = move_to_trash_in(home.path(), "test-session", &[item.id], "TEST").unwrap();
+        assert!(result.moved.is_empty());
+        assert!(Path::new(&item.path).join("new").exists());
     }
 
     // --- happy path -----------------------------------------------------
@@ -574,6 +596,7 @@ mod tests {
             rule_id: "homebrew-cache".into(),
             category: Category::DevTools,
             size_bytes: 1,
+            identity: None,
         };
         write(&home.path().join("Library/Caches/Homebrew/x.bin"), b"brew");
         store(home.path(), vec![first.clone(), second.clone()]);

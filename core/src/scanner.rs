@@ -30,6 +30,7 @@ struct ScanContext {
     report: ScanReport,
     seen: HashSet<PathBuf>,
     workspace_signatures: HashMap<String, String>,
+    identities: HashMap<String, crate::safe_fs::FileIdentity>,
     index: crate::size_cache::SizeIndex,
     dirty: Option<std::sync::Arc<crate::watch::DirtySet>>,
     reused: u64,
@@ -52,6 +53,7 @@ impl ScanContext {
             allow_volumes,
             seen: HashSet::new(),
             workspace_signatures: HashMap::new(),
+            identities: HashMap::new(),
         }
     }
 
@@ -62,6 +64,12 @@ impl ScanContext {
         }
         if item.id.is_empty() {
             item.id = stable_item_id(&item.rule_id, &item.path);
+        }
+        match crate::safe_fs::FileIdentity::of(Path::new(&item.path)) {
+            Ok(identity) if !identity.is_symlink() => {
+                self.identities.insert(item.id.clone(), identity);
+            }
+            _ => return,
         }
         item.size_mb = human_mb(item.size_bytes);
         self.report.items.push(item);
@@ -122,6 +130,9 @@ pub fn run_scan_with_watch(
         .map(|session| session.session_id);
     let mut session = ScanSession::from_report(&report);
     session.workspace_signatures = ctx.workspace_signatures;
+    for item in &mut session.items {
+        item.identity = ctx.identities.remove(&item.id);
+    }
     session.save(home)?;
     let _ = ctx.index.persist();
     Ok(report)
