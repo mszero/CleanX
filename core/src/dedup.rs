@@ -371,6 +371,88 @@ fn stage_clone(master: &Guarded, target: &Guarded) -> Result<PathBuf> {
     Ok(temp)
 }
 
+/// Only replace a file whose security metadata the staged clone can preserve.
+fn check_replacement_metadata(original: &Path, replacement: &Path) -> Result<()> {
+    use std::os::macos::fs::MetadataExt;
+
+    fn basic_metadata(path: &Path) -> Result<(u32, u32, u32, u32)> {
+        let meta = fs::symlink_metadata(path)?;
+        anyhow::ensure!(
+            meta.is_file() && meta.st_nlink() == 1,
+            "只支持独立的普通模型文件"
+        );
+        Ok((
+            meta.st_mode(),
+            meta.st_uid(),
+            meta.st_gid(),
+            meta.st_flags(),
+        ))
+    }
+
+    anyhow::ensure!(
+        basic_metadata(original)? == basic_metadata(replacement)?,
+        "克隆会改变目标的权限、所有者、组或文件标志，已跳过去重"
+    );
+    fn checked_attributes(path: &Path) -> Result<BTreeMap<Vec<u8>, Vec<u8>>> {
+        let path = CString::new(path.as_os_str().as_bytes())?;
+        let flags = libc::COPYFILE_CHECK | libc::COPYFILE_ACL | libc::COPYFILE_NOFOLLOW_SRC;
+        let acl =
+            unsafe { libc::copyfile(path.as_ptr(), std::ptr::null(), std::ptr::null_mut(), flags) };
+        if acl < 0 {
+            return Err(std::io::Error::last_os_error()).context("无法检查模型 ACL");
+        }
+        anyhow::ensure!(
+            acl as u32 & libc::COPYFILE_ACL == 0,
+            "模型包含 ACL，已跳过去重"
+        );
+
+        // macOS may attach provenance even to locally created files. Compare all
+        // attribute values, and skip when a large or unstable attribute cannot be verified.
+        let names = read_attribute_bytes(|buffer, size| unsafe {
+            libc::listxattr(path.as_ptr(), buffer.cast(), size, libc::XATTR_NOFOLLOW)
+        })?;
+        names
+            .split(|byte| *byte == 0)
+            .filter(|name| !name.is_empty())
+            .map(|name| {
+                let key = CString::new(name)?;
+                let value = read_attribute_bytes(|buffer, size| unsafe {
+                    libc::getxattr(
+                        path.as_ptr(),
+                        key.as_ptr(),
+                        buffer,
+                        size,
+                        0,
+                        libc::XATTR_NOFOLLOW,
+                    )
+                })?;
+                Ok((name.to_vec(), value))
+            })
+            .collect()
+    }
+
+    fn read_attribute_bytes(read: impl Fn(*mut libc::c_void, usize) -> isize) -> Result<Vec<u8>> {
+        let expected = read(std::ptr::null_mut(), 0);
+        if expected < 0 {
+            return Err(std::io::Error::last_os_error()).context("无法读取模型扩展属性");
+        }
+        anyhow::ensure!(expected <= 1_048_576, "模型扩展属性过大，无法安全复核");
+        let mut bytes = vec![0; expected as usize];
+        let count = read(bytes.as_mut_ptr().cast(), bytes.len());
+        anyhow::ensure!(
+            count == expected,
+            "模型扩展属性在检查期间发生变化或无法读取"
+        );
+        Ok(bytes)
+    }
+
+    anyhow::ensure!(
+        checked_attributes(original)? == checked_attributes(replacement)?,
+        "克隆会改变目标的扩展属性，已跳过去重"
+    );
+    Ok(())
+}
+
 fn commit_swap(
     master: &Guarded,
     target: &Guarded,
@@ -380,6 +462,7 @@ fn commit_swap(
     let staged_identity = FileIdentity::of(staged)?;
     master.verify_content()?;
     master.unchanged()?;
+    check_replacement_metadata(&target.path, staged)?;
     target.unchanged()?;
 
     let backup = safe_fs::unique_sibling(&target.path, "backup")?;
@@ -391,6 +474,7 @@ fn commit_swap(
             FileIdentity::of(&backup)? == target.identity,
             "备份身份与原文件不一致"
         );
+        check_replacement_metadata(&backup, staged)?;
         safe_fs::rename_exclusive(staged, &target.path)?;
         anyhow::ensure!(
             FileIdentity::of(&target.path)? == staged_identity
@@ -414,6 +498,7 @@ fn commit_swap(
                 FileIdentity::of(&backup)? == target.identity,
                 "备份身份已变化"
             );
+            check_replacement_metadata(&backup, &target.path)?;
             fs::remove_file(&backup)?;
             Ok(())
         })();
@@ -577,6 +662,46 @@ mod hardening {
         assert!(matches!(entry.status, DedupRecoveryStatus::ManualRestore));
         assert_eq!(fs::read(entry.backup_path).unwrap(), b"original");
         assert_eq!(fs::read(target_path).unwrap(), b"modified");
+    }
+
+    #[test]
+    fn replacement_with_different_permissions_leaves_original_in_place() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let home = tempfile::tempdir().unwrap();
+        let master_path = model(&home.path().join("a"), "x.gguf", b"original");
+        let target_path = model(&home.path().join("b"), "x.gguf", b"original");
+        fs::set_permissions(&master_path, fs::Permissions::from_mode(0o644)).unwrap();
+        fs::set_permissions(&target_path, fs::Permissions::from_mode(0o600)).unwrap();
+        let master = Guarded::capture(&master_path, home.path()).unwrap();
+        let target = Guarded::capture(&target_path, home.path()).unwrap();
+        assert!(apply_clone(&master, &target, false, &mut None).is_err());
+        assert_eq!(FileIdentity::of(&target_path).unwrap(), target.identity);
+    }
+
+    #[test]
+    fn replacement_must_preserve_target_extended_attributes() {
+        let home = tempfile::tempdir().unwrap();
+        let original = model(home.path(), "original.gguf", b"content");
+        let replacement = model(home.path(), "replacement.gguf", b"content");
+        assert!(check_replacement_metadata(&original, &replacement).is_ok());
+        let path = CString::new(original.as_os_str().as_bytes()).unwrap();
+        let key = c"com.cleanx.test";
+        let value = b"original metadata";
+        assert_eq!(
+            unsafe {
+                libc::setxattr(
+                    path.as_ptr(),
+                    key.as_ptr(),
+                    value.as_ptr().cast(),
+                    value.len(),
+                    0,
+                    0,
+                )
+            },
+            0
+        );
+        assert!(check_replacement_metadata(&original, &replacement).is_err());
     }
 
     #[test]
