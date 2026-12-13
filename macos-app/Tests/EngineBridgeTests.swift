@@ -4,6 +4,11 @@ import Foundation
 @main
 struct EngineBridgeTests {
     static func main() async throws {
+        #if !DEBUG
+        setenv("CLEANX_CLI", "/usr/bin/true", 1)
+        precondition(EngineBridge.resolveBinary() == nil, "Release must use its bundled CLI")
+        unsetenv("CLEANX_CLI")
+        #endif
         let shell = URL(fileURLWithPath: "/bin/sh")
         let output = try await EngineBridge.run(
             binary: shell,

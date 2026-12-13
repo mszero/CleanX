@@ -55,18 +55,21 @@ struct EngineBridge {
     }
 
     static func resolveBinary() -> URL? {
+        #if DEBUG
         if let override = ProcessInfo.processInfo.environment["CLEANX_CLI"] {
             let url = URL(fileURLWithPath: override)
             if FileManager.default.isExecutableFile(atPath: url.path) {
                 return url
             }
         }
+        #endif
         if let executable = Bundle.main.executableURL {
             let bundled = executable.deletingLastPathComponent().appendingPathComponent("cleanx-cli")
             if FileManager.default.isExecutableFile(atPath: bundled.path) {
                 return bundled
             }
         }
+        #if DEBUG
         var directory = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
         for _ in 0..<6 {
             for profile in ["debug", "release"] {
@@ -85,6 +88,7 @@ struct EngineBridge {
                 return URL(fileURLWithPath: path)
             }
         }
+        #endif
         return nil
     }
 
