@@ -530,7 +530,7 @@ fn apply_clone(
     recovery: &mut Option<DedupRecovery>,
 ) -> Result<()> {
     if dry_run {
-        return Ok(());
+        return check_replacement_metadata(&target.path, &master.path);
     }
     let staged = stage_clone(master, target)?;
     let result = commit_swap(master, target, &staged, recovery);
