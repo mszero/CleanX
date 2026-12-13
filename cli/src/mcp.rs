@@ -341,6 +341,7 @@ impl Server {
                 .collect(),
             _ => ruleset.model_paths(&home),
         };
+        let dirs: Vec<_> = dirs.into_iter().filter(|dir| dir.is_dir()).collect();
         let dry_run = arguments
             .get("dry_run")
             .and_then(Value::as_bool)
@@ -360,12 +361,8 @@ impl Server {
         if !dry_run {
             // Only directories that actually exist can produce work, so approval is
             // bound to those rather than to every configured default path.
-            let targets: Vec<String> = dirs
-                .iter()
-                .filter(|dir| dir.is_dir())
-                .map(|dir| dir.display().to_string())
-                .collect();
-            let scope = format!("min_mb={min_bytes}");
+            let targets: Vec<String> = dirs.iter().map(|dir| dir.display().to_string()).collect();
+            let scope = format!("min_mb={min_mb}");
             require_approval_with_scope(
                 &home,
                 arguments,
@@ -390,8 +387,10 @@ impl Server {
                     "master": action.master_path,
                     "target": action.target_path,
                     "size_mb": action.size_bytes / 1_048_576,
+                    "backup_path": action.backup_path,
                 })).collect::<Vec<_>>(),
                 "failed": report.failed,
+                "recovery": report.recovery,
                 "reference_mb": report.reference_mb,
                 "warnings": report.warnings,
             })),
@@ -791,7 +790,7 @@ fn tool_definitions() -> Vec<Value> {
         }),
         json!({
             "name": "move_items_to_trash",
-            "description": "将指定 item_id 移至 macOS 废纸篓。仅接受本次扫描返回的 item_id，且必须携带用户在本机批准的 approval_token（见 cleanx approve）。",
+            "description": "将指定 item_id 移至 macOS 废纸篓。缺少本机批准时返回 targets 与 scope_detail，供用户核对后传给 cleanx approve。",
             "inputSchema": {
                 "type": "object",
                 "properties": {

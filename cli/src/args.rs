@@ -162,7 +162,7 @@ pub fn usage() -> String {
   cleanx storage [--json]
   cleanx usage [--path <目录>] [--json]
   cleanx browse [--path <目录>] [--json]
-  cleanx approve --operation trash|uninstall|dedup|startup|auto_clean|settings --targets <目标,目标> [--scope-detail <参数>] [--json]
+  cleanx approve --operation trash|uninstall|dedup|startup|auto_clean|settings --targets <目标,目标> --scope-detail <参数> [--json]
   cleanx approve --list [--json]
   cleanx watch [--root <目录>]...   常驻监听并维护体积索引
   cleanx apps [--json]
@@ -476,7 +476,8 @@ fn parse_approve(args: &[String]) -> Result<ApproveArgs> {
         match arg.as_str() {
             "--operation" => operation = Some(next_value(&mut iter, "--operation")?),
             "--scope-detail" => scope = Some(next_value(&mut iter, "--scope-detail")?),
-            "--targets" | "--target" => {
+            "--target" => targets.push(next_value(&mut iter, "--target")?),
+            "--targets" => {
                 let raw = next_value(&mut iter, "--targets")?;
                 targets.extend(
                     raw.split(',')

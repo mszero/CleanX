@@ -56,15 +56,16 @@ MCP 的只读工具（扫描、存储分析、审计日志查询）可直接调�
 | `update_settings` | `settings` | `settings`，且绑定将要修改的分类与字段 |
 | `run_auto_clean`（`dry_run=false`） | `auto_clean` | 命中的 `item_id` |
 
-令牌约束：单次有效、约 120 秒过期、绑定操作类型、目标列表与执行参数，任一不匹配即拒绝，
-使用后立即删除。卸载应用时目标列表包含该应用的残留路径，改动设置时绑定具体分类与字段，
-因此批准「修改设置」并不等于批准「修改任意设置」。
-客户端自己传入的 `approved: true` 不被接受。
+令牌单次有效，约 120 秒过期。每次签发必须提供 `--scope-detail`。该值和目标清单由 MCP 的
+批准提示返回，用户核对后可原样提交。清理授权绑定扫描会话及对象身份，自动清理授权绑定候选清单及对象身份。
+卸载的应用 ID 绑定具体应用包及当前残留清单。磁盘仅保存令牌摘要，完整令牌仅在签发时显示。
 
 ```bash
-cleanx approve --operation trash --targets <item-id>
+cleanx approve --operation trash --targets '<item-id>' --scope-detail '<scope_detail>'
 cleanx approve --list
 ```
+
+带逗号的单个目标使用可重复的 `--target`。升级后请重新扫描，并重新签发尚未使用的旧版令牌。
 
 ## 已有的安全边界
 

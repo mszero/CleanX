@@ -212,6 +212,9 @@ fn run(raw: Vec<String>) -> Result<()> {
                     for failure in &report.failed {
                         println!("  跳过 {}: {}", failure.path, failure.reason);
                     }
+                    for warning in &report.warnings {
+                        eprintln!("警告: {warning}");
+                    }
                 }
             }
             args::AppsAction::Forget { packages, json } => {
