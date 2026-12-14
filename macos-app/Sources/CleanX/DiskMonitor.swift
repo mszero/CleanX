@@ -10,6 +10,7 @@ final class DiskMonitor {
     var thresholdBytes: UInt64 = 15 * 1_073_741_824
 
     private var timer: Timer?
+    private var refreshTask: Task<Void, Never>?
 
     var freeLabel: String { ByteFormat.string(freeBytes) }
     var totalLabel: String { ByteFormat.string(totalBytes) }
@@ -29,15 +30,26 @@ final class DiskMonitor {
     func stop() {
         timer?.invalidate()
         timer = nil
+        refreshTask?.cancel()
+        refreshTask = nil
     }
 
     func refresh() {
-        guard let values = Self.physicalCapacity() else { return }
-        freeBytes = values.available
-        totalBytes = values.total
+        guard refreshTask == nil else { return }
+        refreshTask = Task { [weak self] in
+            let values = await Task.detached(priority: .utility) {
+                Self.physicalCapacity()
+            }.value
+            guard let self, !Task.isCancelled else { return }
+            self.refreshTask = nil
+            if let values {
+                self.freeBytes = values.available
+                self.totalBytes = values.total
+            }
+        }
     }
 
-    static func physicalCapacity() -> (total: UInt64, available: UInt64)? {
+    nonisolated static func physicalCapacity() -> (total: UInt64, available: UInt64)? {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/sbin/diskutil")
         process.arguments = ["list", "-plist"]
@@ -99,7 +111,7 @@ final class DiskMonitor {
         return (total, min(free, total))
     }
 
-    private static func diskInfo(_ identifier: String) -> [String: Any]? {
+    nonisolated private static func diskInfo(_ identifier: String) -> [String: Any]? {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/sbin/diskutil")
         process.arguments = ["info", "-plist", identifier]
@@ -112,7 +124,7 @@ final class DiskMonitor {
         return try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
     }
 
-    static func fallbackCapacity() -> (total: UInt64, available: UInt64)? {
+    nonisolated static func fallbackCapacity() -> (total: UInt64, available: UInt64)? {
         let url = URL(fileURLWithPath: "/")
         guard let values = try? url.resourceValues(forKeys: [
             .volumeTotalCapacityKey,

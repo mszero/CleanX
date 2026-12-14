@@ -7,17 +7,27 @@ final class PermissionManager {
     var hasFullDiskAccess = false
     var hasChecked = false
 
+    private var isChecking = false
+
     func check() {
-        let home = FileManager.default.homeDirectoryForCurrentUser
-        let probes = [
-            home.appendingPathComponent("Library/Safari"),
-            home.appendingPathComponent("Library/Mail"),
-            URL(fileURLWithPath: "/Library/Application Support/com.apple.TCC")
-        ]
-        hasFullDiskAccess = probes.contains { url in
-            (try? FileManager.default.contentsOfDirectory(atPath: url.path)) != nil
+        guard !isChecking else { return }
+        isChecking = true
+        Task {
+            let access = await Task.detached(priority: .utility) {
+                let home = FileManager.default.homeDirectoryForCurrentUser
+                let probes = [
+                    home.appendingPathComponent("Library/Safari"),
+                    home.appendingPathComponent("Library/Mail"),
+                    URL(fileURLWithPath: "/Library/Application Support/com.apple.TCC")
+                ]
+                return probes.contains { url in
+                    (try? FileManager.default.contentsOfDirectory(atPath: url.path)) != nil
+                }
+            }.value
+            hasFullDiskAccess = access
+            hasChecked = true
+            isChecking = false
         }
-        hasChecked = true
     }
 
     func openSystemSettings() {

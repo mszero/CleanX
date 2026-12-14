@@ -77,9 +77,10 @@ struct IntegrationsView: View {
             }
             .padding(22)
         }
-        .onAppear {
+        .task {
             model.refreshAgentStatuses()
-            Task { await model.refreshAudit() }
+            await model.refreshAudit()
+            await model.refreshDoctor()
         }
     }
 

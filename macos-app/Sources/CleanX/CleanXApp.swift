@@ -17,17 +17,13 @@ struct CleanXApp: App {
                 .onAppear {
                     permissions.check()
                     monitor.start()
-                    model.refreshAgentStatuses()
                 }
                 .task {
                     #if DEBUG
                     TestBridge.start(model: model)
                     #endif
                     await model.loadSettings()
-                    await model.loadStorage()
                     await model.scanNow()
-                    await model.refreshAudit()
-                    await model.refreshDoctor()
                 }
         }
         .windowStyle(.hiddenTitleBar)

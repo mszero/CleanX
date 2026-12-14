@@ -318,11 +318,9 @@ fn scan_projects(ctx: &mut ScanContext, roots: &[PathBuf]) {
         .filter_map(|raw| regex::Regex::new(raw).ok())
         .collect();
 
+    let home_real = ctx.home.canonicalize().unwrap_or_else(|_| ctx.home.clone());
     for root in roots {
-        let walker = jwalk::WalkDir::new(root)
-            .max_depth(8)
-            .skip_hidden(false)
-            .follow_links(false);
+        let walker = walkdir::WalkDir::new(root).max_depth(8).follow_links(false);
 
         let mut project_roots: HashSet<PathBuf> = HashSet::new();
         for entry in walker.into_iter().flatten() {
@@ -370,6 +368,29 @@ fn scan_projects(ctx: &mut ScanContext, roots: &[PathBuf]) {
                 if !marker.exists() || !candidate.is_dir() {
                     continue;
                 }
+                // Only offer what cleanup can remove. Outside the home directory
+                // that means a removable volume, and only when the user enabled it.
+                let real = candidate.canonicalize().ok();
+                if real.as_deref().is_some_and(|path| {
+                    crate::safe_fs::rejected_directory(path, &home_real).is_some()
+                }) {
+                    continue;
+                }
+                let inside_home = real
+                    .as_ref()
+                    .map(|path| crate::paths::is_within(path, &home_real))
+                    .unwrap_or(false);
+                let inside_volume = real
+                    .as_ref()
+                    .map(|path| crate::safety::CleanupScope::permits_volume_path(path))
+                    .unwrap_or(false);
+                if !inside_home && !(ctx.allow_volumes && inside_volume) {
+                    ctx.warn(format!(
+                        "跳过不在允许清理范围内的项目产物: {}",
+                        candidate.display()
+                    ));
+                    continue;
+                }
                 let (size, reused) = match &ctx.dirty {
                     Some(dirty) if dirty.contains_ancestor_of(&candidate) => {
                         (crate::size::dir_size(&candidate), false)
@@ -380,25 +401,6 @@ fn scan_projects(ctx: &mut ScanContext, roots: &[PathBuf]) {
                     ctx.reused += 1;
                 }
                 if size == 0 {
-                    continue;
-                }
-                // Only offer what cleanup can remove. Outside the home directory
-                // that means a removable volume, and only when the user enabled it.
-                let home_real = ctx.home.canonicalize().unwrap_or_else(|_| ctx.home.clone());
-                let real = candidate.canonicalize().ok();
-                let inside_home = real
-                    .as_ref()
-                    .map(|path| crate::paths::is_within(path, &home_real))
-                    .unwrap_or(true);
-                let inside_volume = real
-                    .as_ref()
-                    .map(|path| crate::safety::CleanupScope::permits_volume_path(path))
-                    .unwrap_or(false);
-                if !inside_home && !(ctx.allow_volumes && inside_volume) {
-                    ctx.warn(format!(
-                        "跳过不在允许清理范围内的项目产物: {}",
-                        candidate.display()
-                    ));
                     continue;
                 }
                 let age = dir_age_in_days(&candidate).unwrap_or(0);

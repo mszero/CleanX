@@ -16,9 +16,6 @@ struct RootView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(Color(nsColor: .windowBackgroundColor))
-        .task {
-            await model.refreshAudit()
-        }
         .sheet(item: Binding(
             get: { model.receipt },
             set: { _ in model.receipt = nil }

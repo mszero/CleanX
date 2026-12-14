@@ -1,31 +1,31 @@
-use jwalk::WalkDir;
 use std::fs;
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 use std::time::SystemTime;
+use walkdir::WalkDir;
 
 /// Allocated size of a file or directory tree, always recomputed.
 ///
 /// Callers that can tolerate a cached value should use [`dir_size_indexed`], which
 /// honours `~/.cleanx/index.json`.
 pub fn dir_size(path: &Path) -> u64 {
-    if !path.exists() {
+    let Ok(meta) = fs::symlink_metadata(path) else {
         return 0;
-    }
-    if let Ok(meta) = fs::symlink_metadata(path) {
-        if meta.file_type().is_file() || meta.file_type().is_symlink() {
-            return allocated_bytes(&meta);
-        }
+    };
+    if !meta.is_dir() {
+        return if meta.is_file() || meta.file_type().is_symlink() {
+            allocated_bytes(&meta)
+        } else {
+            0
+        };
     }
 
     WalkDir::new(path)
-        .skip_hidden(false)
         .follow_links(false)
-        .parallelism(crate::pool::parallelism())
         .into_iter()
         .filter_map(|entry| entry.ok())
+        .filter(|entry| entry.file_type().is_file())
         .filter_map(|entry| entry.metadata().ok())
-        .filter(|meta| meta.is_file())
         .map(|meta| allocated_bytes(&meta))
         .sum()
 }
