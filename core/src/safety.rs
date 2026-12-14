@@ -4,10 +4,9 @@ use std::os::unix::fs::{FileTypeExt, MetadataExt};
 use std::path::{Path, PathBuf};
 
 use crate::model::Category;
-use crate::paths::{
-    depth, is_strictly_within, is_within, normalize_lexical, refused_path, resolve_existing,
-};
+use crate::paths::{depth, is_strictly_within, is_within, normalize_lexical, resolve_existing};
 use crate::rules::Ruleset;
+use crate::safe_fs::rejected_directory;
 use crate::session::{ScanSession, SessionItem};
 
 const MAX_DEPTH: usize = 64;
@@ -73,7 +72,7 @@ pub fn validate_target_in(
     scope: CleanupScope,
 ) -> Result<ValidatedTarget> {
     let lexical = normalize_lexical(Path::new(&item.path));
-    if let Some(reason) = refused_path(&lexical, home) {
+    if let Some(reason) = rejected_directory(&lexical, home) {
         bail!("{reason}: {}", item.path);
     }
     if depth(&lexical) > MAX_DEPTH {
@@ -102,7 +101,7 @@ pub fn validate_target_in(
             real_path.display()
         );
     }
-    if let Some(reason) = refused_path(&real_path, &real_home) {
+    if let Some(reason) = rejected_directory(&real_path, &real_home) {
         bail!("{reason}: {}", real_path.display());
     }
 

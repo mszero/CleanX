@@ -16,6 +16,7 @@ fn identity(target: &ValidatedTarget) -> Result<crate::safe_fs::FileIdentity> {
     crate::safe_fs::FileIdentity::of(&target.real_path)
 }
 
+#[cfg(test)]
 fn revalidate(
     target: &ValidatedTarget,
     session: &ScanSession,
@@ -103,34 +104,17 @@ pub fn move_to_trash_scoped(
             }
         };
 
-        let (before, target) = match identity(&target).and_then(|before| {
-            anyhow::ensure!(
-                item.identity.as_ref() == Some(&before),
-                "目标身份与扫描记录不符，请重新扫描并确认"
-            );
-            revalidate(&target, &session, home, &ruleset, scope).map(|current| (before, current))
-        }) {
-            Ok(verified) => verified,
-            Err(error) => {
-                failed.push(FailedItem {
-                    id: item.id.clone(),
-                    path: item.path.clone(),
-                    reason: format!("{error:#}"),
-                });
-                continue;
-            }
-        };
-        match identity(&target) {
-            Ok(after) if after == before => {}
+        let before = match identity(&target) {
+            Ok(current) if item.identity.as_ref() == Some(&current) => current,
             _ => {
                 failed.push(FailedItem {
                     id: item.id.clone(),
                     path: item.path.clone(),
-                    reason: "校验与执行之间目标发生变化（TOCTOU），已拒绝".to_string(),
+                    reason: "目标身份与扫描记录不符，请重新扫描并确认".to_string(),
                 });
                 continue;
             }
-        }
+        };
 
         let operation = format!("trash:{}", item.path);
         if let Err(error) = audit.transition_with_session(

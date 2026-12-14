@@ -48,7 +48,7 @@ pub struct GuardedTarget {
     pub size_bytes: u64,
 }
 
-fn rejected_directory(path: &Path, home: &Path) -> Option<&'static str> {
+pub(crate) fn rejected_directory(path: &Path, home: &Path) -> Option<&'static str> {
     if let Some(reason) = refused_path(path, home) {
         return Some(reason);
     }
@@ -213,11 +213,21 @@ impl ParentDir {
         use std::os::unix::ffi::OsStrExt;
         use std::os::unix::io::FromRawFd;
 
-        let c_path = CString::new(parent.as_os_str().as_bytes())?;
+        // macOS supplies these root-level aliases. Expand only the known aliases
+        // so the kernel can reject symlinks throughout the remaining path.
+        let system_path = ["/var", "/tmp", "/etc"].into_iter().find_map(|alias| {
+            parent.strip_prefix(alias).ok().map(|suffix| {
+                Path::new("/private")
+                    .join(alias.trim_start_matches('/'))
+                    .join(suffix)
+            })
+        });
+        let absolute = system_path.as_deref().unwrap_or(parent);
+        let c_path = CString::new(absolute.as_os_str().as_bytes())?;
         let fd = unsafe {
             libc::open(
                 c_path.as_ptr(),
-                libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC,
+                libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW_ANY | libc::O_CLOEXEC,
             )
         };
         if fd < 0 {
@@ -251,6 +261,16 @@ impl ParentDir {
 /// The rename resolves the name in the pinned parent. macOS does not provide an
 /// inode precondition for this operation, so this does not lock the source entry.
 pub fn rename_into_trash(parent: &ParentDir, name: &str, trash_dir: &Path) -> Result<()> {
+    let identity = identity_at(parent.raw(), name)?;
+    rename_verified_into_trash(parent, name, trash_dir, &identity)
+}
+
+fn rename_verified_into_trash(
+    parent: &ParentDir,
+    name: &str,
+    trash_dir: &Path,
+    expected: &FileIdentity,
+) -> Result<()> {
     use std::ffi::CString;
 
     let trash = ParentDir::open_path(trash_dir)?;
@@ -265,6 +285,11 @@ pub fn rename_into_trash(parent: &ParentDir, name: &str, trash_dir: &Path) -> Re
         };
         let c_target = CString::new(target_name.as_str())?;
 
+        anyhow::ensure!(
+            &identity_at(parent.raw(), name)? == expected,
+            "废纸篓移动前发现目标变化，已停止"
+        );
+
         // RENAME_EXCL makes "destination must not exist" part of the same atomic
         // operation as the move, so there is no check-then-act window in the trash.
         let rc = unsafe {
@@ -277,7 +302,38 @@ pub fn rename_into_trash(parent: &ParentDir, name: &str, trash_dir: &Path) -> Re
             )
         };
         if rc == 0 {
-            return Ok(());
+            let recovery_path = trash_dir.join(&target_name);
+            let moved = identity_at(trash.raw(), &target_name).with_context(|| {
+                format!(
+                    "移动后无法验证目标，请检查废纸篓中的 {}",
+                    recovery_path.display()
+                )
+            })?;
+            if &moved == expected {
+                return Ok(());
+            }
+            anyhow::ensure!(
+                identity_at(trash.raw(), &target_name).is_ok_and(|actual| actual == moved),
+                "废纸篓中的目标再次变化，已停止自动恢复。请检查 {}",
+                recovery_path.display()
+            );
+            let restored = unsafe {
+                libc::renameatx_np(
+                    trash.raw(),
+                    c_target.as_ptr(),
+                    parent.raw(),
+                    c_name.as_ptr(),
+                    libc::RENAME_EXCL,
+                )
+            };
+            if restored == 0 {
+                bail!("移动后发现目标身份变化，已移回原路径");
+            }
+            bail!(
+                "移动后发现目标身份变化，原路径无法恢复。请检查废纸篓中的 {}: {}",
+                recovery_path.display(),
+                std::io::Error::last_os_error()
+            );
         }
 
         let error = std::io::Error::last_os_error();
@@ -307,7 +363,7 @@ pub fn move_guarded_to_trash(target: &GuardedTarget, home: &Path) -> Result<()> 
     ensure_no_symlink_components(&trash_dir)?;
     let mut result = Ok(());
     verify_before_removal_with(target, |parent, name| {
-        result = rename_into_trash(parent, name, &trash_dir);
+        result = rename_verified_into_trash(parent, name, &trash_dir, &target.identity);
     })?;
     result
 }
@@ -377,10 +433,7 @@ pub fn verify_before_removal_with<F>(target: &GuardedTarget, action: F) -> Resul
 where
     F: FnOnce(&ParentDir, &str),
 {
-    // `O_NOFOLLOW` only guards the last component, so an intermediate symlink would
-    // be followed silently. Refuse the whole path instead: a removal must land on
-    // the exact location that was validated.
-    ensure_no_symlink_components(&target.real)?;
+    // ParentDir rejects symlinks throughout the path as part of opening it.
     let parent = ParentDir::open(&target.real)?;
     if normalize_lexical(&parent.path)
         != normalize_lexical(target.real.parent().unwrap_or(&parent.path))
