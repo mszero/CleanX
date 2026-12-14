@@ -1,14 +1,15 @@
+import AppKit
 import SwiftUI
-
 
 @main
 struct CleanXApp: App {
+    @NSApplicationDelegateAdaptor(CleanXAppDelegate.self) private var appDelegate
     @State private var model = CleanXViewModel()
     @State private var permissions = PermissionManager()
     @State private var monitor = DiskMonitor()
 
     var body: some Scene {
-        WindowGroup("CleanX", id: "main") {
+        Window("CleanX", id: "main") {
             RootView(permissions: permissions)
                 .id(model.languageEpoch)
                 .environment(model)
@@ -43,6 +44,12 @@ struct CleanXApp: App {
     }
 }
 
+final class CleanXAppDelegate: NSObject, NSApplicationDelegate {
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        false
+    }
+}
+
 struct MenuBarPanel: View {
     @Environment(CleanXViewModel.self) private var model
     @Environment(DiskMonitor.self) private var monitor
@@ -58,8 +65,8 @@ struct MenuBarPanel: View {
                     .foregroundStyle(Theme.warn)
             }
             Button {
+                NSApp.activate()
                 openWindow(id: "main")
-                NSApp.activate(ignoringOtherApps: true)
             } label: {
                 Label(L("打开 CleanX"), systemImage: "macwindow")
             }
