@@ -86,7 +86,7 @@ struct CleanXReceiptView: View {
             HStack {
                 Spacer()
                 Button(L("完成"), action: onClose)
-                    .buttonStyle(PrimaryButtonStyle(tint: Theme.safe))
+                    .cleanXButtonStyle(PrimaryButtonStyle(tint: Theme.safe))
                     .keyboardShortcut(.defaultAction)
             }
         }

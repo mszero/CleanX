@@ -63,14 +63,14 @@ struct FDABannerView: View {
                 Button(L("前往设置")) {
                     manager.openSystemSettings()
                 }
-                .buttonStyle(GhostButtonStyle(tint: Theme.warn))
+                .cleanXButtonStyle(GhostButtonStyle(tint: Theme.warn))
                 .controlSize(.small)
                 Button {
                     manager.check()
                 } label: {
                     Image(systemName: "arrow.clockwise")
                 }
-                .buttonStyle(.plain)
+                .cleanXButtonStyle()
                 .foregroundStyle(.secondary)
                 .help(L("重新检测权限状态"))
             }

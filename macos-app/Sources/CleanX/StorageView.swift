@@ -18,7 +18,7 @@ struct StorageView: View {
                     } label: {
                         Label(L("重新读取"), systemImage: "arrow.clockwise")
                     }
-                    .buttonStyle(GhostButtonStyle())
+                    .cleanXButtonStyle(GhostButtonStyle())
                     .disabled(model.storageLoading)
                 }
 
@@ -197,7 +197,7 @@ struct DiskRow: View {
                         .background(Theme.project.opacity(0.12), in: Capsule())
                         .contentShape(Capsule())
                     }
-                    .buttonStyle(.plain)
+                    .cleanXButtonStyle()
                     .help(L("查看该磁盘的目录详情"))
                 }
             }
@@ -358,7 +358,7 @@ struct CategoryUsageSection: View {
                     } label: {
                         Label(L("分析"), systemImage: "sparkle.magnifyingglass")
                     }
-                    .buttonStyle(GhostButtonStyle(tint: Theme.project))
+                    .cleanXButtonStyle(GhostButtonStyle(tint: Theme.project))
                     .controlSize(.small)
                     .disabled(model.usageLoading)
                 }
@@ -481,7 +481,7 @@ struct UsageRankSection: View {
                                 Image(systemName: "arrow.up.forward.app")
                                     .font(.system(size: 9))
                             }
-                            .buttonStyle(.plain)
+                            .cleanXButtonStyle()
                             .foregroundStyle(.secondary)
                             Text(entry.sizeLabel)
                                 .font(.system(size: 10.5, weight: .medium, design: .rounded))
@@ -537,7 +537,7 @@ struct UsageDetailSection: View {
                         } label: {
                             Label(L("收起"), systemImage: "chevron.up")
                         }
-                        .buttonStyle(GhostButtonStyle(tint: Theme.project))
+                        .cleanXButtonStyle(GhostButtonStyle(tint: Theme.project))
                         .controlSize(.small)
                     }
                 }
@@ -673,7 +673,7 @@ struct UsagePathRow: View {
                     .frame(width: 22, height: 22)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .cleanXButtonStyle()
             .foregroundStyle(.secondary)
             .opacity(hovering ? 1 : 0)
         }

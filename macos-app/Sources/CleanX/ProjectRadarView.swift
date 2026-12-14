@@ -129,7 +129,7 @@ struct ProjectCard: View {
                             Checkbox(isOn: model.isSelected(item), tint: Theme.project)
                                 .frame(width: 15, height: 15)
                         }
-                        .buttonStyle(.plain)
+                        .cleanXButtonStyle()
                         Text(item.artifactName)
                             .font(.system(size: 11, design: .monospaced))
                             .lineLimit(1)
@@ -151,14 +151,14 @@ struct ProjectCard: View {
                 Button(L("在 Finder 显示")) {
                     model.revealInFinder(group.root)
                 }
-                .buttonStyle(.plain)
+                .cleanXButtonStyle()
                 .font(.system(size: 10.5))
                 .foregroundStyle(.secondary)
                 Spacer()
                 Button(selectedBytes == group.totalBytes ? L("全部取消") : L("全部选中")) {
                     for item in group.items { model.toggle(item) }
                 }
-                .buttonStyle(GhostButtonStyle(tint: Theme.project))
+                .cleanXButtonStyle(GhostButtonStyle(tint: Theme.project))
                 .controlSize(.mini)
             }
         }

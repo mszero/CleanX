@@ -2,8 +2,19 @@ import SwiftUI
 
 struct AppsView: View {
     @Environment(CleanXViewModel.self) private var model
-    @State private var pendingRemoval: AppItem?
-    @State private var detailApp: AppItem?
+    @State private var presentedSheet: AppSheet?
+
+    private enum AppSheet: Identifiable {
+        case detail(AppItem)
+        case remove(AppItem)
+
+        var id: String {
+            switch self {
+            case .detail(let app): return "detail-\(app.id)"
+            case .remove(let app): return "remove-\(app.id)"
+            }
+        }
+    }
 
     var body: some View {
         ScrollView {
@@ -18,7 +29,7 @@ struct AppsView: View {
                     } label: {
                         Label(model.appsLoading ? L("扫描中…") : L("重新扫描"), systemImage: "arrow.clockwise")
                     }
-                    .buttonStyle(GhostButtonStyle())
+                    .cleanXButtonStyle(GhostButtonStyle())
                     .disabled(model.appsLoading)
                 }
 
@@ -44,41 +55,52 @@ struct AppsView: View {
         .task {
             await model.loadApps()
         }
-        .sheet(item: Binding(
-            get: { detailApp },
-            set: { _ in detailApp = nil }
-        )) { app in
-            AppDetailSheet(
-                app: app,
-                onClose: { detailApp = nil },
-                onUninstall: {
-                    detailApp = nil
-                    pendingRemoval = app
-                },
-                onForget: {
-                    detailApp = nil
-                    Task { await model.forgetReceipts(app) }
-                }
-            )
-            .id(model.languageEpoch)
-        }
-        .confirmationDialog(
-            L("卸载确认标题"),
-            isPresented: Binding(
-                get: { pendingRemoval != nil },
-                set: { if !$0 { pendingRemoval = nil } }
-            ),
-            presenting: pendingRemoval
-        ) { app in
-            Button(L("移入废纸篓"), role: .destructive) {
-                Task { await model.uninstall(app) }
-                pendingRemoval = nil
+        .sheet(item: $presentedSheet) { sheet in
+            switch sheet {
+            case .detail(let app):
+                AppDetailSheet(
+                    app: app,
+                    onClose: { presentedSheet = nil },
+                    onUninstall: { presentedSheet = .remove(app) },
+                    onForget: {
+                        presentedSheet = nil
+                        Task { await model.forgetReceipts(app) }
+                    }
+                )
+                .id(model.languageEpoch)
+            case .remove(let app):
+                removalConfirmation(app)
             }
-            Button(L("取消"), role: .cancel) { pendingRemoval = nil }
-        } message: { app in
-            Text(L("应用包与 \(app.leftovers.count) 项残留将移入废纸篓（\(app.sizeLabel) + \(app.leftoversLabel)），可在废纸篓恢复。"))
-            Text(verbatim: ([app.path] + app.leftovers.map(\.path)).joined(separator: "\n"))
         }
+    }
+
+    private func removalConfirmation(_ app: AppItem) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(L("卸载确认标题"))
+                .font(.headline)
+            Text(L("应用包与 \(app.leftovers.count) 项残留将移入废纸篓（\(app.sizeLabel) + \(app.leftoversLabel)），可在废纸篓恢复。"))
+                .foregroundStyle(.secondary)
+            ScrollView {
+                Text(verbatim: ([app.path] + app.leftovers.map(\.path)).joined(separator: "\n"))
+                    .font(.system(.caption, design: .monospaced))
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(height: 112)
+            HStack {
+                Spacer()
+                Button(L("取消"), role: .cancel) { presentedSheet = nil }
+                    .cleanXButtonStyle(GhostButtonStyle())
+                    .keyboardShortcut(.cancelAction)
+                Button(L("移入废纸篓"), role: .destructive) {
+                    presentedSheet = nil
+                    Task { await model.uninstall(app) }
+                }
+                .cleanXButtonStyle(PrimaryButtonStyle(tint: Theme.danger))
+            }
+        }
+        .padding(22)
+        .frame(width: 480)
     }
 
     private var appStats: some View {
@@ -148,8 +170,8 @@ struct AppsView: View {
                 ForEach(model.filteredApps) { app in
                     AppRow(
                         app: app,
-                        onInspect: { detailApp = app },
-                        onRemove: { pendingRemoval = app },
+                        onInspect: { presentedSheet = .detail(app) },
+                        onRemove: { presentedSheet = .remove(app) },
                         onForget: { Task { await model.forgetReceipts(app) } }
                     )
                     if app.id != model.filteredApps.last?.id {
@@ -219,7 +241,7 @@ struct AppRow: View {
                             .font(.system(size: 9.5, weight: .medium))
                             .foregroundStyle(Theme.warn)
                     }
-                    .buttonStyle(.plain)
+                    .cleanXButtonStyle()
                     .help(L("查看残留文件"))
                 }
                 Text(app.sizeLabel)

@@ -63,13 +63,13 @@ struct MenuBarPanel: View {
             } label: {
                 Label(L("打开 CleanX"), systemImage: "macwindow")
             }
-            .buttonStyle(MenuRowStyle())
+            .cleanXButtonStyle(MenuRowStyle())
             Button {
                 Task { await model.scanNow() }
             } label: {
                 Label(model.isScanning ? L("扫描中…") : L("快速扫描"), systemImage: "wand.and.stars")
             }
-            .buttonStyle(MenuRowStyle(prominent: true))
+            .cleanXButtonStyle(MenuRowStyle(prominent: true))
             .disabled(model.isScanning)
             Divider()
             Button {
@@ -77,7 +77,7 @@ struct MenuBarPanel: View {
             } label: {
                 Label(L("退出 CleanX"), systemImage: "power")
             }
-            .buttonStyle(PlainMenuRowStyle())
+            .cleanXButtonStyle(PlainMenuRowStyle())
         }
         .padding(14)
         .frame(width: 300)

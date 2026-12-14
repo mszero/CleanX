@@ -174,6 +174,18 @@ struct RiskPill: View {
     }
 }
 
+extension View {
+    func cleanXButtonStyle() -> some View {
+        buttonStyle(.plain)
+            .focusEffectDisabled()
+    }
+
+    func cleanXButtonStyle(_ style: some ButtonStyle) -> some View {
+        buttonStyle(style)
+            .focusEffectDisabled()
+    }
+}
+
 struct GhostButtonStyle: ButtonStyle {
     var tint: Color = Theme.accent
 
@@ -320,6 +332,6 @@ struct PlainRowButton: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
-        .buttonStyle(.plain)
+        .cleanXButtonStyle()
     }
 }

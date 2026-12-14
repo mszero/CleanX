@@ -43,7 +43,7 @@ struct IntegrationsView: View {
                         } label: {
                             Image(systemName: "xmark.circle.fill")
                         }
-                        .buttonStyle(.plain)
+                        .cleanXButtonStyle()
                         .foregroundStyle(.tertiary)
                     }
                     .padding(11)
@@ -109,7 +109,7 @@ struct IntegrationsView: View {
                 Button(SkillInstaller.isInstalled ? L("重新安装") : L("安装")) {
                     model.installSkill()
                 }
-                .buttonStyle(GhostButtonStyle(tint: Theme.ai))
+                .cleanXButtonStyle(GhostButtonStyle(tint: Theme.ai))
             }
         }
     }
@@ -136,7 +136,7 @@ struct IntegrationsView: View {
                     } label: {
                         Label(L("扫描重复"), systemImage: "magnifyingglass")
                     }
-                    .buttonStyle(GhostButtonStyle(tint: Theme.ai))
+                    .cleanXButtonStyle(GhostButtonStyle(tint: Theme.ai))
                     .disabled(model.dedupRunning)
                 }
 
@@ -176,7 +176,7 @@ struct IntegrationsView: View {
                         Button(L("执行无损合并")) {
                             Task { await model.deduplicateModels() }
                         }
-                        .buttonStyle(PrimaryButtonStyle(tint: Theme.ai))
+                        .cleanXButtonStyle(PrimaryButtonStyle(tint: Theme.ai))
                         .disabled(model.dedupRunning)
                     }
                 } else {
@@ -220,10 +220,12 @@ struct IntegrationsView: View {
                                         URL(fileURLWithPath: entry.backupPath)
                                     ])
                                 }
+                                .cleanXButtonStyle(GhostButtonStyle())
                             }
                             Button(L("关闭记录")) {
                                 model.dismissDedupRecovery(entry.id)
                             }
+                            .cleanXButtonStyle(GhostButtonStyle())
                         }
                     }
                     .font(.caption)
@@ -254,7 +256,7 @@ struct IntegrationsView: View {
                     } label: {
                         Label(L("刷新"), systemImage: "arrow.clockwise")
                     }
-                    .buttonStyle(.plain)
+                    .cleanXButtonStyle()
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 }
@@ -307,7 +309,7 @@ struct IntegrationsView: View {
                     } label: {
                         Label(L("检测"), systemImage: "arrow.clockwise")
                     }
-                    .buttonStyle(.plain)
+                    .cleanXButtonStyle()
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 }
@@ -388,13 +390,13 @@ struct AgentCard: View {
                 Button(status == .installed ? L("重新写入") : L("一键接入")) {
                     model.installAgent(agent)
                 }
-                .buttonStyle(GhostButtonStyle(tint: agentTint))
+                .cleanXButtonStyle(GhostButtonStyle(tint: agentTint))
                 .controlSize(.small)
                 if status == .installed {
                     Button(L("移除")) {
                         model.uninstallAgent(agent)
                     }
-                    .buttonStyle(.plain)
+                    .cleanXButtonStyle()
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                 }

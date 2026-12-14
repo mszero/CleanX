@@ -103,7 +103,7 @@ struct TopBar: View {
                 ScanScopePicker()
                 if model.canCancelScan {
                     Button(L("取消扫描")) { model.cancelScan() }
-                        .buttonStyle(GhostButtonStyle(tint: Theme.accent))
+                        .cleanXButtonStyle(GhostButtonStyle(tint: Theme.accent))
                 }
                 Button {
                     Task { await model.scanNow() }
@@ -123,7 +123,7 @@ struct TopBar: View {
                     }
                     .frame(minWidth: 92)
                 }
-                .buttonStyle(PrimaryButtonStyle(tint: Theme.accent))
+                .cleanXButtonStyle(PrimaryButtonStyle(tint: Theme.accent))
                 .disabled(model.isScanning || model.isCleaning)
             }
             .padding(.horizontal, 22)
@@ -222,7 +222,7 @@ struct SidebarRow: View {
             )
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .cleanXButtonStyle()
         .onHover { hovering = $0 }
     }
 }
@@ -289,7 +289,7 @@ struct ScanScopePicker: View {
                         )
                         .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                 }
-                .buttonStyle(.plain)
+                .cleanXButtonStyle()
                 .focusable(false)
             }
         }
@@ -358,7 +358,7 @@ struct StatusBar: View {
                         .font(.system(size: 10.5))
                         .foregroundStyle(.secondary)
                 }
-                .buttonStyle(.plain)
+                .cleanXButtonStyle()
             }
             if model.selectedBytes > 0 {
                 Text(L("已选 \(model.selectedLabel)"))
@@ -374,7 +374,7 @@ struct StatusBar: View {
                         .frame(height: 24)
                         .background(Theme.safe, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                 }
-                .buttonStyle(.plain)
+                .cleanXButtonStyle()
                 .disabled(model.isCleaning)
             }
             LanguageBarControl()
@@ -403,7 +403,7 @@ struct ErrorBanner: View {
                 Image(systemName: "xmark.circle.fill")
                     .font(.system(size: 11))
             }
-            .buttonStyle(.plain)
+            .cleanXButtonStyle()
             .foregroundStyle(.secondary)
         }
         .padding(.horizontal, 22)
@@ -458,7 +458,7 @@ struct StartupSection: View {
                     } label: {
                         Label(model.appsLoading ? L("读取中…") : L("读取启动项"), systemImage: "arrow.clockwise")
                     }
-                    .buttonStyle(GhostButtonStyle(tint: Theme.warn))
+                    .cleanXButtonStyle(GhostButtonStyle(tint: Theme.warn))
                     .controlSize(.small)
                     .disabled(model.appsLoading)
                 } else if model.filteredStartupItems.isEmpty {

@@ -176,7 +176,7 @@ struct DiskPulseView: View {
                     .frame(width: 26, height: 26)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .cleanXButtonStyle()
             .foregroundStyle(.secondary)
             .help(L("刷新磁盘信息"))
         }

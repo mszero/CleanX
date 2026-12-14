@@ -148,16 +148,16 @@ struct AppDetailSheet: View {
                 Spacer()
                 if !app.receiptIds.isEmpty {
                     Button(L("移除 pkg 收据")) { onForget() }
-                        .buttonStyle(GhostButtonStyle(tint: Theme.ai))
+                        .cleanXButtonStyle(GhostButtonStyle(tint: Theme.ai))
                 }
                 Button(L("在 Finder 显示")) { reveal(app.path) }
-                    .buttonStyle(GhostButtonStyle())
+                    .cleanXButtonStyle(GhostButtonStyle())
                 Button(L("取消"), action: onClose)
-                    .buttonStyle(GhostButtonStyle())
+                    .cleanXButtonStyle(GhostButtonStyle())
                 Button(app.running ? L("请先退出应用") : L("卸载")) {
                     onUninstall()
                 }
-                .buttonStyle(PrimaryButtonStyle(tint: Theme.danger))
+                .cleanXButtonStyle(PrimaryButtonStyle(tint: Theme.danger))
                 .disabled(app.running)
             }
         }
@@ -183,7 +183,7 @@ struct AppDetailSheet: View {
             Image(systemName: "arrow.up.forward.app")
                 .font(.system(size: 9))
         }
-        .buttonStyle(.plain)
+        .cleanXButtonStyle()
         .foregroundStyle(.tertiary)
         .help(L("在 Finder 中显示"))
     }

@@ -96,14 +96,14 @@ struct AutomationView: View {
                     } label: {
                         Label(L("预览"), systemImage: "eye")
                     }
-                    .buttonStyle(GhostButtonStyle())
+                    .cleanXButtonStyle(GhostButtonStyle())
                     .disabled(model.autoRunning)
                     Button {
                         Task { await model.runAutoClean() }
                     } label: {
                         Label(L("执行"), systemImage: "play.fill")
                     }
-                    .buttonStyle(PrimaryButtonStyle(tint: Theme.safe))
+                    .cleanXButtonStyle(PrimaryButtonStyle(tint: Theme.safe))
                     .disabled(model.autoRunning)
                 }
 

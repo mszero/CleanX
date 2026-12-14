@@ -115,7 +115,7 @@ struct SearchField: View {
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                 }
-                .buttonStyle(.plain)
+                .cleanXButtonStyle()
                 .foregroundStyle(.tertiary)
             }
         }
@@ -162,7 +162,7 @@ struct CategorySection: View {
                     Button(L("全选 / 取消")) {
                         model.selectAll(in: category)
                     }
-                    .buttonStyle(GhostButtonStyle(tint: category.tint))
+                    .cleanXButtonStyle(GhostButtonStyle(tint: category.tint))
                     .controlSize(.small)
                 }
                 GeometryReader { proxy in
@@ -206,7 +206,7 @@ struct ItemRow: View {
             } label: {
                 Checkbox(isOn: model.isSelected(item), tint: tint)
             }
-            .buttonStyle(.plain)
+            .cleanXButtonStyle()
 
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
@@ -256,7 +256,7 @@ struct ItemRow: View {
                         .frame(width: 24, height: 24)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .cleanXButtonStyle()
                 .foregroundStyle(.secondary)
                 .help(L("在 Finder 中显示"))
             }
@@ -288,7 +288,7 @@ struct RootsCard: View {
                     } label: {
                         Label(L("添加"), systemImage: "plus")
                     }
-                    .buttonStyle(GhostButtonStyle())
+                    .cleanXButtonStyle(GhostButtonStyle())
                     .controlSize(.small)
                 }
                 Text(L("默认扫描 ~/Projects、~/Code、~/dev 等目录，可追加其他代码根目录。"))
@@ -343,7 +343,7 @@ struct FlowChips: View {
                             .font(.system(size: 9))
                             .foregroundStyle(.tertiary)
                     }
-                    .buttonStyle(.plain)
+                    .cleanXButtonStyle()
                 }
                 .padding(.horizontal, 9)
                 .padding(.vertical, 6)
@@ -408,7 +408,7 @@ struct ScanDiffCard: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .cleanXButtonStyle()
 
             if expanded {
                 if diff.isEmpty {

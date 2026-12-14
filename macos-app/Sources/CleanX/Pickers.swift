@@ -65,7 +65,7 @@ struct SegmentedChoice<Value: Hashable>: View {
                         )
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .cleanXButtonStyle()
             }
         }
         .padding(2)
