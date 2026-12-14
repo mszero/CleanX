@@ -318,9 +318,15 @@ fn scan_projects(ctx: &mut ScanContext, roots: &[PathBuf]) {
         .filter_map(|raw| regex::Regex::new(raw).ok())
         .collect();
 
+    use rayon::prelude::*;
+
     let home_real = ctx.home.canonicalize().unwrap_or_else(|_| ctx.home.clone());
     for root in roots {
-        let walker = walkdir::WalkDir::new(root).max_depth(8).follow_links(false);
+        let walker = jwalk::WalkDir::new(root)
+            .max_depth(8)
+            .skip_hidden(false)
+            .follow_links(false)
+            .parallelism(crate::pool::parallelism());
 
         let mut project_roots: HashSet<PathBuf> = HashSet::new();
         for entry in walker.into_iter().flatten() {
@@ -335,6 +341,7 @@ fn scan_projects(ctx: &mut ScanContext, roots: &[PathBuf]) {
             }
         }
 
+        let mut candidates = Vec::new();
         for project in project_roots {
             // Regex targets describe a naming convention rather than a fixed name,
             // so the real directory entries must be read instead of iterating the
@@ -391,45 +398,65 @@ fn scan_projects(ctx: &mut ScanContext, roots: &[PathBuf]) {
                     ));
                     continue;
                 }
-                let (size, reused) = match &ctx.dirty {
-                    Some(dirty) if dirty.contains_ancestor_of(&candidate) => {
-                        (crate::size::dir_size(&candidate), false)
-                    }
-                    _ => crate::size::dir_size_indexed(&ctx.index, &candidate),
-                };
-                if reused {
-                    ctx.reused += 1;
-                }
-                if size == 0 {
-                    continue;
-                }
-                let age = dir_age_in_days(&candidate).unwrap_or(0);
-                let copy_state = (target.ecosystem == "Workspace copy").then(|| {
-                    match crate::workspace::inspect(real.as_deref().unwrap_or(&candidate), &project)
-                    {
-                        Ok((state, signature)) => {
-                            ctx.workspace_signatures
-                                .insert(candidate.display().to_string(), signature);
-                            state
-                        }
-                        Err(_) => crate::workspace::CopyState::Unknown,
-                    }
-                    .as_str()
-                    .to_string()
-                });
-                ctx.push(project_item(ProjectArtifact {
-                    project: &project,
-                    candidate: &candidate,
-                    artifact,
-                    risk: target.risk_level,
-                    ecosystem: &target.ecosystem,
-                    size_bytes: size,
-                    age_days: age,
-                    stale_days: ctx.ruleset.project_purge_rules.stale_threshold_days,
-                    manual_only: target.manual_only,
-                    copy_state,
-                }));
+                candidates.push((
+                    project.clone(),
+                    artifact.clone(),
+                    candidate,
+                    real,
+                    target.clone(),
+                ));
             }
+        }
+
+        // Directory discovery has finished. Recount independent artifacts on the
+        // bounded I/O pool while retaining the streaming walk within each tree.
+        let measured: Vec<_> = crate::pool::rayon_pool().install(|| {
+            candidates
+                .into_par_iter()
+                .map(|entry| {
+                    let candidate = &entry.2;
+                    let (size, reused) = match &ctx.dirty {
+                        Some(dirty) if dirty.contains_ancestor_of(candidate) => {
+                            (crate::size::dir_size(candidate), false)
+                        }
+                        _ => crate::size::dir_size_indexed(&ctx.index, candidate),
+                    };
+                    (entry, size, reused)
+                })
+                .collect()
+        });
+        for ((project, artifact, candidate, real, target), size, reused) in measured {
+            if reused {
+                ctx.reused += 1;
+            }
+            if size == 0 {
+                continue;
+            }
+            let age = dir_age_in_days(&candidate).unwrap_or(0);
+            let copy_state = (target.ecosystem == "Workspace copy").then(|| {
+                match crate::workspace::inspect(real.as_deref().unwrap_or(&candidate), &project) {
+                    Ok((state, signature)) => {
+                        ctx.workspace_signatures
+                            .insert(candidate.display().to_string(), signature);
+                        state
+                    }
+                    Err(_) => crate::workspace::CopyState::Unknown,
+                }
+                .as_str()
+                .to_string()
+            });
+            ctx.push(project_item(ProjectArtifact {
+                project: &project,
+                candidate: &candidate,
+                artifact: &artifact,
+                risk: target.risk_level,
+                ecosystem: &target.ecosystem,
+                size_bytes: size,
+                age_days: age,
+                stale_days: ctx.ruleset.project_purge_rules.stale_threshold_days,
+                manual_only: target.manual_only,
+                copy_state,
+            }));
         }
     }
 }
