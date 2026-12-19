@@ -177,11 +177,13 @@ struct RiskPill: View {
 extension View {
     func cleanXButtonStyle() -> some View {
         buttonStyle(.plain)
+            .focusable(false)
             .focusEffectDisabled()
     }
 
     func cleanXButtonStyle(_ style: some ButtonStyle) -> some View {
         buttonStyle(style)
+            .focusable(false)
             .focusEffectDisabled()
     }
 }

@@ -290,7 +290,6 @@ struct ScanScopePicker: View {
                         .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                 }
                 .cleanXButtonStyle()
-                .focusable(false)
             }
         }
         .padding(2)
