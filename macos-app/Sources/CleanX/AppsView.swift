@@ -52,8 +52,8 @@ struct AppsView: View {
             }
             .padding(22)
         }
-        .task {
-            await model.loadApps()
+        .onAppear {
+            Task { await model.loadApps() }
         }
         .sheet(item: $presentedSheet) { sheet in
             switch sheet {

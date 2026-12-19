@@ -326,34 +326,40 @@ final class CleanXViewModel {
     func loadStorage() async {
         guard !storageLoading else { return }
         storageLoading = true
+        defer { storageLoading = false }
         do {
             storage = try await EngineBridge.storage()
+        } catch is CancellationError {
+            return
         } catch {
             errorMessage = error.localizedDescription
         }
-        storageLoading = false
     }
 
     func loadUsage() async {
         guard !usageLoading else { return }
         usageLoading = true
+        defer { usageLoading = false }
         do {
             usage = try await EngineBridge.usage()
+        } catch is CancellationError {
+            return
         } catch {
             errorMessage = error.localizedDescription
         }
-        usageLoading = false
     }
 
     func loadApps() async {
         guard !appsLoading else { return }
         appsLoading = true
+        defer { appsLoading = false }
         do {
             appsReport = try await EngineBridge.apps()
+        } catch is CancellationError {
+            return
         } catch {
             errorMessage = error.localizedDescription
         }
-        appsLoading = false
     }
 
     func uninstall(_ app: AppItem) async {
@@ -510,6 +516,8 @@ final class CleanXViewModel {
     func refreshAudit() async {
         do {
             auditEntries = try await EngineBridge.audit(limit: 40)
+        } catch is CancellationError {
+            return
         } catch {
             auditEntries = []
         }
@@ -518,6 +526,8 @@ final class CleanXViewModel {
     func refreshDoctor() async {
         do {
             doctorReport = try await EngineBridge.doctor()
+        } catch is CancellationError {
+            return
         } catch {
             doctorReport = error.localizedDescription
         }

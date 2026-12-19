@@ -38,9 +38,11 @@ struct StorageView: View {
             }
             .padding(22)
         }
-        .task {
-            await model.loadStorage()
-            await model.loadUsage()
+        .onAppear {
+            Task {
+                await model.loadStorage()
+                await model.loadUsage()
+            }
         }
     }
 }
