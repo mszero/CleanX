@@ -24,7 +24,44 @@ pub struct ScanRequest {
     pub roots: Vec<PathBuf>,
 }
 
+/// Aggregate-only updates. Never expose a partial session or an actionable ID.
+#[derive(Default, serde::Serialize)]
+pub struct ScanProgress {
+    pub phase: &'static str,
+    pub count: usize,
+    pub dev_bytes: u64,
+    pub ai_bytes: u64,
+    pub project_bytes: u64,
+}
+
+struct ProgressSink {
+    snapshot: ScanProgress,
+    notify: fn(&ScanProgress),
+    last: std::time::Instant,
+}
+
+impl ProgressSink {
+    fn emit(&mut self) {
+        (self.notify)(&self.snapshot);
+        self.last = std::time::Instant::now();
+    }
+
+    fn add(&mut self, item: &CleanableItem) {
+        let total = match item.category {
+            Category::DevTools => &mut self.snapshot.dev_bytes,
+            Category::Ai => &mut self.snapshot.ai_bytes,
+            Category::Projects => &mut self.snapshot.project_bytes,
+        };
+        *total += item.size_bytes;
+        self.snapshot.count += 1;
+        if self.snapshot.count == 1 || self.last.elapsed().as_millis() >= 200 {
+            self.emit();
+        }
+    }
+}
+
 struct ScanContext {
+    progress: Option<ProgressSink>,
     home: PathBuf,
     ruleset: Ruleset,
     report: ScanReport,
@@ -42,6 +79,7 @@ impl ScanContext {
         let index = crate::size_cache::SizeIndex::fresh_scan(&home);
         let settings = crate::settings::Settings::load(&home).ok();
         ScanContext {
+            progress: None,
             home,
             ruleset,
             report: ScanReport::empty(scope),
@@ -69,7 +107,17 @@ impl ScanContext {
             }
             _ => return,
         }
+        if let Some(progress) = &mut self.progress {
+            progress.add(&item);
+        }
         self.report.items.push(item);
+    }
+
+    fn phase(&mut self, phase: &'static str) {
+        if let Some(progress) = &mut self.progress {
+            progress.snapshot.phase = phase;
+            progress.emit();
+        }
     }
 
     fn warn(&mut self, warning: String) {
@@ -94,15 +142,32 @@ pub fn run_scan_with_watch(
     extra_roots: &[PathBuf],
     dirty: Option<std::sync::Arc<crate::watch::DirtySet>>,
 ) -> Result<ScanReport> {
+    scan_with_progress(home, scope, extra_roots, dirty, None)
+}
+
+pub fn scan_with_progress(
+    home: &Path,
+    scope: Scope,
+    extra_roots: &[PathBuf],
+    dirty: Option<std::sync::Arc<crate::watch::DirtySet>>,
+    notify: Option<fn(&ScanProgress)>,
+) -> Result<ScanReport> {
     let ruleset = Ruleset::embedded().context("内置规则表损坏，已停止扫描")?;
     let mut ctx = ScanContext::new(home.to_path_buf(), ruleset, scope);
     ctx.dirty = dirty;
+    ctx.progress = notify.map(|notify| ProgressSink {
+        snapshot: ScanProgress::default(),
+        notify,
+        last: std::time::Instant::now(),
+    });
 
     if scope.includes_global() {
+        ctx.phase("global");
         scan_global_rules(&mut ctx);
     }
 
     if scope.includes_projects() {
+        ctx.phase("projects");
         let roots = collect_scan_roots(&ctx.ruleset.project_purge_rules, home, extra_roots);
         for root in &roots {
             ctx.report.roots.push(root.display().to_string());
@@ -114,6 +179,7 @@ pub fn run_scan_with_watch(
         }
     }
 
+    ctx.phase("finalizing");
     let mut report = ctx.report;
     report.session_id = Uuid::new_v4().to_string();
     report.scanned_at = now_rfc3339();

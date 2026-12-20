@@ -15,7 +15,22 @@ pub fn scan(scope: cleanx_core::Scope, roots: &[std::path::PathBuf]) -> Result<S
             effective.extend(settings.scan_roots.iter().map(std::path::PathBuf::from));
         }
     }
-    run_full_scan(scope, &effective)
+    // The bundled GUI opts in. stdout stays a single, backwards-compatible report.
+    let progress = std::env::var("CLEANX_SCAN_PROGRESS").as_deref() == Ok("1");
+    cleanx_core::scanner::scan_with_progress(
+        &home,
+        scope,
+        &effective,
+        None,
+        if progress { Some(emit_progress) } else { None },
+    )
+}
+
+fn emit_progress(snapshot: &cleanx_core::scanner::ScanProgress) {
+    use std::io::Write;
+    if let Ok(line) = serde_json::to_string(snapshot) {
+        let _ = writeln!(std::io::stderr().lock(), "CLEANX_PROGRESS {line}");
+    }
 }
 
 pub fn trash(session_id: &str, ids: &[String]) -> Result<TrashResult> {

@@ -46,7 +46,20 @@ struct AutoCleanCandidate: Decodable, Identifiable {
     let ageDays: UInt32?
 }
 
+struct ScanProgress: Decodable, Sendable {
+    enum Phase: String, Decodable { case global, projects, finalizing }
+    let phase: Phase
+    let count: Int
+    let devBytes: UInt64
+    let aiBytes: UInt64
+    let projectBytes: UInt64
+    var totals: [ItemCategory: UInt64] {
+        [.devTools: devBytes, .ai: aiBytes, .projects: projectBytes]
+    }
+}
+
 struct EngineBridge {
+    typealias ProgressHandler = @Sendable (ScanProgress) -> Void
     static var version: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.9.0"
     }
@@ -93,7 +106,7 @@ struct EngineBridge {
         resolveBinary() != nil
     }
 
-    static func run(_ arguments: [String]) async throws -> Data {
+    static func run(_ arguments: [String], progress: ProgressHandler? = nil) async throws -> Data {
         guard let binary = resolveBinary() else { throw EngineError.binaryMissing }
         let timeout: Duration
         switch arguments.first {
@@ -102,7 +115,7 @@ struct EngineBridge {
             timeout = .seconds(30 * 60)
         default: timeout = .seconds(120)
         }
-        return try await run(binary: binary, arguments: arguments, timeout: timeout)
+        return try await run(binary: binary, arguments: arguments, timeout: timeout, progress: progress)
     }
 
     private static let cliQueue = DispatchQueue(
@@ -129,7 +142,8 @@ struct EngineBridge {
 
     static func run(
         binary: URL, arguments: [String], timeout: Duration,
-        stdoutLimit: Int = 64 * 1024 * 1024, stderrLimit: Int = 4 * 1024 * 1024
+        stdoutLimit: Int = 64 * 1024 * 1024, stderrLimit: Int = 4 * 1024 * 1024,
+        progress: ProgressHandler? = nil
     ) async throws -> Data {
         let cancellation = Cancellation()
         return try await withTaskCancellationHandler {
@@ -143,7 +157,7 @@ struct EngineBridge {
                         try cancellation.check()
                         return try execute(
                             binary: binary, arguments: arguments, timeout: timeout,
-                            cancellation: cancellation, limits: [stdoutLimit, stderrLimit]
+                            cancellation: cancellation, limits: [stdoutLimit, stderrLimit], progress: progress
                         )
                     })
                 }
@@ -155,7 +169,7 @@ struct EngineBridge {
 
     private static func execute(
         binary: URL, arguments: [String], timeout: Duration,
-        cancellation: Cancellation, limits: [Int]
+        cancellation: Cancellation, limits: [Int], progress: ProgressHandler?
     ) throws -> Data {
         let process = Process()
         process.executableURL = binary
@@ -163,6 +177,7 @@ struct EngineBridge {
 
         var environment = ProcessInfo.processInfo.environment
         environment["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:\(environment["PATH"] ?? "")"
+        environment["CLEANX_SCAN_PROGRESS"] = progress == nil ? nil : "1"
         process.environment = environment
 
         let stdout = Pipe()
@@ -203,6 +218,8 @@ struct EngineBridge {
 
         let deadline = ContinuousClock.now + timeout
         var buffers = [Data(), Data()]
+        var lineStart = 0
+        let prefix = Data("CLEANX_PROGRESS ".utf8)
         var chunk = [UInt8](repeating: 0, count: 64 * 1024)
         while true {
             try cancellation.check()
@@ -226,7 +243,20 @@ struct EngineBridge {
                     guard count <= limits[index] - buffers[index].count else {
                         throw EngineError.outputLimitExceeded
                     }
+                    let start = buffers[index].count
                     buffers[index].append(contentsOf: chunk.prefix(count))
+                    // Process only newly appended stderr bytes. A line may span
+                    // multiple pipe reads. Keep the original output budget intact.
+                    if index == 1, let progress {
+                        for offset in start..<buffers[1].count where buffers[1][offset] == 10 {
+                            let line = buffers[1][lineStart..<offset]
+                            lineStart = offset + 1
+                            if line.starts(with: prefix),
+                               let value = try? JSONDecoder.engine.decode(ScanProgress.self, from: line.dropFirst(prefix.count)) {
+                                progress(value)
+                            }
+                        }
+                    }
                 } else if errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR {
                     throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
                 }
@@ -234,7 +264,10 @@ struct EngineBridge {
         }
 
         if process.terminationStatus != 0 {
-            let message = String(data: buffers[1], encoding: .utf8) ?? ""
+            let message = String(decoding: buffers[1], as: UTF8.self)
+                .split(separator: "\n")
+                .filter { !$0.hasPrefix("CLEANX_PROGRESS ") }
+                .joined(separator: "\n")
             throw EngineError.commandFailed(
                 message.isEmpty ? L("清理引擎退出码 \(process.terminationStatus)") : message
             )
@@ -250,13 +283,13 @@ struct EngineBridge {
         }
     }
 
-    static func scan(scope: ScanScope, roots: [String]) async throws -> ScanReport {
+    static func scan(scope: ScanScope, roots: [String], progress: ProgressHandler? = nil) async throws -> ScanReport {
         var arguments = ["scan", "--scope", scope.rawValue, "--json"]
         for root in roots where !root.isEmpty {
             arguments.append("--root")
             arguments.append(root)
         }
-        let data = try await run(arguments)
+        let data = try await run(arguments, progress: progress)
         return try decode(ScanReport.self, from: data)
     }
 
