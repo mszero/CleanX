@@ -15,7 +15,7 @@ struct IntegrationsView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
+            LazyVStack(alignment: .leading, spacing: 22) {
                 FrameHeader(
                     eyebrow: "AI Integrations",
                     title: L("AI 集成")

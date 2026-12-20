@@ -673,7 +673,7 @@ struct UsageDetailSection: View {
                         .foregroundStyle(.tertiary)
                 }
                 Spacer()
-                Text(ByteFormat.string(detail.totalBytes))
+                Text(ByteFormat.string(detail.totalBytes)).animatedMetric(detail.totalBytes)
                     .font(.system(size: 16, weight: .bold, design: .rounded))
                     .monospacedDigit()
             }
@@ -779,7 +779,7 @@ struct UsagePathRow: View {
             .foregroundStyle(.secondary)
             .opacity(hovering ? 1 : 0)
             if model.detailPath != CleanXViewModel.personalFolders {
-                StorageTrashButton(entry: entry, pending: model.usageDetailLoading)
+                StorageTrashButton(entry: entry, pending: model.usageDetailLoading || model.detailTime?.state != .complete)
             }
         }
         .padding(.horizontal, 8)
@@ -1095,13 +1095,12 @@ private struct StorageTrashButton: View {
     var pending = false
 
     var body: some View {
-        if let identity = entry.identity, identity.uid == getuid(),
+        if !pending, let identity = entry.identity, identity.uid == getuid(),
            let target = StorageEntryVisibility.ordinaryPath(
                entry.path, home: model.analyzer.home,
                allowVolumes: model.settings?.allowRemovableVolumes == true
            ) {
-            let info = pending && entry.directory == true ? L("目录大小仍在统计") : entry.sizeLabel
-            SingleTrashButton(path: target, detail: info) {
+            SingleTrashButton(path: target, detail: entry.sizeLabel) {
                 await model.moveStorageItem(path: target, identity: identity)
             }
         }

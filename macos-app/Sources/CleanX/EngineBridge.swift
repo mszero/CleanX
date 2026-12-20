@@ -232,7 +232,7 @@ struct EngineBridge {
                 usleep(2_000)
                 continue
             }
-            let ready = poll(&channels, nfds_t(channels.count), running ? 100 : 0)
+            let ready = poll(&channels, nfds_t(channels.count), running ? (progress == nil ? 100 : 20) : 0)
             if ready < 0 {
                 if errno == EINTR { continue }
                 throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)

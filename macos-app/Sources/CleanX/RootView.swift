@@ -421,7 +421,8 @@ struct StatusBar: View {
             Circle()
                 .fill(model.isScanning || model.isCleaning ? Theme.warn : Theme.safe)
                 .frame(width: 6, height: 6)
-            Text(model.statusLine)
+            Text(model.report != nil && model.report?.scope != model.scope && !model.isScanning
+                 ? L("扫描范围已改变，请重新扫描") : model.statusLine)
                 .font(.system(size: 10.5))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
@@ -441,7 +442,7 @@ struct StatusBar: View {
                         .foregroundStyle(.secondary)
                 }
                 .cleanXButtonStyle()
-                .disabled(model.isScanning || model.isCleaning)
+                .disabled(!model.canUseScan)
             }
             if !selected.isEmpty {
                 Text(L("已选 %ld 项 · %@", selected.count, ByteFormat.string(selected.byteTotal)))
@@ -458,7 +459,7 @@ struct StatusBar: View {
                         .background(Theme.safe, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                 }
                 .cleanXButtonStyle()
-                .disabled(model.isCleaning || model.isScanning || model.autoRunning)
+                .disabled(!model.canUseScan)
             }
             if model.selectedIds.count > selected.count {
                 Button(L("查看全部已选 %ld 项", model.selectedIds.count)) {
@@ -499,6 +500,7 @@ struct StatusBar: View {
                         preview = nil
                         Task { await model.cleanReviewed(batch.items, session: batch.id) }
                     }.cleanXButtonStyle(PrimaryButtonStyle(tint: Theme.danger))
+                    .disabled(!model.canUseScan)
                 }
             }.padding(20).frame(width: 560)
         }
@@ -589,7 +591,7 @@ struct StartupSection: View {
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(startupItems) { item in
-                        StartupRow(item: item).disabled(model.startupLoading)
+                        StartupRow(item: item).disabled(model.startupLoading || model.startupTime?.state != .complete)
                         if item.id != startupItems.last?.id {
                             Divider().padding(.leading, 32)
                         }
@@ -597,6 +599,6 @@ struct StartupSection: View {
                 }
             }
         }
-        .task { await model.loadStartups(force: false) }
+        .onAppear { Task { await model.loadStartups(force: false) } }
     }
 }

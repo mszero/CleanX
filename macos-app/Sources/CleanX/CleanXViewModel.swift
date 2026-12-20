@@ -40,6 +40,10 @@ final class CleanXViewModel {
     private(set) var engineReady: Bool?
     private(set) var scanProgress: ScanProgress?
     var canStartScan: Bool { !isPreparing && !isScanning && !isCleaning && !autoRunning && !dedupRunning }
+    var canUseScan: Bool {
+        canStartScan && hasSession && smartTime?.state == .complete && report?.scope == scope
+    }
+    private(set) var isCancelling = false
 
     func startOnce(checkPermissions: () -> Void) {
         guard !didStart else { return }
@@ -211,9 +215,12 @@ final class CleanXViewModel {
 
     private var scanTask: Task<ScanReport, Error>?
 
-    var canCancelScan: Bool { scanTask != nil }
+    var canCancelScan: Bool { scanTask != nil && !isCancelling }
 
     func cancelScan() {
+        guard canCancelScan else { return }
+        isCancelling = true
+        statusLine = L("正在取消…")
         scanTask?.cancel()
     }
 
@@ -240,6 +247,7 @@ final class CleanXViewModel {
         scanTask = task
         defer {
             scanTask = nil
+            isCancelling = false
             scanProgress = nil
             isScanning = false
             timing.finish()
@@ -302,7 +310,7 @@ final class CleanXViewModel {
     }
 
     private func clean(ids: [String]) async {
-        guard let report, !ids.isEmpty, !isCleaning, !isScanning, !autoRunning else { return }
+        guard canUseScan, let report, !ids.isEmpty else { return }
         autoPreview = nil
         isCleaning = true
         errorMessage = nil
@@ -517,7 +525,7 @@ final class CleanXViewModel {
     private var startupsLoadedAt: ContinuousClock.Instant?
 
     func loadStartups(force: Bool = true) async {
-        if !force, let startupsLoadedAt, startupsLoadedAt.duration(to: .now) < .seconds(15) { return }
+        if !force, startupTime?.state == .complete, let startupsLoadedAt, startupsLoadedAt.duration(to: .now) < .seconds(15) { return }
         guard !startupLoading else { return }
         let timing = ScanTime()
         startupTime = timing
@@ -718,7 +726,10 @@ final class CleanXViewModel {
         defer { timing.finish() }
         usageDetailLoading = true
         defer {
-            if detailTime === timing && path == detailPath { usageDetailLoading = false }
+            if detailTime === timing && path == detailPath {
+                if Task.isCancelled { usagePath = nil }
+                usageDetailLoading = false
+            }
         }
         do {
             for preview in [true, false] {
@@ -859,7 +870,7 @@ final class CleanXViewModel {
 
     func copySession() {
         let ids = selectedItems.map(\.id)
-        guard let report, !report.sessionId.isEmpty, !ids.isEmpty, !isScanning, !isCleaning else { return }
+        guard canUseScan, let report, !ids.isEmpty else { return }
         let arguments = EngineBridge.trashArguments(sessionId: report.sessionId, ids: ids)
         let quoted = arguments.map { "'" + $0.replacingOccurrences(of: "'", with: "'\\''") + "'" }
         NSPasteboard.general.clearContents()

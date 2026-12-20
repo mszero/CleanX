@@ -119,6 +119,7 @@ struct ScanActivity: View {
     @Environment(CleanXViewModel.self) private var model
     private var title: String {
         if model.isPreparing { return L("准备中…") }
+        if model.isCancelling { return L("正在取消…") }
         switch model.scanProgress?.phase {
         case .global: return L("正在扫描开发缓存与 AI 残留…")
         case .projects: return L("正在扫描项目目录…")
@@ -386,7 +387,7 @@ struct ItemRow: View {
             SingleTrashButton(path: item.path, detail: item.riskLevel.label + " · " + item.bytesLabel) {
                 await model.cleanOne(item, session: session)
             }
-            .disabled(session.isEmpty)
+            .disabled(!model.canUseScan)
         }
         .padding(.horizontal, 13)
         .padding(.vertical, 9)

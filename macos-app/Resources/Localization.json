@@ -763,6 +763,10 @@
     "en": "Results changed. Scan again and confirm.",
     "zh-Hans": "扫描结果已变化，请重新扫描后确认。"
   },
+  "扫描范围已改变，请重新扫描": {
+    "en": "Scope changed. Scan again to update the results.",
+    "zh-Hans": "扫描范围已改变，请重新扫描"
+  },
   "扫描重复": {
     "en": "Scan duplicates",
     "zh-Hans": "扫描重复"
@@ -1006,6 +1010,10 @@
   "正在分析，统计尚未完成…": {
     "en": "Analysis in progress. Totals are incomplete.",
     "zh-Hans": "正在分析，统计尚未完成…"
+  },
+  "正在取消…": {
+    "en": "Cancelling…",
+    "zh-Hans": "正在取消…"
   },
   "正在扫描…": {
     "en": "Scanning…",
@@ -1258,6 +1266,10 @@
   "系统设置管理": {
     "en": "Managed in System Settings",
     "zh-Hans": "系统设置管理"
+  },
+  "缓存": {
+    "en": "Cached",
+    "zh-Hans": "缓存"
   },
   "缓存与 AI": {
     "en": "Caches & AI",

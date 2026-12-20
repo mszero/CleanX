@@ -394,7 +394,9 @@ struct TimedButtonLabel: View {
             }
             Text(time?.state == .running ? (runningTitle ?? title) : title)
             if let time {
-                if time.state == .running {
+                if time.state == .cached {
+                    Text(L("缓存"))
+                } else if time.state == .running {
                     TimelineView(.periodic(from: .now, by: 0.1)) { _ in
                         Text(time.label).monospacedDigit().frame(minWidth: 46, alignment: .leading)
                     }
@@ -544,7 +546,7 @@ struct ScanButton: View {
         } label: {
             TimedButtonLabel(compact ? L("快速扫描") : L("智能扫描"),
                              systemImage: "wand.and.stars", time: model.smartTime,
-                             runningTitle: L("扫描中"))
+                             runningTitle: model.isCancelling ? L("正在取消…") : L("扫描中"))
                 .font(.system(size: 12.5, weight: .semibold))
                 .frame(minWidth: compact ? nil : 126)
         }
