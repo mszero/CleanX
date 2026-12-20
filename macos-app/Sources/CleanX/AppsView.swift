@@ -106,13 +106,13 @@ struct AppsView: View {
         HStack(spacing: 12) {
             MetricCard(
                 label: L("已安装应用"),
-                value: "\(model.appsReport?.apps.count ?? 0)",
+                value: model.appsReport.map { String($0.apps.count) } ?? "—",
                 detail: nil,
                 symbol: "app.dashed",
                 tint: Theme.accent
             )
             MetricCard(
-                label: L("可回收空间"),
+                label: L("应用与残留占用"),
                 value: appsBytes,
                 detail: nil,
                 symbol: "externaldrive.fill",
@@ -120,14 +120,14 @@ struct AppsView: View {
             )
             MetricCard(
                 label: L("启动项"),
-                value: "\(model.appsReport?.startupItems.count ?? 0)",
+                value: model.appsReport.map { String($0.startupItems.count) } ?? "—",
                 detail: nil,
                 symbol: "play.circle.fill",
                 tint: Theme.ai
             )
             MetricCard(
                 label: L("后台服务"),
-                value: "\(model.appsReport?.backgroundItems.count ?? 0)",
+                value: model.appsReport.map { String($0.backgroundItems.count) } ?? "—",
                 detail: nil,
                 symbol: "gearshape.2.fill",
                 tint: Theme.warn
@@ -136,7 +136,15 @@ struct AppsView: View {
     }
 
     private var appsBytes: String {
-        let bytes = (model.appsReport?.apps ?? []).reduce(UInt64(0)) { $0 + $1.bytes + $1.leftoversBytes }
+        guard let report = model.appsReport else { return "—" }
+        var seen = Set<String>()
+        var bytes: UInt64 = 0
+        for app in report.apps {
+            if seen.insert(app.path).inserted { bytes += app.bytes }
+            for item in app.leftovers where seen.insert(item.path).inserted {
+                bytes += item.bytes
+            }
+        }
         return ByteFormat.string(bytes)
     }
 
@@ -175,10 +183,10 @@ struct AppsView: View {
                                 || $0.path.localizedCaseInsensitiveContains(query)
                         }) { entry in
                             HStack(spacing: 10) {
-                                Image(systemName: "app.fill").foregroundStyle(Theme.accent).frame(width: 24)
+                                Image(systemName: "app.dashed").foregroundStyle(Theme.accent).frame(width: 24)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(entry.name).font(.system(size: 12.5, weight: .medium))
-                                    Text(entry.path).font(.caption.monospaced()).foregroundStyle(.secondary)
+                                    Text(DisplayPath.short(entry.path)).font(.caption.monospaced()).foregroundStyle(.secondary)
                                 }
                                 .lineLimit(1).truncationMode(.middle)
                                 Spacer()
@@ -219,7 +227,7 @@ struct AppRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 10) {
-                Image(systemName: "app.fill")
+                Image(systemName: "app.dashed")
                     .font(.system(size: 15))
                     .foregroundStyle(Theme.accent)
                     .frame(width: 24)
@@ -239,7 +247,7 @@ struct AppRow: View {
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1.5)
                             .background(Color.primary.opacity(0.05), in: Capsule())
-                        if app.running {
+                        if app.isRunning {
                             Text(L("运行中"))
                                 .font(.system(size: 9))
                                 .foregroundStyle(Theme.warn)
@@ -273,6 +281,7 @@ struct AppRow: View {
                         DisplayPath.reveal(app.path)
                     }
                     Button(L("移入废纸篓…"), role: .destructive, action: onRemove)
+                        .disabled(app.isRunning)
                     if !app.receiptIds.isEmpty {
                         Button(L("移除 pkg 收据"), action: onForget)
                     }
@@ -339,7 +348,7 @@ struct StartupRow: View {
                         .font(.system(size: 9))
                         .foregroundStyle(.tertiary)
                 }
-                Text(item.path.isEmpty ? item.description : item.path)
+                Text(item.path.isEmpty ? item.description : DisplayPath.short(item.path))
                     .font(.system(size: 9.5, design: .monospaced))
                     .foregroundStyle(.tertiary)
                     .lineLimit(1)

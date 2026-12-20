@@ -537,7 +537,11 @@ final class CleanXViewModel {
     }
 
     func uninstall(_ app: AppItem) async {
-        guard appsReport != nil else { return }
+        guard !appsLoading, appsReport?.apps.contains(app) == true, !app.isRunning else { return }
+        if let id = app.bundleId, !NSRunningApplication.runningApplications(withBundleIdentifier: id).isEmpty {
+            errorMessage = L("请先退出应用")
+            return
+        }
         do {
             let report = try await EngineBridge.uninstallApps(ids: [app.id])
             removalReport = report

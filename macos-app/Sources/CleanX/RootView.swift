@@ -550,16 +550,17 @@ struct StartupSection: View {
                     .help(L("重新读取"))
                     .disabled(model.startupLoading)
                 }
+                let startupItems = model.filteredStartupItems
                 if model.startupLoading {
                     ProgressView(L("读取中…")).controlSize(.small)
-                } else if model.filteredStartupItems.isEmpty {
+                } else if startupItems.isEmpty {
                     Text(L("暂无匹配项。"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else {
-                    ForEach(model.filteredStartupItems) { item in
+                    ForEach(startupItems) { item in
                         StartupRow(item: item)
-                        if item.id != model.filteredStartupItems.last?.id {
+                        if item.id != startupItems.last?.id {
                             Divider().padding(.leading, 32)
                         }
                     }

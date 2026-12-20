@@ -34,7 +34,7 @@ struct AppDetailSheet: View {
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
                             .background(Color.primary.opacity(0.05), in: Capsule())
-                        if app.running {
+                        if app.isRunning {
                             Text(L("运行中"))
                                 .font(.system(size: 9, weight: .medium))
                                 .foregroundStyle(Theme.warn)
@@ -154,11 +154,11 @@ struct AppDetailSheet: View {
                     .cleanXButtonStyle(GhostButtonStyle())
                 Button(L("取消"), action: onClose)
                     .cleanXButtonStyle(GhostButtonStyle())
-                Button(app.running ? L("请先退出应用") : L("卸载")) {
+                Button(app.isRunning ? L("请先退出应用") : L("卸载")) {
                     onUninstall()
                 }
                 .cleanXButtonStyle(PrimaryButtonStyle(tint: Theme.danger))
-                .disabled(app.running)
+                .disabled(app.isRunning)
             }
         }
         .padding(22)

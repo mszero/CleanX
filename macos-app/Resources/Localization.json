@@ -611,6 +611,10 @@
     "en": "Apps",
     "zh-Hans": "应用"
   },
+  "应用与残留占用": {
+    "en": "Apps and related files",
+    "zh-Hans": "应用与残留占用"
+  },
   "应用包": {
     "en": "App bundle",
     "zh-Hans": "应用包"

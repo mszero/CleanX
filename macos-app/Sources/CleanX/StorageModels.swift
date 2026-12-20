@@ -267,6 +267,10 @@ struct AppItem: Codable, Identifiable, Hashable {
     let description: String
 
     var sizeLabel: String { ByteFormat.string(bytes) }
+    var isRunning: Bool {
+        running || path == Bundle.main.bundleURL.path
+            || (bundleId != nil && bundleId == Bundle.main.bundleIdentifier)
+    }
     var leftoversBytes: UInt64 { leftovers.reduce(0) { $0 + $1.bytes } }
     var leftoversLabel: String { ByteFormat.string(leftoversBytes) }
     var kindLabel: String {
