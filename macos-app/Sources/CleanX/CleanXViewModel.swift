@@ -440,6 +440,8 @@ final class CleanXViewModel {
     }
 
     func selectDetail(_ path: String?) {
+        // SwiftUI does not restart .task(id:) when an already open category is clicked.
+        if let path, path == detailPath, usageDetailLoading || usagePath != nil { return }
         detailPath = path
         usagePath = nil
         usageDetailLoading = path != nil
@@ -456,7 +458,10 @@ final class CleanXViewModel {
                 usagePath = value
             }
         } catch {
-            if !Task.isCancelled && path == detailPath { errorMessage = error.localizedDescription }
+            if !Task.isCancelled && path == detailPath {
+                selectDetail(nil)
+                errorMessage = error.localizedDescription
+            }
         }
     }
 
