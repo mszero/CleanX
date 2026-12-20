@@ -410,14 +410,18 @@ actor VolumeReader {
         try VolumeScan.read(root: target.root, components: components, mode: .preview)
     }
 
+    func cached(target: StorageTarget, components: [String]) -> VolumeScan? {
+        recent.removeAll { $0.time.duration(to: .now) >= .seconds(15) }
+        return recent.first { $0.target == target && $0.components == components }?.scan
+    }
+
     func read(target: StorageTarget, components: [String], force: Bool,
               progress: @Sendable (Int, UInt64) -> Void) throws -> VolumeScan {
         try Task.checkCancellation()
-        recent.removeAll { $0.time.duration(to: .now) >= .seconds(15) }
         if force {
             recent.removeAll { $0.target.id == target.id }
-        } else if let hit = recent.first(where: { $0.target == target && $0.components == components }) {
-            return hit.scan
+        } else if let hit = cached(target: target, components: components) {
+            return hit
         }
         let scan = try VolumeScan.read(root: target.root, components: components, progress: progress)
         try Task.checkCancellation()

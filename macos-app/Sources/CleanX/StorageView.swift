@@ -857,28 +857,30 @@ private struct VolumeExplorer: View {
         }
         .onChange(of: query) { limit = 60 }
         if entries.isEmpty { Text(L("暂无匹配项。")).foregroundStyle(.secondary) }
-        ForEach(entries.prefix(limit)) { entry in
-            HStack {
-                Button {
-                    if entry.directory { components.append(entry.name) }
-                    else { model.revealInFinder(entry.path) }
-                } label: {
-                    HStack {
-                        Image(systemName: entry.directory ? "folder.fill" : "doc.fill")
-                            .foregroundStyle(entry.directory ? Theme.project : Theme.accent)
-                        Text(largest ? entry.path : entry.name).lineLimit(1).truncationMode(.middle)
-                        Spacer()
-                        if !pending {
-                            ProgressView(value: min(1, Double(entry.bytes) / Double(max(1, scan.bytes))))
-                                .frame(width: 84).tint(Theme.project)
+        LazyVStack(spacing: 10) {
+            ForEach(entries.prefix(limit)) { entry in
+                HStack {
+                    Button {
+                        if entry.directory { components.append(entry.name) }
+                        else { model.revealInFinder(entry.path) }
+                    } label: {
+                        HStack {
+                            Image(systemName: entry.directory ? "folder.fill" : "doc.fill")
+                                .foregroundStyle(entry.directory ? Theme.project : Theme.accent)
+                            Text(largest ? entry.path : entry.name).lineLimit(1).truncationMode(.middle)
+                            Spacer()
+                            if !pending {
+                                ProgressView(value: min(1, Double(entry.bytes) / Double(max(1, scan.bytes))))
+                                    .frame(width: 84).tint(Theme.project)
+                            }
+                            Text(pending && entry.directory ? "…" : ByteFormat.string(entry.bytes))
+                                .monospacedDigit().frame(width: 94, alignment: .trailing)
                         }
-                        Text(pending && entry.directory ? "…" : ByteFormat.string(entry.bytes))
-                            .monospacedDigit().frame(width: 94, alignment: .trailing)
-                    }
-                    .font(.system(size: 13)).contentShape(Rectangle())
-                }.cleanXButtonStyle().help(entry.path)
-                Button { model.revealInFinder(entry.path) } label: { FinderRevealIcon() }
-                    .cleanXButtonStyle().foregroundStyle(.secondary).help(L("在 Finder 中显示"))
+                        .font(.system(size: 13)).contentShape(Rectangle())
+                    }.cleanXButtonStyle().help(entry.path)
+                    Button { model.revealInFinder(entry.path) } label: { FinderRevealIcon() }
+                        .cleanXButtonStyle().foregroundStyle(.secondary).help(L("在 Finder 中显示"))
+                }
             }
         }
         if entries.count > limit {
@@ -899,13 +901,16 @@ private struct VolumeExplorer: View {
         measured = 0
         guard !stopped else { failure = L("扫描已取消"); return }
         do {
+            let bypass = force
+            force = false
+            if !bypass, let value = await reader.cached(target: target, components: components) {
+                guard !Task.isCancelled, request == token else { return }
+                result = value; preview = nil
+                return
+            }
             let initial = try await reader.preview(target: target, components: components)
             guard !Task.isCancelled, request == token else { return }
             preview = initial
-            // Delay only the recursive work, never the first screen of names.
-            if components.isEmpty { try await Task.sleep(for: .milliseconds(60)) }
-            let bypass = force
-            force = false
             let value = try await reader.read(target: target, components: components, force: bypass) { count, size in
                 Task { @MainActor in
                     guard request == token else { return }
