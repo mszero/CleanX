@@ -145,12 +145,8 @@ struct ScanReport: Codable {
 
     var totalLabel: String { ByteFormat.string(totalBytes) }
 
-    func grouped(_ category: ItemCategory) -> [CleanableItem] {
-        items.filter { $0.category == category }.sorted { $0.sizeBytes > $1.sizeBytes }
-    }
-
     var projectGroups: [ProjectGroup] {
-        let groupedByRoot = Dictionary(grouping: grouped(.projects), by: \.projectRoot)
+        let groupedByRoot = Dictionary(grouping: items.lazy.filter { $0.category == .projects }, by: \.projectRoot)
         return groupedByRoot
             .map { root, items in
                 ProjectGroup(
@@ -158,7 +154,7 @@ struct ScanReport: Codable {
                     name: (root as NSString).lastPathComponent,
                     items: items.sorted { $0.sizeBytes > $1.sizeBytes },
                     totalBytes: items.reduce(0) { $0 + $1.sizeBytes },
-                    newestAge: items.map { $0.ageDays ?? 0 }.min() ?? 0
+                    newestAge: items.lazy.map { $0.ageDays ?? 0 }.min() ?? 0
                 )
             }
             .sorted { $0.totalBytes > $1.totalBytes }

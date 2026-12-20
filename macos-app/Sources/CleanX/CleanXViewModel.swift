@@ -87,10 +87,6 @@ final class CleanXViewModel {
 
     var items: [CleanableItem] { report?.items ?? [] }
 
-    var visibleItems: [CleanableItem] {
-        SelectionLogic.filter(items, query: searchText)
-    }
-
     @ObservationIgnored private var cachedGroups: [ItemCategory: [CleanableItem]]?
 
     var visibleGroups: [ItemCategory: [CleanableItem]] {
@@ -118,12 +114,9 @@ final class CleanXViewModel {
         default: return []
         }
     }
-    var totalLabel: String { report?.totalLabel ?? "0 KB" }
     var hasSession: Bool { report.map { !$0.sessionId.isEmpty } ?? false }
     var engineVersion: String { EngineBridge.version }
     var engineReady: Bool { EngineBridge.isEngineAvailable }
-
-    var aiItems: [CleanableItem] { report?.grouped(.ai) ?? [] }
 
     var autoCandidateBytes: UInt64 {
         guard let preview = autoPreview else { return 0 }
@@ -136,13 +129,6 @@ final class CleanXViewModel {
 
     func isSelected(_ item: CleanableItem) -> Bool {
         selectedIds.contains(item.id)
-    }
-
-    func selectAll(in category: ItemCategory?) {
-        let eligible = visibleItems.filter {
-            $0.riskLevel == .safe && (category == nil || $0.category == category)
-        }
-        selectedIds = SelectionLogic.toggleAll(eligible, in: selectedIds)
     }
 
     private var pendingScan = false
