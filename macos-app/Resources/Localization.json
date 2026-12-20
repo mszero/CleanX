@@ -483,6 +483,10 @@
     "en": "Not loaded yet",
     "zh-Hans": "尚未读取"
   },
+  "已使用 %ld%% · 共 %@": {
+    "en": "%ld%% used · %@ total",
+    "zh-Hans": "已使用 %ld%% · 共 %@"
+  },
   "已使用 \\(Int(usedFraction * 100))% · 共 \\(ByteFormat.string(total))": {
     "en": "\\(Int(usedFraction * 100))% used · \\(ByteFormat.string(total)) total",
     "zh-Hans": "已使用 \\(Int(usedFraction * 100))% · 共 \\(ByteFormat.string(total))"

@@ -231,20 +231,23 @@ struct Sidebar: View {
     }
 
     private var engineFooter: some View {
-        HStack(spacing: 6) {
+        let ready = EngineBridge.isEngineAvailable
+        return HStack(spacing: 6) {
             Circle()
-                .fill(EngineBridge.isEngineAvailable ? Theme.safe : Theme.danger)
-                .frame(width: 5, height: 5)
-            Text(EngineBridge.isEngineAvailable ? L("引擎就绪") : L("引擎不可用"))
-                .font(.system(size: 9.5))
-                .foregroundStyle(.tertiary)
-            Spacer(minLength: 0)
-            Text(L("⌘R 扫描"))
-                .font(.system(size: 9.5))
-                .foregroundStyle(.tertiary)
+                .fill(ready ? Theme.safe : Theme.danger)
+                .frame(width: 6, height: 6)
+            Text(ready ? L("引擎就绪") : L("引擎不可用"))
+                .layoutPriority(1)
+            Spacer(minLength: 2)
+            ViewThatFits(in: .horizontal) {
+                Text(L("⌘R 扫描")).fixedSize()
+                Text("⌘R").help(L("⌘R 扫描"))
+            }
         }
+        .font(.system(size: 12, weight: .medium))
+        .foregroundStyle(.secondary)
         .padding(.horizontal, 8)
-        .frame(height: 18)
+        .frame(minHeight: 22)
     }
 }
 
@@ -293,15 +296,15 @@ struct DiskGauge: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 4) {
                 Label(L("磁盘"), systemImage: "internaldrive.fill")
-                    .font(.system(size: 9.5, weight: .medium))
+                    .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.secondary)
-                Spacer()
+                Spacer(minLength: 0)
                 Text(ByteFormat.string(free) + L(" 可用"))
-                    .font(.system(size: 9.5, design: .rounded))
-                    .foregroundStyle(low ? Theme.warn : .secondary)
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .foregroundStyle(low ? Theme.warn : .primary)
             }
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {
@@ -311,10 +314,10 @@ struct DiskGauge: View {
                         .frame(width: max(6, proxy.size.width * usedFraction))
                 }
             }
-            .frame(height: 5)
-            Text(L("已使用 \(Int(usedFraction * 100))% · 共 \(ByteFormat.string(total))"))
-                .font(.system(size: 9))
-                .foregroundStyle(.tertiary)
+            .frame(height: 6)
+            Text(L("已使用 %ld%% · 共 %@", Int(usedFraction * 100), ByteFormat.string(total)))
+                .font(.system(size: 12, weight: .medium, design: .rounded))
+                .foregroundStyle(.secondary)
         }
         .padding(10)
         .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
