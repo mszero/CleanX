@@ -233,33 +233,33 @@ fn receipt_index() -> std::collections::HashMap<String, Vec<String>> {
         .filter(|line| !line.is_empty())
         .filter(|line| !line.starts_with("com.apple."))
         .collect();
-    let mut handles = Vec::new();
-    for package in packages {
-        let handle = std::thread::spawn(move || {
-            let info = run_with_timeout("pkgutil", &["--pkg-info", &package], 6)?;
-            if !info.status.success() {
-                return None;
-            }
-            let text = String::from_utf8_lossy(&info.stdout).to_string();
-            text.lines()
-                .find_map(|line| {
-                    line.strip_prefix("location:")
-                        .map(|value| value.trim().to_string())
-                })
-                .filter(|location| !location.is_empty())
-                .map(|location| (location, package))
-        });
-        handles.push(handle);
-        if handles.len() >= 12 {
-            for handle in handles.drain(..) {
-                if let Ok(Some((location, package))) = handle.join() {
-                    index.entry(location).or_default().push(package);
-                }
-            }
-        }
+    if packages.is_empty() {
+        return index;
     }
-    for handle in handles {
-        if let Ok(Some((location, package))) = handle.join() {
+    // Keep this blocking process queue separate from the filesystem workers.
+    // Indexed collection preserves pkgutil order without a barrier every 12 IDs.
+    use rayon::prelude::*;
+    let query = |package: &String| {
+        let info = run_with_timeout("pkgutil", &["--pkg-info", package], 6)?;
+        if !info.status.success() {
+            return None;
+        }
+        String::from_utf8_lossy(&info.stdout)
+            .lines()
+            .find_map(|line| line.strip_prefix("location:"))
+            .map(str::trim)
+            .filter(|location| !location.is_empty())
+            .map(str::to_owned)
+    };
+    let locations: Vec<_> = match rayon::ThreadPoolBuilder::new()
+        .num_threads(packages.len().min(12))
+        .build()
+    {
+        Ok(pool) => pool.install(|| packages.par_iter().map(query).collect()),
+        Err(_) => packages.iter().map(query).collect(),
+    };
+    for (package, location) in packages.into_iter().zip(locations) {
+        if let Some(location) = location {
             index.entry(location).or_default().push(package);
         }
     }
@@ -274,6 +274,7 @@ fn run_with_timeout(program: &str, args: &[&str], seconds: u64) -> Option<std::p
         .spawn()
         .ok()?;
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(seconds);
+    let mut delay_ms = 1;
     loop {
         match child.try_wait() {
             Ok(Some(_)) => return child.wait_with_output().ok(),
@@ -283,7 +284,8 @@ fn run_with_timeout(program: &str, args: &[&str], seconds: u64) -> Option<std::p
                     let _ = child.wait();
                     return None;
                 }
-                std::thread::sleep(std::time::Duration::from_millis(40));
+                std::thread::sleep(std::time::Duration::from_millis(delay_ms));
+                delay_ms = (delay_ms * 2).min(20);
             }
             Err(_) => return None,
         }
