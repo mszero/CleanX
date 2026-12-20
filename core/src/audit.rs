@@ -27,8 +27,6 @@ pub fn audit_path(home: &std::path::Path) -> PathBuf {
 /// sequences on shared state, where two processes would otherwise discard each
 /// other's changes.
 pub fn exclusive_lock(path: &std::path::Path) -> Result<std::fs::File> {
-    use std::os::unix::fs::OpenOptionsExt;
-
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
@@ -44,29 +42,11 @@ pub fn exclusive_lock(path: &std::path::Path) -> Result<std::fs::File> {
     Ok(file)
 }
 
-/// Cross-process lock so two `cleanx` invocations cannot interleave writes.
-fn audit_lock(home: &std::path::Path) -> Result<std::fs::File> {
-    use std::os::unix::fs::OpenOptionsExt;
-
-    let path = state_dir(home).join("audit.lock");
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    let file = OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .mode(0o600)
-        .open(&path)
-        .with_context(|| format!("无法打开审计锁 {}", path.display()))?;
-    file.lock()
-        .with_context(|| format!("无法获取审计锁 {}", path.display()))?;
-    Ok(file)
-}
-
 pub struct AuditLog {
     file: File,
     home: PathBuf,
+    lock_path: PathBuf,
+    line: Vec<u8>,
 }
 
 impl AuditLog {
@@ -83,6 +63,8 @@ impl AuditLog {
         Ok(AuditLog {
             file,
             home: home.to_path_buf(),
+            lock_path: dir.join("audit.lock"),
+            line: Vec::new(),
         })
     }
 
@@ -93,10 +75,11 @@ impl AuditLog {
     fn write(&mut self, entry: &AuditEntry) -> Result<()> {
         // Build the whole line first so concurrent writers cannot interleave a
         // JSON object with another process's bytes inside a single record.
-        let mut line = serde_json::to_string(entry)?;
-        line.push('\n');
-        let _guard = audit_lock(&self.home)?;
-        self.file.write_all(line.as_bytes())?;
+        self.line.clear();
+        serde_json::to_writer(&mut self.line, entry)?;
+        self.line.push(b'\n');
+        let _guard = exclusive_lock(&self.lock_path)?;
+        self.file.write_all(&self.line)?;
         self.file.flush()?;
         self.file.sync_data()?;
         Ok(())
@@ -111,18 +94,7 @@ impl AuditLog {
         path: &std::path::Path,
         bytes: u64,
     ) -> Result<()> {
-        let entry = AuditEntry {
-            timestamp: now_rfc3339(),
-            source: source.to_string(),
-            action: action.to_string(),
-            target_path: path.display().to_string(),
-            rule_id: operation_id.to_string(),
-            reclaimed_bytes: bytes,
-            session_id: String::new(),
-            phase: phase.to_string(),
-            operation_id: operation_id.to_string(),
-        };
-        self.write(&entry)
+        self.transition_with_session(source, action, phase, operation_id, path, bytes, "")
     }
 
     #[allow(clippy::too_many_arguments)]

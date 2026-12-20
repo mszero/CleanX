@@ -307,15 +307,18 @@ fn execute_batch(
         };
 
         let operation = format!("trash:{}", item.path);
-        if let Err(error) = audit.transition_with_session(
-            source,
-            "MOVE_TO_TRASH",
-            crate::audit::PHASE_PREPARE,
-            &operation,
-            Path::new(&item.path),
-            target.size_bytes,
-            &session.session_id,
-        ) {
+        let mut record_phase = |phase: &str| {
+            audit.transition_with_session(
+                source,
+                "MOVE_TO_TRASH",
+                phase,
+                &operation,
+                Path::new(&item.path),
+                target.size_bytes,
+                session_id,
+            )
+        };
+        if let Err(error) = record_phase(crate::audit::PHASE_PREPARE) {
             audit_broken = true;
             failed.push(FailedItem {
                 id: item.id.clone(),
@@ -332,20 +335,7 @@ fn execute_batch(
             size_bytes: target.size_bytes,
         };
         if let Err(error) = crate::safe_fs::move_guarded_to_trash(&guarded, home) {
-            if audit
-                .transition_with_session(
-                    source,
-                    "MOVE_TO_TRASH",
-                    crate::audit::PHASE_FAILED,
-                    &operation,
-                    Path::new(&item.path),
-                    target.size_bytes,
-                    &session.session_id,
-                )
-                .is_err()
-            {
-                audit_broken = true;
-            }
+            audit_broken = record_phase(crate::audit::PHASE_FAILED).is_err();
             failed.push(FailedItem {
                 id: item.id.clone(),
                 path: item.path.clone(),
@@ -354,20 +344,7 @@ fn execute_batch(
             continue;
         }
 
-        if audit
-            .transition_with_session(
-                source,
-                "MOVE_TO_TRASH",
-                crate::audit::PHASE_SUCCESS,
-                &operation,
-                Path::new(&item.path),
-                target.size_bytes,
-                &session.session_id,
-            )
-            .is_err()
-        {
-            audit_broken = true;
-        }
+        audit_broken = record_phase(crate::audit::PHASE_SUCCESS).is_err();
         moved.push(MovedItem {
             id: item.id.clone(),
             path: item.path.clone(),
