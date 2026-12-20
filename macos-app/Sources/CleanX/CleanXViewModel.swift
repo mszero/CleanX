@@ -72,7 +72,7 @@ final class CleanXViewModel {
 
     var autoCandidateBytes: UInt64 {
         guard let preview = autoPreview else { return 0 }
-        return UInt64(preview.candidates?.count ?? 0)
+        return preview.candidates.reduce(0) { $0 + $1.sizeBytes }
     }
 
     func toggle(_ item: CleanableItem) {
@@ -81,6 +81,13 @@ final class CleanXViewModel {
 
     func isSelected(_ item: CleanableItem) -> Bool {
         selectedIds.contains(item.id)
+    }
+
+    func selectAll(in category: ItemCategory?) {
+        let eligible = visibleItems.filter {
+            $0.riskLevel == .safe && (category == nil || $0.category == category)
+        }
+        selectedIds = SelectionLogic.toggleAll(eligible, in: selectedIds)
     }
 
     private var pendingScan = false
@@ -137,7 +144,8 @@ final class CleanXViewModel {
     }
 
     func cleanSelected() async {
-        guard let report, !selectedIds.isEmpty, !isCleaning else { return }
+        guard let report, !selectedIds.isEmpty, !isCleaning, !isScanning, !autoRunning else { return }
+        autoPreview = nil
         isCleaning = true
         errorMessage = nil
         statusLine = L("正在移至废纸篓…")
@@ -150,7 +158,7 @@ final class CleanXViewModel {
                 self.report = rebuild(report: report, removing: movedIds)
                 selectedIds.subtract(movedIds)
             }
-            statusLine = L("已释放 \(result.reclaimedLabel)")
+            statusLine = result.summary
             await refreshAudit()
         } catch {
             errorMessage = error.localizedDescription
@@ -250,48 +258,47 @@ final class CleanXViewModel {
     }
 
     func previewAutoClean() async {
-        guard !autoRunning else { return }
+        guard !autoRunning, !settingsSaving else { return }
         autoRunning = true
+        defer { autoRunning = false }
         errorMessage = nil
+        autoPreview = nil
+        let revision = settingsRevision
         do {
-            autoPreview = try await EngineBridge.runAutoClean(dryRun: true)
+            let preview = try await EngineBridge.runAutoClean()
+            if revision == settingsRevision {
+                autoPreview = preview
+            }
         } catch {
             errorMessage = error.localizedDescription
         }
-        autoRunning = false
     }
 
     func runAutoClean() async {
-        guard !autoRunning else { return }
+        guard !autoRunning, !settingsSaving, !isCleaning, !isScanning,
+              let preview = autoPreview, preview.dryRun, !preview.candidates.isEmpty else { return }
         autoRunning = true
+        defer { autoRunning = false }
         errorMessage = nil
+        autoPreview = nil
         do {
-            let result = try await EngineBridge.runAutoClean(dryRun: false)
-            if let moved = result.moved, !moved.isEmpty {
-                receipt = TrashResult(
-                    moved: moved,
-                    failed: result.failed ?? [],
-                    reclaimedBytes: moved.reduce(0) { $0 + $1.sizeBytes },
-                    reclaimedMb: Double(moved.reduce(0) { $0 + $1.sizeBytes }) / 1_048_576.0,
-                    trashBytes: moved.reduce(0) { $0 + $1.sizeBytes },
-                    trashMb: Double(moved.reduce(0) { $0 + $1.sizeBytes }) / 1_048_576.0,
-                    source: "AUTO",
-                    sessionId: "",
-                    undoHint: result.undoHint ?? L("所有项目已移至废纸篓。"),
-                    auditBroken: false,
-                    warnings: []
-                )
-                statusLine = L("自动清理完成")
-            } else {
+            let result = try await EngineBridge.runAutoClean(previewScope: preview.previewScope)
+            guard let trash = result.trash else {
                 statusLine = L("自动清理没有匹配项")
+                return
             }
-            autoPreview = result
+            receipt = trash
+            if let report {
+                let moved = Set(trash.moved.map(\.id))
+                self.report = rebuild(report: report, removing: moved)
+                selectedIds.subtract(moved)
+            }
+            statusLine = trash.summary
             await refreshAudit()
             await scanNow()
         } catch {
             errorMessage = error.localizedDescription
         }
-        autoRunning = false
     }
 
     var filteredApps: [AppItem] {
@@ -362,7 +369,7 @@ final class CleanXViewModel {
                 errorMessage = issues.joined(separator: "\n")
             }
             if !report.removed.isEmpty {
-                statusLine = L("已卸载 \(app.name)，释放 \(report.reclaimedLabel)")
+                statusLine = L("已卸载 %@，移入废纸篓 %@", app.name, report.reclaimedLabel)
             }
             appsReport = try? await EngineBridge.apps()
             await refreshAudit()

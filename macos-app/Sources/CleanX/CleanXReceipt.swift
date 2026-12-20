@@ -7,13 +7,13 @@ struct CleanXReceiptView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack(spacing: 14) {
-                Image(systemName: "checkmark.seal.fill")
+                Image(systemName: result.hasIssues ? "exclamationmark.triangle.fill" : "checkmark.seal.fill")
                     .font(.system(size: 34))
-                    .foregroundStyle(Theme.safe)
+                    .foregroundStyle(result.hasIssues ? Theme.warn : Theme.safe)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(L("清理完成"))
+                    Text(result.hasIssues ? L("清理结果需查看") : L("清理完成"))
                         .font(.system(size: 19, weight: .bold, design: .rounded))
-                    Text(L("释放 \(result.reclaimedLabel) · \(result.moved.count) 项已移入废纸篓"))
+                    Text(result.summary)
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
@@ -78,7 +78,7 @@ struct CleanXReceiptView: View {
             HStack(spacing: 8) {
                 Image(systemName: "arrow.uturn.backward.circle")
                     .foregroundStyle(.secondary)
-                Text(result.undoHint)
+                Text(result.moved.isEmpty ? L("本次未移动任何项目") : L("可从废纸篓拖回原目录，清空后才会释放空间。"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

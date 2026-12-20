@@ -139,6 +139,7 @@ pub enum AppsAction {
 
 #[derive(Debug, Clone)]
 pub struct AutoCleanArgs {
+    pub preview_scope: Option<String>,
     pub dry_run: bool,
     pub json: bool,
     pub root: Vec<PathBuf>,
@@ -591,6 +592,7 @@ fn parse_apps(args: &[String]) -> Result<AppsArgs> {
 }
 
 fn parse_autoclean(args: &[String]) -> Result<AutoCleanArgs> {
+    let mut preview_scope = None;
     let mut dry_run = false;
     let mut json = false;
     let mut root = Vec::new();
@@ -598,12 +600,14 @@ fn parse_autoclean(args: &[String]) -> Result<AutoCleanArgs> {
     while let Some(arg) = iter.next() {
         match arg.as_str() {
             "--dry-run" => dry_run = true,
+            "--preview-scope" => preview_scope = Some(next_value(&mut iter, "--preview-scope")?),
             "--json" => json = true,
             "--root" => root.push(PathBuf::from(next_value(&mut iter, "--root")?)),
             other => bail!("autoclean 不支持参数: {other}"),
         }
     }
     Ok(AutoCleanArgs {
+        preview_scope,
         dry_run,
         json,
         root,

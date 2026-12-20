@@ -85,7 +85,12 @@ fn run(raw: Vec<String>) -> Result<()> {
             }
         }
         Command::AutoClean(auto) => {
-            let (report, candidates, result) = commands::autoclean(auto.dry_run, &auto.root)?;
+            let commands::AutoCleanOutcome {
+                report,
+                candidates,
+                result,
+                preview_scope,
+            } = commands::autoclean(auto.dry_run, &auto.root, auto.preview_scope.as_deref())?;
             if auto.json {
                 let candidates: Vec<serde_json::Value> = candidates
                     .iter()
@@ -101,6 +106,7 @@ fn run(raw: Vec<String>) -> Result<()> {
                     .collect();
                 let mut output = serde_json::json!({
                     "dry_run": auto.dry_run,
+                    "preview_scope": preview_scope,
                     "candidates": candidates,
                     "trash": serde_json::Value::Null,
                     "scan": serde_json::to_value(&report)?,

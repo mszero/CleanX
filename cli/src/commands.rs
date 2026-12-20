@@ -617,14 +617,18 @@ pub fn normalize_root(path: &std::path::Path) -> Result<String> {
     })
 }
 
+pub struct AutoCleanOutcome {
+    pub report: ScanReport,
+    pub candidates: Vec<cleanx_core::model::CleanableItem>,
+    pub result: Option<TrashResult>,
+    pub preview_scope: String,
+}
+
 pub fn autoclean(
     dry_run: bool,
     extra_roots: &[std::path::PathBuf],
-) -> Result<(
-    ScanReport,
-    Vec<cleanx_core::model::CleanableItem>,
-    Option<TrashResult>,
-)> {
+    expected_scope: Option<&str>,
+) -> Result<AutoCleanOutcome> {
     let home = paths::home_dir()?;
     let settings = Settings::load(&home)?;
     let roots: Vec<std::path::PathBuf> = settings
@@ -643,13 +647,27 @@ pub fn autoclean(
         .filter(|item| ids.contains(&item.id))
         .cloned()
         .collect();
-    if dry_run || ids.is_empty() {
-        return Ok((report, candidates, None));
+    let session = cleanx_core::session::ScanSession::require(&home, Some(&report.session_id))?;
+    let preview_scope = session.approval_scope(&ids)?;
+    if expected_scope.is_some_and(|scope| scope != preview_scope) {
+        anyhow::bail!("自动清理候选项已变化，请重新预览并确认");
     }
-    let result = move_to_trash_in(&home, &report.session_id, &ids, "AUTO")?;
-    report.items.retain(|item| !ids.contains(&item.id));
-    report.finalize();
-    Ok((report, candidates, Some(result)))
+    let result = if dry_run || ids.is_empty() {
+        None
+    } else {
+        let result = move_to_trash_in(&home, &report.session_id, &ids, "AUTO")?;
+        let moved: std::collections::HashSet<_> =
+            result.moved.iter().map(|item| &item.id).collect();
+        report.items.retain(|item| !moved.contains(&item.id));
+        report.finalize();
+        Some(result)
+    };
+    Ok(AutoCleanOutcome {
+        report,
+        candidates,
+        result,
+        preview_scope,
+    })
 }
 
 pub fn print_rules() -> Result<String> {

@@ -209,7 +209,11 @@ struct TrashResult: Codable, Identifiable {
     let auditBroken: Bool
     let warnings: [String]
 
-    var reclaimedLabel: String { ByteFormat.string(reclaimedBytes) }
+    var summary: String {
+        L("已移入废纸篓 %ld 项（%@），跳过 %ld 项", moved.count, ByteFormat.string(trashBytes), failed.count)
+    }
+
+    var hasIssues: Bool { auditBroken || !failed.isEmpty || !warnings.isEmpty }
 }
 
 struct DedupAction: Codable, Identifiable {

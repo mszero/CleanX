@@ -374,7 +374,7 @@ struct StatusBar: View {
                         .background(Theme.safe, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                 }
                 .cleanXButtonStyle()
-                .disabled(model.isCleaning)
+                .disabled(model.isCleaning || model.isScanning || model.autoRunning)
             }
             LanguageBarControl()
         }

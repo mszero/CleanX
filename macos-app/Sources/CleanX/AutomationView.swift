@@ -97,17 +97,18 @@ struct AutomationView: View {
                         Label(L("预览"), systemImage: "eye")
                     }
                     .cleanXButtonStyle(GhostButtonStyle())
-                    .disabled(model.autoRunning)
+                    .disabled(model.autoRunning || model.settingsSaving)
                     Button {
                         Task { await model.runAutoClean() }
                     } label: {
                         Label(L("执行"), systemImage: "play.fill")
                     }
                     .cleanXButtonStyle(PrimaryButtonStyle(tint: Theme.safe))
-                    .disabled(model.autoRunning)
+                    .disabled(model.autoRunning || model.settingsSaving || model.isCleaning
+                        || model.isScanning || model.autoPreview?.candidates.isEmpty != false)
                 }
 
-                if let preview = model.autoPreview, let candidates = preview.candidates {
+                if let candidates = model.autoPreview?.candidates {
                     if candidates.isEmpty {
                         Text(L("当前没有命中的项目。"))
                             .font(.caption)
@@ -118,11 +119,11 @@ struct AutomationView: View {
                             Text(L("命中 \(candidates.count) 项"))
                                 .font(.caption.weight(.medium))
                             Spacer()
-                            Text(L("合计 \(ByteFormat.string(candidates.reduce(0) { $0 + itemBytes($1) }))"))
+                            Text(L("合计 %@", ByteFormat.string(model.autoCandidateBytes)))
                                 .font(.caption.monospacedDigit())
                                 .foregroundStyle(Theme.safe)
                         }
-                        ForEach(candidates.prefix(12)) { candidate in
+                        ForEach(candidates) { candidate in
                             HStack(spacing: 8) {
                                 Image(systemName: "checkmark.circle.fill")
                                     .font(.system(size: 9))
@@ -137,7 +138,7 @@ struct AutomationView: View {
                                         .font(.system(size: 10))
                                         .foregroundStyle(.tertiary)
                                 }
-                                Text(candidate.sizeHuman)
+                                Text(ByteFormat.string(candidate.sizeBytes))
                                     .font(.system(size: 10.5, design: .rounded))
                                     .foregroundStyle(.secondary)
                             }
@@ -146,24 +147,6 @@ struct AutomationView: View {
                 }
             }
         }
-    }
-
-    private func itemBytes(_ candidate: AutoCleanCandidate) -> UInt64 {
-        UInt64(parseSize(candidate.sizeHuman))
-    }
-
-    private func parseSize(_ text: String) -> Int64 {
-        let formatter = ByteCountFormatter()
-        formatter.countStyle = .file
-        let number = text.replacingOccurrences(of: " ", with: "")
-        let units: [(String, Double)] = [("TB", 1_099_511_627_776), ("GB", 1_073_741_824), ("MB", 1_048_576), ("KB", 1_024), ("B", 1)]
-        for (suffix, multiplier) in units where number.hasSuffix(suffix) {
-            let raw = number.replacingOccurrences(of: suffix, with: "")
-            if let value = Double(raw) {
-                return Int64(value * multiplier)
-            }
-        }
-        return 0
     }
 
     /// Opt-in for cleaning outside the home directory.

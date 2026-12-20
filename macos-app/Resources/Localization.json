@@ -327,6 +327,10 @@
     "en": "Idle 14+ days only",
     "zh-Hans": "只看 14 天未动"
   },
+  "可从废纸篓拖回原目录，清空后才会释放空间。": {
+    "en": "Drag items back to restore them. Space is freed when you empty the Trash.",
+    "zh-Hans": "可从废纸篓拖回原目录，清空后才会释放空间。"
+  },
   "可回收": {
     "en": "Reclaimable",
     "zh-Hans": "可回收"
@@ -354,6 +358,10 @@
   "可释放": {
     "en": "Reclaimable",
     "zh-Hans": "可释放"
+  },
+  "合计 %@": {
+    "en": "Total %@",
+    "zh-Hans": "合计 %@"
   },
   "合计 \\(ByteFormat.string(candidates.reduce(0) { $0 + itemBytes($1) }))": {
     "en": "Total \\(ByteFormat.string(candidates.reduce(0) { $0 + itemBytes($1) }))",
@@ -463,6 +471,10 @@
     "en": "Selected",
     "zh-Hans": "已勾选"
   },
+  "已卸载 %@，移入废纸篓 %@": {
+    "en": "Uninstalled %@ and moved %@ to Trash",
+    "zh-Hans": "已卸载 %@，移入废纸篓 %@"
+  },
   "已卸载 \\(app.name)，释放 \\(report.reclaimedLabel)": {
     "en": "Uninstalled \\(app.name), reclaimed \\(report.reclaimedLabel)",
     "zh-Hans": "已卸载 \\(app.name)，释放 \\(report.reclaimedLabel)"
@@ -498,6 +510,10 @@
   "已禁用": {
     "en": "Disabled",
     "zh-Hans": "已禁用"
+  },
+  "已移入废纸篓 %ld 项（%@），跳过 %ld 项": {
+    "en": "Moved %ld items (%@) to Trash, skipped %ld",
+    "zh-Hans": "已移入废纸篓 %ld 项（%@），跳过 %ld 项"
   },
   "已移入废纸篓 \\(result.moved.count) 项 · \\(result.reclaimedLabel)（清空废纸篓后释放）": {
     "en": "\\(result.moved.count) items moved to the Trash · \\(result.reclaimedLabel) (freed when the Trash is emptied)",
@@ -779,6 +795,10 @@
     "en": "Nothing worth cleaning this time. Try another scope or add a custom directory.",
     "zh-Hans": "本次扫描没有发现值得清理的内容，可以切换扫描范围或添加自定义目录。"
   },
+  "本次未移动任何项目": {
+    "en": "No items were moved",
+    "zh-Hans": "本次未移动任何项目"
+  },
   "构建产物": {
     "en": "Build Artifacts",
     "zh-Hans": "构建产物"
@@ -898,6 +918,10 @@
   "清理所选": {
     "en": "Clean Selected",
     "zh-Hans": "清理所选"
+  },
+  "清理结果需查看": {
+    "en": "Review cleanup results",
+    "zh-Hans": "清理结果需查看"
   },
   "点击「分析」统计应用、个人文件、资源库与开发者缓存的空间构成。": {
     "en": "Click “Analyze” to break down apps, personal files, Library and developer caches.",

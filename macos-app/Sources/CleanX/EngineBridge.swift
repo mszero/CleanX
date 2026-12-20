@@ -33,19 +33,16 @@ struct SettingsPayload: Decodable {
 
 struct AutoCleanPayload: Decodable {
     let dryRun: Bool
-    let candidates: [AutoCleanCandidate]?
-    let moved: [MovedItem]?
-    let failed: [FailedItem]?
-    let undoHint: String?
-    let auditBroken: Bool?
-    let warnings: [String]?
+    let candidates: [AutoCleanCandidate]
+    let previewScope: String
+    let trash: TrashResult?
 }
 
 struct AutoCleanCandidate: Decodable, Identifiable {
     let id: String
     let path: String
     let ruleId: String
-    let sizeHuman: String
+    let sizeBytes: UInt64
     let ageDays: UInt32?
 }
 
@@ -298,9 +295,11 @@ struct EngineBridge {
         return try decode(SettingsPayload.self, from: data).settings
     }
 
-    static func runAutoClean(dryRun: Bool) async throws -> AutoCleanPayload {
+    static func runAutoClean(previewScope: String? = nil) async throws -> AutoCleanPayload {
         var arguments = ["autoclean", "--json"]
-        if dryRun {
+        if let previewScope {
+            arguments.append(contentsOf: ["--preview-scope", previewScope])
+        } else {
             arguments.append("--dry-run")
         }
         let data = try await run(arguments)
