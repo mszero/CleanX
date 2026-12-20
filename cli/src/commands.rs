@@ -845,59 +845,14 @@ pub fn watch(extra_roots: &[std::path::PathBuf]) -> Result<()> {
 /// disappeared rather than which identifiers changed between two reports.
 pub fn scan_diff() -> Result<cleanx_core::diff::ScanDiff> {
     let home = paths::home_dir()?;
-    let current = cleanx_core::ScanSession::load(&home)?;
-    let current =
-        current.ok_or_else(|| anyhow::anyhow!("还没有可用的扫描结果，请先运行 cleanx scan"))?;
-
-    let previous_id = current_session_predecessor(&home, &current)?;
-    let previous = match previous_id {
-        Some(id) => cleanx_core::ScanSession::require(&home, Some(&id))?,
-        None => anyhow::bail!("没有上一份扫描可用于对比，请再扫描一次"),
-    };
-    Ok(cleanx_core::diff::diff(&previous, &current))
-}
-
-fn current_session_predecessor(
-    home: &std::path::Path,
-    current: &cleanx_core::ScanSession,
-) -> Result<Option<String>> {
-    let dir = cleanx_core::session::sessions_dir_for(home);
-    let mut candidates: Vec<(i128, String)> = Vec::new();
-    if let Ok(entries) = std::fs::read_dir(&dir) {
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.extension().and_then(|ext| ext.to_str()) != Some("json") {
-                continue;
-            }
-            let Some(stem) = path.file_stem().and_then(|name| name.to_str()) else {
-                continue;
-            };
-            if stem == current.session_id {
-                continue;
-            }
-            if let Ok(session) = cleanx_core::ScanSession::require(home, Some(stem)) {
-                // Two scans can land in the same second, so treat the earlier file
-                // mtime as the tie-breaker instead of dropping the candidate.
-                let modified = entry
-                    .metadata()
-                    .ok()
-                    .and_then(|meta| meta.modified().ok())
-                    .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
-                    .map(|duration| duration.as_nanos() as i128)
-                    .unwrap_or(0);
-                let key = (session.created_at as i128) * 1_000_000_000 + modified;
-                if session.session_id != current.session_id {
-                    candidates.push((key, session.session_id));
-                }
-            }
-        }
-    }
-    candidates.sort_by_key(|(key, _)| std::cmp::Reverse(*key));
-    // Skip the current session itself; the newest remaining is the predecessor.
-    Ok(candidates
-        .into_iter()
-        .find(|(_, id)| id != &current.session_id)
-        .map(|(_, id)| id))
+    let sessions = cleanx_core::ScanSession::recent(&home, 2)?;
+    let current = sessions
+        .first()
+        .context("还没有可用的扫描结果，请先运行 cleanx scan")?;
+    let previous = sessions
+        .get(1)
+        .context("没有上一份扫描可用于对比，请再扫描一次")?;
+    Ok(cleanx_core::diff::diff(previous, current))
 }
 
 pub fn format_scan_diff(diff: &cleanx_core::diff::ScanDiff) -> String {

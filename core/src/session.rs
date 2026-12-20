@@ -31,6 +31,10 @@ pub struct ScanSession {
     pub items: Vec<SessionItem>,
 }
 
+fn creation_key(seconds: i64, nanos: u128) -> u128 {
+    nanos.max(seconds.max(0) as u128 * 1_000_000_000)
+}
+
 impl ScanSession {
     pub fn from_report(report: &ScanReport) -> Self {
         ScanSession {
@@ -73,7 +77,7 @@ impl ScanSession {
             std::fs::read(path).with_context(|| format!("无法读取扫描会话 {}", path.display()))?;
         let session: ScanSession = serde_json::from_slice(&raw)
             .with_context(|| format!("扫描会话损坏，已停止清理: {}", path.display()))?;
-        let age = now_unix() - session.created_at;
+        let age = now_unix().saturating_sub(session.created_at);
         if !(0..=SESSION_TTL_SECONDS).contains(&age) {
             return Ok(None);
         }
@@ -81,39 +85,80 @@ impl ScanSession {
     }
 
     fn creation_key(&self) -> u128 {
-        self.created_at_nanos
-            .max(self.created_at.max(0) as u128 * 1_000_000_000)
+        creation_key(self.created_at, self.created_at_nanos)
+    }
+
+    /// Only use the prefix to order candidates. Selected files are always
+    /// fully decoded and TTL-checked, including after an interrupted write.
+    fn ordering_hint(path: &std::path::Path) -> Option<u128> {
+        use std::io::Read;
+        #[derive(Deserialize)]
+        struct Header {
+            created_at: i64,
+            created_at_nanos: u128,
+        }
+
+        // Current sessions write three scalar fields before the roots array.
+        // Nonstandard/legacy layouts fall back to the complete decoder.
+        let mut prefix = [0u8; 512];
+        let n = std::fs::File::open(path).ok()?.read(&mut prefix).ok()?;
+        if let Some((end, _)) = prefix[..n]
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| **c == b',')
+            .nth(2)
+        {
+            prefix[end] = b'}';
+            if let Ok(header) = serde_json::from_slice::<Header>(&prefix[..=end]) {
+                return Some(creation_key(header.created_at, header.created_at_nanos));
+            }
+        }
+        Self::read_file(path)
+            .ok()
+            .flatten()
+            .map(|session| session.creation_key())
+    }
+
+    pub fn recent(home: &std::path::Path, limit: usize) -> Result<Vec<Self>> {
+        let dir = sessions_dir(home);
+        let mut paths = Vec::new();
+        if limit == 0 {
+            return Ok(Vec::new());
+        }
+        if dir.exists() {
+            for entry in std::fs::read_dir(&dir)?.flatten() {
+                let path = entry.path();
+                if path.extension().is_some_and(|ext| ext == "json") {
+                    if let Some(key) = Self::ordering_hint(&path) {
+                        paths.push((key, path));
+                    }
+                }
+            }
+        }
+        paths.sort_by(|a, b| b.cmp(a));
+        let mut sessions = Vec::new();
+        for (_, path) in paths {
+            if let Ok(Some(session)) = Self::read_file(&path) {
+                if path.file_stem().and_then(|s| s.to_str()) != Some(&session.session_id) {
+                    continue;
+                }
+                sessions.push(session);
+                if sessions.len() == limit {
+                    break;
+                }
+            }
+        }
+        if sessions.is_empty() {
+            if let Some(legacy) = Self::read_file(&state_dir(home).join("session.json"))? {
+                sessions.push(legacy);
+            }
+        }
+        Ok(sessions)
     }
 
     /// Loads the most recent valid session, regardless of its identifier.
     pub fn load(home: &std::path::Path) -> Result<Option<Self>> {
-        let dir = sessions_dir(home);
-        let mut newest: Option<Self> = None;
-        let entries: Vec<_> = if dir.exists() {
-            std::fs::read_dir(&dir)?.flatten().collect()
-        } else {
-            Vec::new()
-        };
-        for entry in entries {
-            let path = entry.path();
-            if path.extension().and_then(|ext| ext.to_str()) != Some("json") {
-                continue;
-            }
-            if let Ok(Some(session)) = Self::read_file(&path) {
-                if newest
-                    .as_ref()
-                    .map(|current| session.creation_key() > current.creation_key())
-                    .unwrap_or(true)
-                {
-                    newest = Some(session);
-                }
-            }
-        }
-        if newest.is_none() {
-            // Older versions stored a single session.json at the state root.
-            newest = Self::read_file(&state_dir(home).join("session.json"))?;
-        }
-        Ok(newest)
+        Ok(Self::recent(home, 1)?.pop())
     }
 
     pub fn require(home: &std::path::Path, session_id: Option<&str>) -> Result<Self> {
