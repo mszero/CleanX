@@ -128,26 +128,21 @@ impl ScanReport {
     pub fn finalize(&mut self) {
         self.items
             .sort_by_key(|item| std::cmp::Reverse(item.size_bytes));
-        self.total_bytes = self.items.iter().map(|item| item.size_bytes).sum();
+        self.global_bytes = 0;
+        self.project_bytes = 0;
+        self.default_selected_bytes = 0;
+        for item in &self.items {
+            if item.category == Category::Projects {
+                self.project_bytes += item.size_bytes;
+            } else {
+                self.global_bytes += item.size_bytes;
+            }
+            if item.default_selected {
+                self.default_selected_bytes += item.size_bytes;
+            }
+        }
+        self.total_bytes = self.global_bytes + self.project_bytes;
         self.total_mb = bytes_to_mb(self.total_bytes);
-        self.global_bytes = self
-            .items
-            .iter()
-            .filter(|item| item.category != Category::Projects)
-            .map(|item| item.size_bytes)
-            .sum();
-        self.project_bytes = self
-            .items
-            .iter()
-            .filter(|item| item.category == Category::Projects)
-            .map(|item| item.size_bytes)
-            .sum();
-        self.default_selected_bytes = self
-            .items
-            .iter()
-            .filter(|item| item.default_selected)
-            .map(|item| item.size_bytes)
-            .sum();
     }
 }
 

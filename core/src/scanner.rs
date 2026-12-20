@@ -8,7 +8,7 @@ use uuid::Uuid;
 use crate::estimator::{
     ecosystem_hint, estimate_ecosystem_rebuild, estimate_rule_rebuild, human_mb,
 };
-use crate::model::{bytes_to_mb, Category, CleanableItem, ScanReport, Scope};
+use crate::model::{Category, CleanableItem, ScanReport, Scope};
 use crate::paths::{expand_home, home_dir, is_within, normalize_lexical};
 use crate::rules::{ProjectPurgeRules, Rule, Ruleset};
 use crate::session::{now_rfc3339, ScanSession};
@@ -16,7 +16,7 @@ use crate::size::{dir_age_in_days, dir_size, newest_mtime};
 
 fn stable_item_id(rule_id: &str, path: &str) -> String {
     let digest = blake3::hash(format!("{rule_id}\u{0}{path}").as_bytes());
-    digest.to_hex().to_string()[..32].to_string()
+    digest.to_hex()[..32].to_owned()
 }
 
 pub struct ScanRequest {
@@ -34,15 +34,13 @@ struct ScanContext {
     index: crate::size_cache::SizeIndex,
     dirty: Option<std::sync::Arc<crate::watch::DirtySet>>,
     reused: u64,
-    allow_volumes: bool,
+    settings: Option<crate::settings::Settings>,
 }
 
 impl ScanContext {
     fn new(home: PathBuf, ruleset: Ruleset, scope: Scope) -> Self {
         let index = crate::size_cache::SizeIndex::fresh_scan(&home);
-        let allow_volumes = crate::settings::Settings::load(&home)
-            .map(|settings| settings.allow_removable_volumes)
-            .unwrap_or(false);
+        let settings = crate::settings::Settings::load(&home).ok();
         ScanContext {
             home,
             ruleset,
@@ -50,7 +48,7 @@ impl ScanContext {
             index,
             dirty: None,
             reused: 0,
-            allow_volumes,
+            settings,
             seen: HashSet::new(),
             workspace_signatures: HashMap::new(),
             identities: HashMap::new(),
@@ -71,7 +69,6 @@ impl ScanContext {
             }
             _ => return,
         }
-        item.size_mb = human_mb(item.size_bytes);
         self.report.items.push(item);
     }
 
@@ -120,10 +117,11 @@ pub fn run_scan_with_watch(
     let mut report = ctx.report;
     report.session_id = Uuid::new_v4().to_string();
     report.scanned_at = now_rfc3339();
-    if let Ok(settings) = crate::settings::Settings::load(home) {
+    if let Some(settings) = ctx.settings {
         crate::settings::apply_to_report(&settings, &mut report);
+    } else {
+        report.finalize();
     }
-    report.finalize();
     report.previous = ScanSession::load(home)
         .ok()
         .flatten()
@@ -217,7 +215,7 @@ fn global_item(rule: &Rule, path: &Path, size_bytes: u64, age_days: Option<u32>)
         category: rule.category,
         path: path.display().to_string(),
         size_bytes,
-        size_mb: bytes_to_mb(size_bytes),
+        size_mb: human_mb(size_bytes),
         risk_level: rule.risk_level,
         vendor: rule.vendor.clone(),
         description: rule.description.clone(),
@@ -391,7 +389,13 @@ fn scan_projects(ctx: &mut ScanContext, roots: &[PathBuf]) {
                     .as_ref()
                     .map(|path| crate::safety::CleanupScope::permits_volume_path(path))
                     .unwrap_or(false);
-                if !inside_home && !(ctx.allow_volumes && inside_volume) {
+                if !inside_home
+                    && !(ctx
+                        .settings
+                        .as_ref()
+                        .is_some_and(|s| s.allow_removable_volumes)
+                        && inside_volume)
+                {
                     ctx.warn(format!(
                         "跳过不在允许清理范围内的项目产物: {}",
                         candidate.display()
@@ -503,7 +507,7 @@ fn project_item(input: ProjectArtifact<'_>) -> CleanableItem {
         category: Category::Projects,
         path: candidate.display().to_string(),
         size_bytes,
-        size_mb: bytes_to_mb(size_bytes),
+        size_mb: human_mb(size_bytes),
         risk_level: risk,
         vendor: Some(ecosystem.to_string()),
         description: format!("{ecosystem} 构建产物，{age_days} 天未更新。"),
