@@ -4,7 +4,6 @@
 // scheduler. Otherwise consume the entire subtree on this worker.
 static int measure(int fd, unsigned depth, uint64_t *total, char *names, size_t capacity) {
     size_t used = 0;
-    unsigned folders = 0;
     if (!depth) return -1;
     CXBatch *batch = cx_alloc();
     if (!batch) return -1;
@@ -15,7 +14,7 @@ static int measure(int fd, unsigned depth, uint64_t *total, char *names, size_t 
             const CXEntry *dir = cx_entry(batch, i);
             if (names) {
                 size_t len = (size_t)dir->length + 1;
-                if (++folders > 256 || len > capacity - used) { status = -1; goto done; }
+                if (len > capacity - used) { status = -1; goto done; }
                 memcpy(names + used, dir->name, len);
                 used += len;
                 continue;

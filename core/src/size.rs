@@ -39,6 +39,8 @@ fn bulk_size(path: &Path, folders: Option<&mut Vec<std::path::PathBuf>>) -> Opti
     }
     let root = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
     let mut bytes = 0;
+    // Bound the entire name list by bytes. A second entry-count limit
+    // would cause a redundant directory walk for many short names.
     let mut names = folders.as_ref().map(|_| vec![0u8; 16384]);
     let (ptr, len) = names.as_mut().map_or((std::ptr::null_mut(), 0), |buf| {
         (buf.as_mut_ptr(), buf.len())
