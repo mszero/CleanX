@@ -771,6 +771,10 @@
     "en": "Scan duplicates",
     "zh-Hans": "扫描重复"
   },
+  "文件占用合计 %@": {
+    "en": "File usage total %@",
+    "zh-Hans": "文件占用合计 %@"
+  },
   "扫描项目合计": {
     "en": "Scan total",
     "zh-Hans": "扫描项目合计"

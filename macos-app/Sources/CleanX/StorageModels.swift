@@ -423,6 +423,7 @@ actor VolumeReader {
     }
 
     func read(target: StorageTarget, components: [String], force: Bool,
+              rows: @escaping @Sendable ([VolumeScan.Entry]) -> Void,
               progress: @escaping @Sendable (Int, UInt64) -> Void) async throws -> VolumeScan {
         try Task.checkCancellation()
         if force {
@@ -430,7 +431,7 @@ actor VolumeReader {
         } else if let hit = cached(target: target, components: components) {
             return hit
         }
-        let scan = try await VolumeScan.readParallel(root: target.root, components: components, progress: progress)
+        let scan = try await VolumeScan.readParallel(root: target.root, components: components, rows: rows, progress: progress)
         try Task.checkCancellation()
         if scan.entries.count <= 2000 && scan.fileTypes.count <= 1000 {
             recent.insert(Snapshot(target: target, components: components, time: .now, scan: scan), at: 0)
@@ -470,13 +471,21 @@ private final class ScanUpdates: @unchecked Sendable {
     private var bytes: UInt64
     private var last = ContinuousClock.now
     private let report: @Sendable (Int, UInt64) -> Void
+    private let rows: (@Sendable ([VolumeScan.Entry]) -> Void)?
+    private var completed: [VolumeScan.Entry] = []
 
-    init(workers: Int, visited: Int, bytes: UInt64, report: @escaping @Sendable (Int, UInt64) -> Void) {
+    func finishRow(_ entry: VolumeScan.Entry) {
+        guard rows != nil else { return }
+        lock.withLock { completed.append(entry) }
+    }
+
+    init(workers: Int, visited: Int, bytes: UInt64, rows: (@Sendable ([VolumeScan.Entry]) -> Void)?, report: @escaping @Sendable (Int, UInt64) -> Void) {
         spare = Array(workers..<(workers + 4))
         slots = Array(repeating: (0, 0), count: workers + spare.count)
         self.visited = visited
         self.bytes = bytes
         self.report = report
+        self.rows = rows
     }
 
     func borrow() -> Int? { lock.withLock { spare.popLast() } }
@@ -491,6 +500,10 @@ private final class ScanUpdates: @unchecked Sendable {
             if last.duration(to: .now) >= .milliseconds(250) {
                 last = .now
                 report(visited, bytes)
+                if !completed.isEmpty {
+                    rows?(completed)
+                    completed.removeAll()
+                }
             }
         }
     }
@@ -530,6 +543,7 @@ struct VolumeScan: Sendable {
 
     // Keep traversal relative to open directories. Never follow links or descend into other volumes.
     enum Mode { case full, summary, preview }
+    private static let previewLimit = 120
 
     private static func withRoot<T>(root: String, components: [String],
                                     body: (Int32, dev_t, String) throws -> T) throws -> T {
@@ -577,6 +591,7 @@ struct VolumeScan: Sendable {
     // rechecks the enumerated inode/device before reading any descendants.
     static func readParallel(root: String, components: [String], mode: Mode = .full, workers: Int = 5,
                              summarySlots: OSAllocatedUnfairLock<Int>? = nil,
+                             rows: (@Sendable ([Entry]) -> Void)? = nil,
                              progress: @escaping @Sendable (Int, UInt64) -> Void = { _, _ in }) async throws -> Self {
         guard mode != .preview, workers > 0 else {
             return try read(root: root, components: components, mode: mode, progress: progress)
@@ -591,7 +606,7 @@ struct VolumeScan: Sendable {
         var result = initial
         let directories = initial.entries.indices.filter { initial.entries[$0].directory }
         let count = min(workers, directories.count)
-        let updates = ScanUpdates(workers: count, visited: initial.visited, bytes: initial.bytes, report: progress)
+        let updates = ScanUpdates(workers: count, visited: initial.visited, bytes: initial.bytes, rows: rows, report: progress)
         try await withThrowingTaskGroup(of: (Int, Int, Self).self) { group in
             var next = 0
             func enqueue(_ worker: Int) {
@@ -628,6 +643,9 @@ struct VolumeScan: Sendable {
                 if next < directories.count { enqueue(worker) }
                 let entry = initial.entries[index]
                 result.entries[index] = Entry(path: entry.path, directory: true, identity: entry.identity, bytes: part.bytes)
+                if index < Self.previewLimit, part.skipped == 0 {
+                    updates.finishRow(result.entries[index])
+                }
                 result.mergeBranch(part, at: index)
             }
         }
@@ -904,7 +922,7 @@ struct VolumeScan: Sendable {
         var total: UInt64 = 0
         while true {
             try Task.checkCancellation()
-            if mode == .preview && entries.count >= 120 { break }
+            if mode == .preview && entries.count >= Self.previewLimit { break }
             errno = 0
             guard let item = readdir(stream) else {
                 if errno != 0 { skipped += 1 }

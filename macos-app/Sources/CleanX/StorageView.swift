@@ -803,6 +803,7 @@ private struct VolumeExplorer: View {
     @State private var components: [String] = []
     @State private var result: VolumeScan?
     @State private var preview: VolumeScan?
+    @State private var measuredRows: [String: VolumeScan.Entry] = [:]
     @State private var failure: String?
     @State private var limit = 60
     @State private var largest = false
@@ -836,7 +837,8 @@ private struct VolumeExplorer: View {
                         .lineLimit(1).truncationMode(.middle).help(path)
                     Spacer()
                     if let result {
-                        Text(ByteFormat.string(result.bytes)).font(.headline).monospacedDigit()
+                        Text(L("文件占用合计 %@", ByteFormat.string(result.bytes)))
+                            .font(.headline).monospacedDigit()
                     }
                 }
                 Text(L("按文件占用统计，含隐藏项。APFS 卷共享容器空间，快照和共享块可能导致差异。"))
@@ -918,9 +920,8 @@ private struct VolumeExplorer: View {
     }
 
     @ViewBuilder private func listing(_ scan: VolumeScan, pending: Bool = false) -> some View {
-        let entries = (largest ? scan.largest : scan.entries).filter {
-            query.isEmpty || $0.name.localizedCaseInsensitiveContains(query)
-        }
+        let source = largest ? scan.largest : scan.entries
+        let entries = query.isEmpty ? source : source.filter { $0.name.localizedCaseInsensitiveContains(query) }
         HStack {
             SegmentedChoice(options: [(L("目录与文件"), false), (L("最大文件"), true)], selection: $largest)
                 .disabled(pending)
@@ -945,7 +946,7 @@ private struct VolumeExplorer: View {
                                 ProgressView(value: min(1, Double(entry.bytes) / Double(max(1, scan.bytes))))
                                     .frame(width: 84).tint(Theme.project)
                             }
-                            Text(pending && entry.directory ? "…" : ByteFormat.string(entry.bytes))
+                            Text(displaySize(entry, pending: pending))
                                 .monospacedDigit().frame(width: 94, alignment: .trailing)
                         }
                         .font(.system(size: 13)).contentShape(Rectangle())
@@ -963,6 +964,12 @@ private struct VolumeExplorer: View {
         }
     }
 
+    private func displaySize(_ entry: VolumeScan.Entry, pending: Bool) -> String {
+        guard pending && entry.directory else { return ByteFormat.string(entry.bytes) }
+        guard let measured = measuredRows[entry.path], measured.identity == entry.identity else { return "…" }
+        return ByteFormat.string(measured.bytes)
+    }
+
     @MainActor private func load() async {
         guard !Task.isCancelled else { return }
         let token = UUID()
@@ -974,6 +981,7 @@ private struct VolumeExplorer: View {
         limit = 60
         visited = 0
         measured = 0
+        measuredRows.removeAll()
         guard !stopped else { timing?.finish(.cancelled); return }
         let run = ScanTime()
         timing = run
@@ -990,7 +998,12 @@ private struct VolumeExplorer: View {
             let initial = try await reader.preview(target: target, components: components)
             guard !Task.isCancelled, request == token else { return }
             preview = initial
-            let value = try await reader.read(target: target, components: components, force: bypass) { count, size in
+            let value = try await reader.read(target: target, components: components, force: bypass, rows: { entries in
+                Task { @MainActor in
+                    guard request == token, !stopped else { return }
+                    for entry in entries { measuredRows[entry.path] = entry }
+                }
+            }) { count, size in
                 Task { @MainActor in
                     guard request == token else { return }
                     visited = count
@@ -998,7 +1011,7 @@ private struct VolumeExplorer: View {
                 }
             }
             try Task.checkCancellation()
-            if request == token { result = value; preview = nil }
+            if request == token { result = value; preview = nil; measuredRows.removeAll() }
         } catch {
             run.finish(.failed)
             if !Task.isCancelled && request == token { failure = error.localizedDescription }
