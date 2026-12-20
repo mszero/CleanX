@@ -204,14 +204,34 @@ pub fn move_to_trash_in(
     item_ids: &[String],
     source: &str,
 ) -> Result<TrashResult> {
+    move_to_trash_scoped(home, session_id, item_ids, source, configured_scope(home))
+}
+
+fn configured_scope(home: &Path) -> crate::safety::CleanupScope {
     // The scope is read from the user's settings, never from the caller.
-    let scope = match crate::settings::Settings::load(home) {
+    match crate::settings::Settings::load(home) {
         Ok(settings) if settings.allow_removable_volumes => {
             crate::safety::CleanupScope::HomeAndRemovableVolumes
         }
         _ => crate::safety::CleanupScope::Home,
-    };
-    move_to_trash_scoped(home, session_id, item_ids, source, scope)
+    }
+}
+
+/// Reload to honour session expiry or removal, and bind the exact reloaded
+/// targets to the scope that the user previewed or approved.
+pub fn move_approved_to_trash(
+    home: &Path,
+    session_id: &str,
+    item_ids: &[String],
+    source: &str,
+    approved_selection: &str,
+) -> Result<TrashResult> {
+    let session = ScanSession::require(home, Some(session_id))?;
+    anyhow::ensure!(
+        session.approval_scope(item_ids)? == approved_selection,
+        "清理项目已变化，请重新扫描并确认"
+    );
+    execute_batch(home, &session, item_ids, source, configured_scope(home))
 }
 
 pub fn move_to_trash_scoped(
@@ -221,8 +241,19 @@ pub fn move_to_trash_scoped(
     source: &str,
     scope: crate::safety::CleanupScope,
 ) -> Result<TrashResult> {
-    let ruleset = Ruleset::embedded().context("内置规则表损坏，已停止清理")?;
     let session = ScanSession::require(home, Some(session_id))?;
+    execute_batch(home, &session, item_ids, source, scope)
+}
+
+fn execute_batch(
+    home: &Path,
+    session: &ScanSession,
+    item_ids: &[String],
+    source: &str,
+    scope: crate::safety::CleanupScope,
+) -> Result<TrashResult> {
+    let session_id = &session.session_id;
+    let ruleset = Ruleset::embedded().context("内置规则表损坏，已停止清理")?;
     if item_ids.is_empty() {
         anyhow::bail!("未提供任何可清理项");
     }
@@ -251,8 +282,7 @@ pub fn move_to_trash_scoped(
             continue;
         };
 
-        let target = match crate::safety::validate_target_in(item, &session, home, &ruleset, scope)
-        {
+        let target = match crate::safety::validate_target_in(item, session, home, &ruleset, scope) {
             Ok(target) => target,
             Err(error) => {
                 failed.push(FailedItem {

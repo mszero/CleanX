@@ -1,8 +1,8 @@
 use anyhow::{Context, Result};
 
 use cleanx_core::{
-    audit, human_size, move_to_trash, move_to_trash_in, paths, run_full_scan, Category, Ruleset,
-    ScanReport, Scope, Settings, TrashResult,
+    audit, human_size, move_to_trash, paths, run_full_scan, trash_ops::move_approved_to_trash,
+    Category, Ruleset, ScanReport, Scope, Settings, TrashResult,
 };
 
 use crate::args::SettingsAction;
@@ -645,13 +645,15 @@ pub fn autoclean(
         .unzip();
     let session = cleanx_core::session::ScanSession::require(&home, Some(&report.session_id))?;
     let preview_scope = session.approval_scope(&ids)?;
+    drop(session);
     if expected_scope.is_some_and(|scope| scope != preview_scope) {
         anyhow::bail!("自动清理候选项已变化，请重新预览并确认");
     }
     let result = if dry_run || ids.is_empty() {
         None
     } else {
-        let result = move_to_trash_in(&home, &report.session_id, &ids, "AUTO")?;
+        let result =
+            move_approved_to_trash(&home, &report.session_id, &ids, "AUTO", &preview_scope)?;
         let moved: std::collections::HashSet<_> =
             result.moved.iter().map(|item| &item.id).collect();
         report.items.retain(|item| !moved.contains(&item.id));

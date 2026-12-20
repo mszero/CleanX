@@ -71,6 +71,24 @@ pub fn validate_target_in(
     ruleset: &Ruleset,
     scope: CleanupScope,
 ) -> Result<ValidatedTarget> {
+    let real_path = validate_target_path(item, session, home, ruleset, scope)?;
+    let size_bytes = crate::size::dir_size(&real_path);
+    Ok(ValidatedTarget {
+        item: item.clone(),
+        real_path,
+        size_bytes,
+    })
+}
+
+/// Preflight checks the same path policy as execution. Only execution measures
+/// the tree, immediately before identity verification and the audit record.
+pub fn validate_target_path(
+    item: &SessionItem,
+    session: &ScanSession,
+    home: &Path,
+    ruleset: &Ruleset,
+    scope: CleanupScope,
+) -> Result<PathBuf> {
     let lexical = normalize_lexical(Path::new(&item.path));
     if let Some(reason) = rejected_directory(&lexical, home) {
         bail!("{reason}: {}", item.path);
@@ -115,7 +133,7 @@ pub fn validate_target_in(
 
     match item.category {
         Category::Projects => {
-            validate_project_artifact(item, session, home, ruleset, &real_path)?;
+            validate_project_artifact(item, session, &real_home, ruleset, &real_path)?;
         }
         _ => {
             if !ruleset.rule_owns_path(&item.rule_id, &real_home, &real_path) {
@@ -132,12 +150,7 @@ pub fn validate_target_in(
         bail!("目标是挂载点，已拒绝: {}", item.path);
     }
 
-    let size_bytes = crate::size::dir_size(&real_path);
-    Ok(ValidatedTarget {
-        item: item.clone(),
-        real_path,
-        size_bytes,
-    })
+    Ok(real_path)
 }
 
 fn validate_project_artifact(
@@ -172,7 +185,6 @@ fn validate_project_artifact(
         );
     }
 
-    let real_home = home.canonicalize()?;
     let inside_scan_root = session
         .roots
         .iter()
@@ -181,7 +193,7 @@ fn validate_project_artifact(
     if !inside_scan_root {
         bail!("目标不在本次扫描目录内，已拒绝: {}", item.path);
     }
-    if is_within(&real_home, real_path) {
+    if is_within(home, real_path) {
         bail!("目标覆盖用户主目录，已拒绝");
     }
     if target.ecosystem == "Workspace copy" {

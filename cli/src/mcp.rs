@@ -5,9 +5,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use cleanx_core::approval::{self, Operation};
+use cleanx_core::safety::{validate_target_path, CleanupScope};
+use cleanx_core::trash_ops::move_approved_to_trash;
 use cleanx_core::{
-    audit, human_size, move_to_trash_in, paths, run_full_scan, validate_target, Category,
-    CleanMode, Ruleset, ScanSession, Scope, Settings, ThresholdUnit,
+    audit, human_size, paths, run_full_scan, Category, CleanMode, Ruleset, ScanSession, Scope,
+    Settings, ThresholdUnit,
 };
 
 const PROTOCOL_VERSION: &str = "2025-06-18";
@@ -281,10 +283,8 @@ impl Server {
         let session = ScanSession::require(&home, Some(session_id)).map_err(|error| {
             response_error(-32602, format!("扫描会话无效或已过期: {error}"), None)
         })?;
-        let scope = format!(
-            "session_id={session_id};{}",
-            session.approval_scope(&ids).map_err(internal)?
-        );
+        let selection = session.approval_scope(&ids).map_err(internal)?;
+        let scope = format!("session_id={session_id};{selection}");
         require_approval_with_scope(&home, arguments, Operation::Trash, &ids, Some(&scope))?;
 
         let ruleset = Ruleset::embedded().map_err(internal)?;
@@ -295,7 +295,9 @@ impl Server {
                 rejected.push(json!({ "id": id, "reason": "该标识不在本次扫描结果中" }));
                 continue;
             };
-            if let Err(error) = validate_target(item, &session, &home, &ruleset) {
+            if let Err(error) =
+                validate_target_path(item, &session, &home, &ruleset, CleanupScope::Home)
+            {
                 rejected.push(json!({ "id": id, "reason": error.to_string() }));
             }
         }
@@ -308,7 +310,9 @@ impl Server {
         }
 
         let source = "MCP_AGENT";
-        match move_to_trash_in(&home, session_id, &ids, source) {
+        drop(lookup);
+        drop(session);
+        match move_approved_to_trash(&home, session_id, &ids, source, &selection) {
             Ok(result) => Ok(json!({
                 "moved": result.moved.iter().map(|item| json!({
                     "id": item.id,
@@ -506,6 +510,7 @@ impl Server {
         }
         let session = ScanSession::require(&home, Some(&report.session_id)).map_err(internal)?;
         let scope = session.approval_scope(&ids).map_err(internal)?;
+        drop(session);
         if dry_run {
             return Ok(json!({
                 "dry_run": true,
@@ -527,8 +532,8 @@ impl Server {
                 "warnings": ["没有命中的清理项"],
             }));
         }
-        let result =
-            move_to_trash_in(&home, &report.session_id, &ids, "MCP_AUTO").map_err(internal)?;
+        let result = move_approved_to_trash(&home, &report.session_id, &ids, "MCP_AUTO", &scope)
+            .map_err(internal)?;
         Ok(json!({
             "dry_run": false,
             "moved": result.moved.iter().map(|item| json!({

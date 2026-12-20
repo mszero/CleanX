@@ -247,7 +247,9 @@ impl Settings {
         items: &'a [CleanableItem],
         auto_only: bool,
     ) -> impl Iterator<Item = &'a CleanableItem> {
-        items.iter().filter(move |item| self.accepts(item, auto_only))
+        items
+            .iter()
+            .filter(move |item| self.accepts(item, auto_only))
     }
 
     pub fn matching_ids(&self, items: &[CleanableItem], auto_only: bool) -> Vec<String> {
