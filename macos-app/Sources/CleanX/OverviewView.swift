@@ -191,11 +191,8 @@ struct CategorySection: View {
 
                 VStack(spacing: 0) {
                     if category == .ai {
-                        let groups = Dictionary(grouping: items, by: \.projectRoot)
-                        ForEach(groups.keys.sorted(), id: \.self) { path in
-                            if let children = groups[path] {
-                                AIResidueFolder(path: path, items: children)
-                            }
+                        ForEach(AIFolder.roots(items)) { folder in
+                            AIResidueFolder(folder: folder, depth: 0)
                         }
                     } else {
                         ForEach(items) { item in
@@ -216,10 +213,46 @@ struct CategorySection: View {
     }
 }
 
-private struct AIResidueFolder: View {
-    @Environment(CleanXViewModel.self) private var model
+struct AIFolder: Identifiable {
     let path: String
     let items: [CleanableItem]
+    var id: String { path }
+
+    static func roots(_ items: [CleanableItem]) -> [Self] {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        return groups(items) { item in
+            let parent = item.projectRoot
+            guard parent.hasPrefix(home + "/") else { return parent }
+            return nextDirectory(parent, below: home)
+        }
+    }
+
+    // Split at component boundaries so .codex and .codex-backup stay separate.
+    private static func nextDirectory(_ path: String, below parent: String) -> String {
+        let suffix = path.dropFirst(parent.count + 1)
+        return parent + "/" + suffix.prefix { $0 != "/" }
+    }
+
+    private static func groups(_ items: [CleanableItem], by key: (CleanableItem) -> String) -> [Self] {
+        Dictionary(grouping: items, by: key).map { Self(path: $0.key, items: $0.value) }
+            .sorted { $0.path < $1.path }
+    }
+
+    var direct: [CleanableItem] { items.filter { $0.projectRoot == path } }
+
+    var children: [Self] {
+        Self.groups(items.filter { $0.projectRoot.hasPrefix(path + "/") }) {
+            Self.nextDirectory($0.projectRoot, below: path)
+        }
+    }
+}
+
+private struct AIResidueFolder: View {
+    @Environment(CleanXViewModel.self) private var model
+    let folder: AIFolder
+    let depth: Int
+    private var items: [CleanableItem] { folder.items }
+    private var path: String { folder.path }
     @State private var expanded = false
 
     var body: some View {
@@ -232,7 +265,7 @@ private struct AIResidueFolder: View {
                     Image(systemName: expanded ? "chevron.down" : "chevron.right")
                         .font(.caption.bold()).frame(width: 12)
                     Image(systemName: "folder.fill").foregroundStyle(Theme.ai)
-                    Text((path as NSString).abbreviatingWithTildeInPath)
+                    Text(depth == 0 ? (path as NSString).abbreviatingWithTildeInPath : (path as NSString).lastPathComponent)
                         .font(.system(size: 13, weight: .medium))
                         .lineLimit(1).truncationMode(.middle).help(path)
                     Spacer()
@@ -249,12 +282,17 @@ private struct AIResidueFolder: View {
         }
         .padding(.horizontal, 13)
         .frame(minHeight: 44)
+        .padding(.leading, CGFloat(min(depth, 6)) * 18)
         if expanded {
-            ForEach(items) { item in
-                ItemRow(item: item, tint: Theme.ai).padding(.leading, 20)
+            ForEach(folder.direct) { item in
+                ItemRow(item: item, tint: Theme.ai)
+                    .padding(.leading, CGFloat(min(depth + 1, 7)) * 18)
+            }
+            ForEach(folder.children) { child in
+                AIResidueFolder(folder: child, depth: depth + 1)
             }
         }
-        Divider().padding(.leading, 13)
+        if depth == 0 { Divider().padding(.leading, 13) }
     }
 }
 
