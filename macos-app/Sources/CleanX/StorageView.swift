@@ -18,7 +18,6 @@ struct StorageView: View {
                     title: L("存储可视化")
                 ) {
                     HStack(spacing: 8) {
-                        ScanBadge(time: model.storageTime)
                         Button {
                             trash = StorageTrash(target: selected)
                         } label: {
@@ -29,7 +28,7 @@ struct StorageView: View {
                             analysis = UUID()
                             Task { await model.loadStorage() }
                         } label: {
-                            Label(L("重新读取"), systemImage: "arrow.clockwise")
+                            TimedButtonLabel(L("重新读取"), systemImage: "arrow.clockwise", time: model.storageTime)
                         }
                         .cleanXButtonStyle(GhostButtonStyle())
                         .disabled(model.storageLoading)
@@ -402,15 +401,11 @@ struct CategoryUsageSection: View {
                         .foregroundStyle(Theme.project)
                     Text(L("空间构成"))
                         .font(.system(size: 13, weight: .semibold))
-                    ScanBadge(time: model.usageTime)
-                    if model.usageLoading {
-                        ProgressView().controlSize(.mini)
-                    }
                     Spacer()
                     Button {
                         analyze()
                     } label: {
-                        Label(L("分析"), systemImage: "sparkle.magnifyingglass")
+                        TimedButtonLabel(L("分析"), systemImage: "sparkle.magnifyingglass", time: model.usageTime)
                     }
                     .cleanXButtonStyle(GhostButtonStyle(tint: Theme.project))
                     .controlSize(.small)
@@ -556,6 +551,7 @@ struct UsageRankSection: View {
 struct UsageDetailSection: View {
     @Environment(CleanXViewModel.self) private var model
 
+    @State private var refresh = UUID()
     private var detail: UsageReport? { model.usagePath }
 
     var body: some View {
@@ -575,9 +571,17 @@ struct UsageDetailSection: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
-                    ScanBadge(time: model.detailTime)
-                    if model.usageDetailLoading {
-                        ProgressView().controlSize(.mini)
+                    if let path = model.detailPath, path != CleanXViewModel.personalFolders {
+                        Button {
+                            Task {
+                                await model.analyzer.invalidate()
+                                if model.detailPath == path { refresh = UUID() }
+                            }
+                        } label: {
+                            TimedButtonLabel(L("刷新"), systemImage: "arrow.clockwise", time: model.detailTime)
+                        }
+                        .cleanXButtonStyle(GhostButtonStyle(tint: Theme.project))
+                        .disabled(model.usageDetailLoading)
                     }
                     Toggle(L("显示隐藏项"), isOn: Binding(
                         get: { model.showHiddenFiles },
@@ -614,7 +618,7 @@ struct UsageDetailSection: View {
                 }
             }
         }
-        .task(id: [model.detailPath, model.storageRevision.uuidString]) {
+        .task(id: [model.detailPath, model.storageRevision.uuidString, refresh.uuidString]) {
             if let path = model.detailPath, path != CleanXViewModel.personalFolders { await model.loadUsageDetail(path: path) }
         }
     }
@@ -779,14 +783,13 @@ private struct VolumeExplorer: View {
                 HStack {
                     Label(target.label, systemImage: "internaldrive.fill").font(.headline)
                     Spacer()
-                    ScanBadge(time: timing)
                     metric(L("容量"), target.capacity)
                     let free = result?.free ?? target.free
                     metric(L("已用"), target.used ?? free.map { target.capacity.saturatingSubtract($0) })
                     metric(L("可用"), free)
                     Button { reload() } label: {
-                        Image(systemName: "arrow.clockwise").frame(width: 26, height: 26)
-                    }.cleanXButtonStyle().help(L("重新读取"))
+                        TimedButtonLabel(L("刷新"), systemImage: "arrow.clockwise", time: timing)
+                    }.cleanXButtonStyle(GhostButtonStyle()).help(L("重新读取"))
                 }
                 HStack {
                     Button { components.removeLast() } label: {
@@ -971,15 +974,13 @@ struct StorageTrashPanel: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 Label(L("废纸篓"), systemImage: "trash").font(.headline)
-                ScanBadge(time: timing)
-                if !complete { ProgressView().controlSize(.small) }
                 Spacer()
                 if complete, let scan {
                     Text(ByteFormat.string(scan.bytes)).font(.headline).monospacedDigit()
                 }
                 Button { refresh = UUID() } label: {
-                    Image(systemName: "arrow.clockwise").frame(width: 26, height: 26)
-                }.cleanXButtonStyle().help(L("重新读取"))
+                    TimedButtonLabel(L("刷新"), systemImage: "arrow.clockwise", time: timing)
+                }.cleanXButtonStyle(GhostButtonStyle()).help(L("重新读取"))
                 Button(L("关闭")) { dismiss() }
                     .cleanXButtonStyle(GhostButtonStyle()).keyboardShortcut(.cancelAction)
             }

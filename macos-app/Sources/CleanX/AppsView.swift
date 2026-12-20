@@ -23,11 +23,10 @@ struct AppsView: View {
                     eyebrow: "Uninstall",
                     title: L("软件卸载")
                 ) {
-                    ScanBadge(time: model.appsTime)
                     Button {
                         Task { await model.loadApps(force: true) }
                     } label: {
-                        Label(model.appsLoading ? L("扫描中…") : L("重新扫描"), systemImage: "arrow.clockwise")
+                        TimedButtonLabel(L("重新扫描"), systemImage: "arrow.clockwise", time: model.appsTime)
                     }
                     .cleanXButtonStyle(GhostButtonStyle())
                     .disabled(model.appsLoading)

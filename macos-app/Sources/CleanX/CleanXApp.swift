@@ -87,11 +87,10 @@ struct MenuBarPanel: View {
                 Label(L("打开 CleanX"), systemImage: "macwindow")
             }
             .cleanXButtonStyle(MenuRowStyle())
-            ScanBadge(time: model.smartTime)
             Button {
                 Task { await model.scanNow() }
             } label: {
-                Label(model.isScanning ? L("扫描中…") : L("快速扫描"), systemImage: "wand.and.stars")
+                TimedButtonLabel(L("快速扫描"), systemImage: "wand.and.stars", time: model.smartTime)
             }
             .cleanXButtonStyle(MenuRowStyle(prominent: true))
             .disabled(model.isScanning)

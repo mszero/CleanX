@@ -130,11 +130,10 @@ struct IntegrationsView: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
-                    ScanBadge(time: model.dedupTime)
                     Button {
                         Task { await model.analyzeModels() }
                     } label: {
-                        Label(L("扫描重复"), systemImage: "magnifyingglass")
+                        TimedButtonLabel(L("扫描重复"), systemImage: "magnifyingglass", time: model.dedupTime)
                     }
                     .cleanXButtonStyle(GhostButtonStyle(tint: Theme.ai))
                     .disabled(model.dedupRunning)
@@ -173,8 +172,10 @@ struct IntegrationsView: View {
                             .textSelection(.enabled)
                     }
                     if report.dryRun && !report.actions.isEmpty {
-                        Button(L("执行无损合并")) {
+                        Button {
                             Task { await model.deduplicateModels() }
+                        } label: {
+                            TimedButtonLabel(L("执行无损合并"), systemImage: "arrow.triangle.merge", time: model.mergeTime)
                         }
                         .cleanXButtonStyle(PrimaryButtonStyle(tint: Theme.ai))
                         .disabled(model.dedupRunning)
@@ -298,7 +299,6 @@ struct IntegrationsView: View {
                     Label(L("引擎状态"), systemImage: "gearshape.2.fill")
                         .font(.system(size: 13, weight: .semibold))
                     Spacer()
-                    ScanBadge(time: model.doctorTime)
                     Text("v\(model.engineVersion)")
                         .font(.system(size: 10, weight: .medium, design: .rounded))
                         .padding(.horizontal, 8)
@@ -308,7 +308,7 @@ struct IntegrationsView: View {
                     Button {
                         Task { await model.refreshDoctor() }
                     } label: {
-                        Label(L("检测"), systemImage: "arrow.clockwise")
+                        TimedButtonLabel(L("检测"), systemImage: "arrow.clockwise", time: model.doctorTime)
                     }
                     .cleanXButtonStyle()
                     .font(.caption)

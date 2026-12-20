@@ -365,37 +365,40 @@ final class ScanTime {
     var label: String {
         let parts = (elapsed ?? start.duration(to: .now)).components
         let seconds = Double(parts.seconds) + Double(parts.attoseconds) / 1e18
-        return seconds < 1 ? String(format: "%.0f ms", seconds * 1000) : String(format: "%.1f s", seconds)
+        return String(format: "%.2fs", seconds)
     }
 }
 
-struct ScanBadge: View {
+struct TimedButtonLabel: View {
+    let title: String
+    let symbol: String
     let time: ScanTime?
 
-    var body: some View {
-        if let time {
-            Group {
-                switch time.state {
-                case .running:
-                    TimelineView(.periodic(from: .now, by: 0.25)) { _ in
-                        badge(L("扫描中"), "clock", time.label, Theme.accent)
-                    }
-                case .complete: badge(L("扫描完成"), "checkmark.circle.fill", time.label, Theme.safe)
-                case .failed: badge(L("扫描失败"), "exclamationmark.circle", time.label, Theme.danger)
-                case .cancelled: badge(L("扫描已取消"), "stop.circle", time.label, .secondary)
-                case .cached: badge(L("已读取缓存"), "clock.arrow.circlepath", time.label, .secondary)
-                }
-            }
-            .font(.system(size: 11.5, weight: .medium))
-            .foregroundStyle(.secondary)
-        }
+    init(_ title: String, systemImage: String, time: ScanTime?) {
+        self.title = title
+        self.symbol = systemImage
+        self.time = time
     }
 
-    private func badge(_ text: String, _ symbol: String, _ duration: String, _ color: Color) -> some View {
-        HStack(spacing: 4) {
-            Image(systemName: symbol).foregroundStyle(color)
-            Text(text)
-            Text(duration).monospacedDigit()
+    var body: some View {
+        HStack(spacing: 5) {
+            switch time?.state {
+            case .running: ProgressView().controlSize(.mini)
+            case .failed: Image(systemName: "exclamationmark.circle").accessibilityLabel(L("扫描失败"))
+            case .cancelled: Image(systemName: "stop.circle").accessibilityLabel(L("扫描已取消"))
+            case .cached: Image(systemName: "clock.arrow.circlepath").accessibilityLabel(L("已读取缓存"))
+            default: Image(systemName: symbol)
+            }
+            Text(title)
+            if let time {
+                if time.state == .running {
+                    TimelineView(.periodic(from: .now, by: 0.1)) { _ in
+                        Text(time.label).monospacedDigit()
+                    }
+                } else {
+                    Text(time.label).monospacedDigit()
+                }
+            }
         }
         .lineLimit(1)
         .accessibilityElement(children: .combine)

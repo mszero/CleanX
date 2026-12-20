@@ -12,6 +12,8 @@ final class CleanXViewModel {
     var usageTime: ScanTime?
     var detailTime: ScanTime?
     var autoTime: ScanTime?
+    var executionTime: ScanTime?
+    var mergeTime: ScanTime?
     var dedupTime: ScanTime?
     var doctorTime: ScanTime?
     var route: AppRoute = .overview
@@ -345,7 +347,7 @@ final class CleanXViewModel {
         guard !autoRunning, !settingsSaving, !isCleaning, !isScanning,
               let preview = autoPreview, preview.dryRun, !preview.candidates.isEmpty else { return }
         let timing = ScanTime()
-        autoTime = timing
+        executionTime = timing
         defer { timing.finish() }
         autoRunning = true
         defer { autoRunning = false }
@@ -619,7 +621,7 @@ final class CleanXViewModel {
     func deduplicateModels() async {
         guard !dedupRunning else { return }
         let timing = ScanTime()
-        dedupTime = timing
+        mergeTime = timing
         defer { timing.finish() }
         dedupRunning = true
         errorMessage = nil

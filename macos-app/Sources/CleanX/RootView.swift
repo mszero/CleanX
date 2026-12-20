@@ -97,11 +97,10 @@ struct TopBar: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 14) {
+            HStack(spacing: 9) {
                 Text(model.route.title)
                     .font(.system(size: 16, weight: .semibold))
                 Spacer()
-                ScanBadge(time: model.smartTime)
                 ScanScopePicker()
                 if model.canCancelScan {
                     Button(L("取消扫描")) { model.cancelScan() }
@@ -110,20 +109,9 @@ struct TopBar: View {
                 Button {
                     Task { await model.scanNow() }
                 } label: {
-                    HStack(spacing: 6) {
-                        if model.isScanning {
-                            ProgressView()
-                                .controlSize(.small)
-                                .scaleEffect(0.65)
-                                .tint(.white)
-                        } else {
-                            Image(systemName: "wand.and.stars")
-                                .font(.system(size: 11, weight: .semibold))
-                        }
-                        Text(model.isScanning ? L("扫描中") : L("智能扫描"))
-                            .font(.system(size: 12.5, weight: .semibold))
-                    }
-                    .frame(minWidth: 92)
+                    TimedButtonLabel(L("智能扫描"), systemImage: "wand.and.stars", time: model.smartTime)
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .frame(minWidth: 92)
                 }
                 .cleanXButtonStyle(PrimaryButtonStyle(tint: Theme.accent))
                 .disabled(model.isScanning || model.isCleaning)
@@ -499,7 +487,6 @@ struct StartupSection: View {
                     Text(L("开机启动与后台服务"))
                         .font(.system(size: 13, weight: .semibold))
                     Spacer()
-                    ScanBadge(time: model.startupTime)
                     MenuChoice(
                         title: L("筛选"),
                         options: StartupFilter.allCases.map { ($0.title, $0) },
@@ -512,9 +499,9 @@ struct StartupSection: View {
                     Button {
                         Task { await model.loadStartups() }
                     } label: {
-                        Image(systemName: "arrow.clockwise").frame(width: 24, height: 24)
+                        TimedButtonLabel(L("刷新"), systemImage: "arrow.clockwise", time: model.startupTime)
                     }
-                    .cleanXButtonStyle()
+                    .cleanXButtonStyle(GhostButtonStyle(tint: Theme.warn))
                     .help(L("重新读取"))
                     .disabled(model.startupLoading)
                 }

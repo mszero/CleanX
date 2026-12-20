@@ -90,18 +90,17 @@ struct AutomationView: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
-                    ScanBadge(time: model.autoTime)
                     Button {
                         Task { await model.previewAutoClean() }
                     } label: {
-                        Label(L("预览"), systemImage: "eye")
+                        TimedButtonLabel(L("预览"), systemImage: "eye", time: model.autoTime)
                     }
                     .cleanXButtonStyle(GhostButtonStyle())
                     .disabled(model.autoRunning || model.settingsSaving)
                     Button {
                         Task { await model.runAutoClean() }
                     } label: {
-                        Label(L("执行"), systemImage: "play.fill")
+                        TimedButtonLabel(L("执行"), systemImage: "play.fill", time: model.executionTime)
                     }
                     .cleanXButtonStyle(PrimaryButtonStyle(tint: Theme.safe))
                     .disabled(model.autoRunning || model.settingsSaving || model.isCleaning
