@@ -223,6 +223,10 @@
     "en": "\\(monitor.totalLabel) total",
     "zh-Hans": "共 \\(monitor.totalLabel)"
   },
+  "关于 CleanX": {
+    "en": "About CleanX",
+    "zh-Hans": "关于 CleanX"
+  },
   "关联文件与残留": {
     "en": "Related Files & Leftovers",
     "zh-Hans": "关联文件与残留"
@@ -1018,6 +1022,10 @@
   "点击空间构成或排行中的目录，查看文件数、目录数、隐藏文件与大小": {
     "en": "Click a directory in the breakdown or ranking to see file, directory, hidden and size stats",
     "zh-Hans": "点击空间构成或排行中的目录，查看文件数、目录数、隐藏文件与大小"
+  },
+  "版本 %@": {
+    "en": "Version %@",
+    "zh-Hans": "版本 %@"
   },
   "物理容量 \\(overview.physicalLabel) · 已用 \\(overview.usedLabel)": {
     "en": "Capacity \\(overview.physicalLabel) · used \\(overview.usedLabel)",

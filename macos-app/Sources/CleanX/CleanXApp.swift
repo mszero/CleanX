@@ -31,6 +31,7 @@ struct CleanXApp: App {
         .windowResizability(.contentMinSize)
         .windowToolbarStyle(.unifiedCompact)
         .defaultSize(width: 1180, height: 760)
+        .commands { AboutCommands(model: model) }
 
         MenuBarExtra {
             MenuBarPanel()
@@ -41,6 +42,21 @@ struct CleanXApp: App {
             MenuBarIcon(isLow: monitor.isLow)
         }
         .menuBarExtraStyle(.window)
+    }
+}
+
+private struct AboutCommands: Commands {
+    @Environment(\.openWindow) private var openWindow
+    let model: CleanXViewModel
+
+    var body: some Commands {
+        CommandGroup(replacing: .appInfo) {
+            Button(L("关于 CleanX")) {
+                openWindow(id: "main")
+                model.showingAbout = true
+            }
+            .disabled(model.receipt != nil)
+        }
     }
 }
 

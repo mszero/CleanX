@@ -16,6 +16,12 @@ struct RootView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(Color(nsColor: .windowBackgroundColor))
+        .sheet(isPresented: Binding(
+            get: { model.showingAbout },
+            set: { model.showingAbout = $0 }
+        )) {
+            AboutCleanX()
+        }
         .sheet(item: Binding(
             get: { model.receipt },
             set: { _ in model.receipt = nil }
@@ -128,6 +134,39 @@ struct TopBar: View {
     }
 }
 
+struct AboutCleanX: View {
+    static let repository = URL(string: "https://github.com/mszero/CleanX")!
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Image("BrandMark")
+                .resizable()
+                .frame(width: 68, height: 68)
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .accessibilityHidden(true)
+            VStack(spacing: 5) {
+                Text("CleanX").font(.system(size: 24, weight: .bold, design: .rounded))
+                Text(L("版本 %@", EngineBridge.version))
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+            }
+            Link(destination: Self.repository) {
+                Label(Self.repository.absoluteString, systemImage: "arrow.up.right.square")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(Theme.accent)
+            }
+            .cleanXButtonStyle()
+            Button(L("关闭")) { dismiss() }
+                .cleanXButtonStyle(GhostButtonStyle())
+                .keyboardShortcut(.cancelAction)
+        }
+        .padding(26)
+        .frame(width: 360)
+    }
+}
+
 struct Sidebar: View {
     @Environment(CleanXViewModel.self) private var model
     @Environment(DiskMonitor.self) private var monitor
@@ -135,19 +174,37 @@ struct Sidebar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 9) {
-                Image("BrandMark")
-                    .resizable()
-                    .interpolation(.high)
-                    .frame(width: 30, height: 30)
-                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("CleanX")
-                        .font(.system(size: 16, weight: .bold, design: .rounded))
-                    Text("v\(model.engineVersion)")
-                        .font(.system(size: 9.5, weight: .medium))
-                        .foregroundStyle(.tertiary)
+                Link(destination: AboutCleanX.repository) {
+                    HStack(spacing: 9) {
+                        Image("BrandMark")
+                            .resizable()
+                            .interpolation(.high)
+                            .frame(width: 32, height: 32)
+                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("CleanX")
+                                .font(.system(size: 16, weight: .bold, design: .rounded))
+                                .foregroundStyle(.primary)
+                            Text("v\(model.engineVersion)")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .contentShape(Rectangle())
                 }
+                .cleanXButtonStyle()
+                .help(AboutCleanX.repository.absoluteString)
                 Spacer()
+                Button { model.showingAbout = true } label: {
+                    Image(systemName: "info.circle")
+                        .font(.system(size: 15))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 28, height: 28)
+                        .contentShape(Rectangle())
+                }
+                .cleanXButtonStyle()
+                .accessibilityLabel(L("关于 CleanX"))
+                .help(L("关于 CleanX"))
             }
             .padding(.horizontal, 16)
             .padding(.top, 18)

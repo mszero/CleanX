@@ -6,6 +6,7 @@ import Observation
 @Observable
 final class CleanXViewModel {
     var route: AppRoute = .overview
+    var showingAbout = false
     var scope: ScanScope = .all
     var report: ScanReport?
     var scanDiff: ScanDiff?
