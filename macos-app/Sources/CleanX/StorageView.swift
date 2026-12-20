@@ -6,6 +6,7 @@ struct StorageView: View {
     @State private var selected: StorageTarget?
     @State private var reader = VolumeReader()
     @State private var analysis = UUID()
+    @State private var trash: StorageTrash?
 
     private var overview: StorageOverview? { model.storage }
 
@@ -17,14 +18,22 @@ struct StorageView: View {
                     title: L("存储可视化"),
                     subtitle: L("按物理磁盘、APFS 容器与分区拆解空间，一眼看清谁在吃硬盘")
                 ) {
-                    Button {
-                        analysis = UUID()
-                        Task { await model.loadStorage() }
-                    } label: {
-                        Label(L("重新读取"), systemImage: "arrow.clockwise")
+                    HStack(spacing: 8) {
+                        Button {
+                            trash = StorageTrash(target: selected)
+                        } label: {
+                            Label(L("废纸篓"), systemImage: "trash")
+                        }
+                        .cleanXButtonStyle(GhostButtonStyle(tint: Theme.project))
+                        Button {
+                            analysis = UUID()
+                            Task { await model.loadStorage() }
+                        } label: {
+                            Label(L("重新读取"), systemImage: "arrow.clockwise")
+                        }
+                        .cleanXButtonStyle(GhostButtonStyle())
+                        .disabled(model.storageLoading)
                     }
-                    .cleanXButtonStyle(GhostButtonStyle())
-                    .disabled(model.storageLoading)
                 }
 
                 if let overview {
@@ -55,6 +64,9 @@ struct StorageView: View {
             }
         }
         .task { await model.loadStorage() }
+        .sheet(item: $trash) { location in
+            StorageTrashPanel(location: location)
+        }
     }
 }
 
@@ -922,6 +934,93 @@ private struct VolumeExplorer: View {
             if request == token { result = value; preview = nil }
         } catch {
             if !Task.isCancelled && request == token { failure = error.localizedDescription }
+        }
+    }
+}
+
+struct StorageTrashPanel: View {
+    @Environment(\.dismiss) private var dismiss
+    let location: StorageTrash
+    @State private var scan: VolumeScan?
+    @State private var complete = false
+    @State private var errorText: String?
+    @State private var query = ""
+    @State private var refresh = UUID()
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Label(L("废纸篓"), systemImage: "trash").font(.headline)
+                if !complete { ProgressView().controlSize(.small) }
+                Spacer()
+                if complete, let scan {
+                    Text(ByteFormat.string(scan.bytes)).font(.headline).monospacedDigit()
+                }
+                Button { refresh = UUID() } label: {
+                    Image(systemName: "arrow.clockwise").frame(width: 26, height: 26)
+                }.cleanXButtonStyle().help(L("重新读取"))
+                Button(L("关闭")) { dismiss() }
+                    .cleanXButtonStyle(GhostButtonStyle()).keyboardShortcut(.cancelAction)
+            }
+            Text((location.id as NSString).abbreviatingWithTildeInPath)
+                .font(.caption.monospaced()).foregroundStyle(.secondary)
+                .lineLimit(1).truncationMode(.middle)
+            TextField(L("搜索文件名"), text: $query)
+            if let errorText { Text(errorText).foregroundStyle(Theme.warn) }
+            if let scan, scan.skipped > 0 {
+                Text(L("部分条目无法读取，统计不完整。")).foregroundStyle(Theme.warn)
+            }
+            ScrollView {
+                LazyVStack(spacing: 8) {
+                    if let scan {
+                        let entries = scan.entries.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
+                        if complete && entries.isEmpty && errorText == nil {
+                            Text(L("暂无匹配项。")).foregroundStyle(.secondary).padding()
+                        }
+                        ForEach(entries) { entry in
+                            HStack {
+                                Image(systemName: entry.directory ? "folder.fill" : "doc.fill")
+                                    .foregroundStyle(Theme.project)
+                                Text(entry.name).lineLimit(1).truncationMode(.middle).help(entry.path)
+                                Spacer()
+                                Text(!complete && entry.directory ? "…" : ByteFormat.string(entry.bytes))
+                                    .monospacedDigit()
+                                Button {
+                                    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: entry.path)])
+                                } label: { FinderRevealIcon() }
+                                .cleanXButtonStyle().help(L("在 Finder 中显示"))
+                            }
+                        }
+                    }
+                }
+            }
+            HStack {
+                Text(L("在 Finder 的废纸篓中选择项目，右键选取「放回」以恢复。"))
+                    .font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Button(L("在 Finder 中打开废纸篓")) {
+                    if !NSWorkspace.shared.open(URL(fileURLWithPath: location.id, isDirectory: true)) {
+                        errorText = L("无法打开废纸篓，请从程序坞打开。")
+                    }
+                }.cleanXButtonStyle(GhostButtonStyle())
+            }
+        }
+        .padding(20).frame(width: 590, height: 440)
+        .task(id: refresh) {
+            errorText = nil
+            scan = nil
+            complete = false
+            do {
+                for preview in [true, false] {
+                    let value = try await location.read(preview: preview)
+                    try Task.checkCancellation()
+                    scan = value
+                }
+            } catch {
+                if Task.isCancelled { return }
+                errorText = error.localizedDescription
+            }
+            complete = true
         }
     }
 }

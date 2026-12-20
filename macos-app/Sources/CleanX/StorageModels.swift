@@ -470,7 +470,7 @@ struct VolumeScan: Sendable {
         for name in components {
             guard name != ".", name != "..", !name.contains("/") else { throw POSIXError(.EINVAL) }
             let child = openat(fd, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-            guard child >= 0 else { throw POSIXError(.EACCES) }
+            guard child >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EACCES) }
             close(fd)
             fd = child
             guard fstat(fd, &info) == 0, info.st_dev == device else { throw POSIXError(.EXDEV) }
@@ -664,5 +664,30 @@ actor StorageAnalyzer {
         try Task.checkCancellation()
         details = snapshots
         finished = .now
+    }
+}
+
+// Only the current user's bin. Never enumerate .Trashes to discover other users.
+struct StorageTrash: Identifiable, Sendable {
+    let root: String
+    let parts: [String]
+    var id: String { parts.reduce(root) { ($0 as NSString).appendingPathComponent($1) } }
+
+    init(target: StorageTarget?, home: String = FileManager.default.homeDirectoryForCurrentUser.path) {
+        if let target, target.root.hasPrefix("/Volumes/") {
+            root = target.root
+            parts = [".Trashes", String(getuid())]
+        } else {
+            root = home
+            parts = [".Trash"]
+        }
+    }
+
+    func read(preview: Bool) async throws -> VolumeScan {
+        do {
+            return try VolumeScan.read(root: root, components: parts, mode: preview ? .preview : .summary)
+        } catch let error as POSIXError where error.code == .ENOENT {
+            return VolumeScan()
+        }
     }
 }

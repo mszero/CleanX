@@ -399,6 +399,10 @@
     "en": "\\(candidates.count) matched",
     "zh-Hans": "命中 \\(candidates.count) 项"
   },
+  "在 Finder 中打开废纸篓": {
+    "en": "Open Trash in Finder",
+    "zh-Hans": "在 Finder 中打开废纸篓"
+  },
   "在 Finder 中显示": {
     "en": "Reveal in Finder",
     "zh-Hans": "在 Finder 中显示"
@@ -406,6 +410,10 @@
   "在 Finder 显示": {
     "en": "Reveal in Finder",
     "zh-Hans": "在 Finder 显示"
+  },
+  "在 Finder 的废纸篓中选择项目，右键选取「放回」以恢复。": {
+    "en": "To restore an item, right-click it in Finder’s Trash and choose Put Back.",
+    "zh-Hans": "在 Finder 的废纸篓中选择项目，右键选取「放回」以恢复。"
   },
   "在访达中显示备份": {
     "en": "Show Backup in Finder",
@@ -570,6 +578,10 @@
   "应用包与 \\(app.leftovers.count) 项残留将移入废纸篓（\\(app.sizeLabel) + \\(app.leftoversLabel)），可在废纸篓恢复。": {
     "en": "The bundle and \\(app.leftovers.count) leftover item(s) go to the Trash (\\(app.sizeLabel) + \\(app.leftoversLabel)) and can be restored.",
     "zh-Hans": "应用包与 \\(app.leftovers.count) 项残留将移入废纸篓（\\(app.sizeLabel) + \\(app.leftoversLabel)），可在废纸篓恢复。"
+  },
+  "废纸篓": {
+    "en": "Trash",
+    "zh-Hans": "废纸篓"
   },
   "建议开启「完全磁盘访问权限」": {
     "en": "Consider granting Full Disk Access",
@@ -754,6 +766,10 @@
   "无法启动清理引擎：\\(message)": {
     "en": "Could not start the engine: \\(message)",
     "zh-Hans": "无法启动清理引擎：\\(message)"
+  },
+  "无法打开废纸篓，请从程序坞打开。": {
+    "en": "Could not open Trash. Try opening it from the Dock.",
+    "zh-Hans": "无法打开废纸篓，请从程序坞打开。"
   },
   "无法解析引擎输出：\\(message)": {
     "en": "Could not parse engine output: \\(message)",
