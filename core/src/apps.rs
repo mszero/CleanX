@@ -1,6 +1,6 @@
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -92,12 +92,13 @@ pub fn scan_home(home: &Path) -> Result<AppScanReport> {
                 .map(|entry| entry.path())
                 .filter(|path| path.extension().and_then(|ext| ext.to_str()) == Some("app"))
                 .collect::<Vec<_>>();
+            let leftovers = LeftoverIndex::read(home);
             let apps = crate::pool::rayon_pool().install(|| {
                 bundles
                     .par_iter()
                     .filter_map(|path| app_from_bundle(path))
                     .map(|mut app| -> Result<_> {
-                        app.leftovers = leftover_paths(home, &app)
+                        app.leftovers = leftover_paths(home, &app, &leftovers)
                             .into_iter()
                             .filter_map(|path| probe_leftover(home, &path))
                             .filter(|item| item.bytes > 0)
@@ -292,13 +293,49 @@ fn run_with_timeout(program: &str, args: &[&str], seconds: u64) -> Option<std::p
     }
 }
 
-fn leftover_paths(home: &Path, app: &AppItem) -> Vec<PathBuf> {
+// A per-scan name index only supplies candidates. Identity, containment
+// and size are still checked separately by probe_leftover for every hit.
+struct LeftoverIndex {
+    names: HashMap<String, Vec<PathBuf>>,
+    groups: Vec<(String, PathBuf)>,
+}
+
+impl LeftoverIndex {
+    fn read(home: &Path) -> Self {
+        let library = home.join("Library");
+        let mut names: HashMap<String, Vec<PathBuf>> = HashMap::new();
+        for dir in ["Application Support", "Preferences"] {
+            if let Ok(entries) = fs::read_dir(library.join(dir)) {
+                for entry in entries.flatten() {
+                    let name = entry.file_name();
+                    let stem = name.to_string_lossy();
+                    names
+                        .entry(stem.trim_end_matches(".plist").to_owned())
+                        .or_default()
+                        .push(entry.path());
+                }
+            }
+        }
+        let mut groups = Vec::new();
+        if let Ok(entries) = fs::read_dir(library.join("Group Containers")) {
+            for entry in entries.flatten() {
+                groups.push((
+                    entry.file_name().to_string_lossy().into_owned(),
+                    entry.path(),
+                ));
+            }
+            groups.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+        }
+        Self { names, groups }
+    }
+}
+
+fn leftover_paths(home: &Path, app: &AppItem, index: &LeftoverIndex) -> Vec<PathBuf> {
     let mut paths = Vec::new();
     let support = home.join("Library/Application Support");
     let caches = home.join("Library/Caches");
     let prefs = home.join("Library/Preferences");
     let containers = home.join("Library/Containers");
-    let group_containers = home.join("Library/Group Containers");
     let saved_state = home.join("Library/Saved Application State");
     let logs = home.join("Library/Logs");
 
@@ -320,12 +357,15 @@ fn leftover_paths(home: &Path, app: &AppItem) -> Vec<PathBuf> {
                 paths.push(candidate);
             }
         }
-        if let Ok(read_dir) = fs::read_dir(&group_containers) {
-            for entry in read_dir.flatten() {
-                let name = entry.file_name().to_string_lossy().to_string();
-                if name == bundle || name.starts_with(&format!("{bundle}.")) {
-                    paths.push(entry.path());
-                }
+        let start = index
+            .groups
+            .partition_point(|(name, _)| name.as_str() < bundle);
+        for (name, path) in &index.groups[start..] {
+            let Some(suffix) = name.strip_prefix(bundle) else {
+                break;
+            };
+            if suffix.is_empty() || suffix.starts_with('.') {
+                paths.push(path.clone());
             }
         }
     }
@@ -336,19 +376,13 @@ fn leftover_paths(home: &Path, app: &AppItem) -> Vec<PathBuf> {
     if app.bundle_id.is_some() && log.exists() {
         paths.push(log);
     }
-    for root in [&support, &prefs] {
-        if let Ok(read_dir) = fs::read_dir(root) {
-            for entry in read_dir.flatten() {
-                let file_name = entry.file_name().to_string_lossy().to_string();
-                let stem = file_name.trim_end_matches(".plist");
-                if stem == app.name {
-                    if entry.path() == Path::new(&app.path) {
-                        continue;
-                    }
-                    paths.push(entry.path());
-                }
-            }
-        }
+    if let Some(matches) = index.names.get(&app.name) {
+        paths.extend(
+            matches
+                .iter()
+                .filter(|p| **p != Path::new(&app.path))
+                .cloned(),
+        );
     }
     let mut seen = HashSet::new();
     paths
