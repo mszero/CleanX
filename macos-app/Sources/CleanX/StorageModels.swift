@@ -1212,7 +1212,7 @@ enum StorageEntryVisibility {
     ]
     private static let packages = [".app", ".appex", ".framework", ".bundle", ".xpc", ".kext", ".plugin"]
     private static let volumeSystemFolders: Set<String> = [
-        "users", "private", "usr", "bin", "sbin", "volumes", "var", "etc", "cores", "dev", "opt",
+        "users", "private", "usr", "bin", "sbin", "volumes", "var", "etc", "cores", "opt",
         "tmp", "preboot", "recovery", "vm", "update", "lost+found"
     ]
     private static let homeFolders: Set<String> = [

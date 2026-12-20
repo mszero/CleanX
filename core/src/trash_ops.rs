@@ -68,10 +68,11 @@ pub fn trash_storage_entry(
             .to_string_lossy()
             .to_lowercase();
         ensure!(
-            !matches!(
-                volume_name.as_str(),
-                "macintosh hd" | "recovery" | "vm" | "preboot" | "update"
-            ),
+            !volume_name.starts_with('.')
+                && !matches!(
+                    volume_name.as_str(),
+                    "macintosh hd" | "recovery" | "vm" | "preboot" | "update"
+                ),
             "不允许清理系统卷"
         );
         let device = fs::metadata(&mount)?.dev();
@@ -137,7 +138,6 @@ pub fn trash_storage_entry(
                     | "var"
                     | "etc"
                     | "cores"
-                    | "dev"
                     | "opt"
                     | "tmp"
                     | "preboot"
@@ -148,6 +148,19 @@ pub fn trash_storage_entry(
             ),
             "卷系统目录受保护"
         );
+        // A developer's own dev folder on a data volume is not /dev.
+        // Reject device mounts and system-owned ancestors even for a user-owned leaf.
+        if parts[0] == "dev" {
+            let top = root.join(relative.iter().next().context("无效卷路径")?);
+            let info = fs::symlink_metadata(top)?;
+            ensure!(
+                info.uid() == unsafe { libc::getuid() }
+                    && info.uid() != 0
+                    && info.dev() == fs::metadata(&root)?.dev()
+                    && !info.file_type().is_symlink(),
+                "卷系统目录受保护"
+            );
+        }
     }
     let meta = fs::symlink_metadata(path)?;
     ensure!(

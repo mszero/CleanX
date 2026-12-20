@@ -801,6 +801,7 @@ private struct VolumeExplorer: View {
     @State private var stopped = false
     @State private var force = false
     @State private var components: [String] = []
+    @State private var protectedDeviceTree = false
     @State private var result: VolumeScan?
     @State private var preview: VolumeScan?
     @State private var measuredRows: [String: VolumeScan.Entry] = [:]
@@ -843,7 +844,8 @@ private struct VolumeExplorer: View {
                 }
                 Text(L("按文件占用统计，含隐藏项。APFS 卷共享容器空间，快照和共享块可能导致差异。"))
                     .font(.caption).foregroundStyle(.secondary)
-                if target.root.hasPrefix("/Volumes/"), model.settings?.allowRemovableVolumes == false {
+                if target.root.hasPrefix("/Volumes/"), !path.hasPrefix(model.analyzer.home + "/"),
+                   path != model.analyzer.home, model.settings?.allowRemovableVolumes == false {
                     Button { model.route = .automation } label: {
                         Label(L("请先在自动清理中开启「允许清理外置卷」"), systemImage: "lock.fill")
                             .font(.caption)
@@ -934,8 +936,12 @@ private struct VolumeExplorer: View {
             ForEach(entries.prefix(limit)) { entry in
                 HStack {
                     Button {
-                        if entry.directory { components.append(entry.name) }
-                        else { DisplayPath.reveal(entry.path) }
+                        if entry.directory {
+                            if components.isEmpty {
+                                protectedDeviceTree = entry.name.lowercased() == "dev" && entry.identity?.uid != getuid()
+                            }
+                            components.append(entry.name)
+                        } else { DisplayPath.reveal(entry.path) }
                     } label: {
                         HStack {
                             Image(systemName: entry.directory ? "folder.fill" : "doc.fill")
@@ -954,7 +960,11 @@ private struct VolumeExplorer: View {
                     Button { DisplayPath.reveal(entry.path) } label: { FinderRevealIcon() }
                         .cleanXButtonStyle().foregroundStyle(.secondary).help(L("在 Finder 中显示"))
                     if !largest {
-                        StorageTrashButton(entry: entry.usageEntry, pending: pending)
+                        ZStack {
+                            if components.isEmpty || !protectedDeviceTree {
+                                StorageTrashButton(entry: entry.usageEntry, pending: pending)
+                            }
+                        }.frame(width: 26, height: 26)
                     }
                 }
             }
@@ -1118,7 +1128,7 @@ private struct StorageTrashButton: View {
     var body: some View {
         if let identity = entry.identity, identity.uid == getuid(),
            let target = StorageEntryVisibility.ordinaryPath(entry.path, home: model.analyzer.home) {
-            let locked = target.hasPrefix("/Volumes/") && model.settings?.allowRemovableVolumes != true
+            let locked = !target.hasPrefix(model.analyzer.home + "/") && model.settings?.allowRemovableVolumes != true
             SingleTrashButton(path: target, detail: entry.sizeLabel) {
                 await model.moveStorageItem(path: target, identity: identity)
             }
