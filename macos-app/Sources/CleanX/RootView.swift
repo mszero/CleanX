@@ -157,7 +157,8 @@ struct AboutCleanX: View {
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(Theme.accent)
             }
-            .cleanXButtonStyle()
+            .buttonStyle(.plain)
+            .focusEffectDisabled()
             Button(L("关闭")) { dismiss() }
                 .cleanXButtonStyle(GhostButtonStyle())
                 .keyboardShortcut(.cancelAction)
@@ -192,7 +193,8 @@ struct Sidebar: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .cleanXButtonStyle()
+                .buttonStyle(.plain)
+                .focusEffectDisabled()
                 .help(AboutCleanX.repository.absoluteString)
                 Spacer()
                 Button { model.showingAbout = true } label: {
