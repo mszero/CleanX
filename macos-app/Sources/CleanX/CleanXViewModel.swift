@@ -21,7 +21,7 @@ final class CleanXViewModel {
     var showingAbout = false
     var scope: ScanScope = .all
     var report: ScanReport? {
-        didSet { cachedProjects = nil }
+        didSet { cachedProjects = nil; cachedGroups = nil }
     }
     @ObservationIgnored private var cachedProjects: [ProjectGroup]?
     var staleProjectsOnly = false
@@ -57,7 +57,7 @@ final class CleanXViewModel {
     var agentStatuses: [AgentKind: InstallStatus] = [:]
     var lastMessage: String?
     var languageEpoch = 0
-    var searchText = ""
+    var searchText = "" { didSet { cachedGroups = nil } }
     var showOnlySelected = false
     var storage: StorageOverview? { diskMonitor.snapshot }
     var storageRevision = UUID()
@@ -88,11 +88,29 @@ final class CleanXViewModel {
         SelectionLogic.filter(items, query: searchText)
     }
 
+    @ObservationIgnored private var cachedGroups: [ItemCategory: [CleanableItem]]?
+
+    var visibleGroups: [ItemCategory: [CleanableItem]] {
+        // Read both observable inputs even when the grouping is already cached.
+        let current = items
+        let query = searchText
+        if cachedGroups == nil {
+            let matches = SelectionLogic.filter(current, query: query)
+            cachedGroups = Dictionary(grouping: matches, by: \.category)
+                .mapValues { $0.sorted { $0.sizeBytes > $1.sizeBytes } }
+        }
+        let groups = cachedGroups ?? [:]
+        guard showOnlySelected else { return groups }
+        return groups.mapValues { $0.filter(isSelected) }.filter { !$0.value.isEmpty }
+    }
+
     // Keep off-screen selections, but scope the action to the current page and filter.
     var selectedItems: [CleanableItem] {
         guard !selectedIds.isEmpty else { return [] }
         switch route {
-        case .overview: return visibleItems.filter(isSelected)
+        case .overview:
+            let groups = visibleGroups
+            return ItemCategory.allCases.flatMap { groups[$0]?.filter(isSelected) ?? [] }
         case .projects: return displayedProjects.flatMap { $0.items.filter(isSelected) }
         default: return []
         }

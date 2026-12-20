@@ -103,11 +103,11 @@ struct CleanableItem: Codable, Identifiable, Hashable {
     }
 
     var projectRoot: String {
-        URL(fileURLWithPath: path).deletingLastPathComponent().path
+        (path as NSString).deletingLastPathComponent
     }
 
     var artifactName: String {
-        URL(fileURLWithPath: path).lastPathComponent
+        (path as NSString).lastPathComponent
     }
 
     var shortPath: String { DisplayPath.short(path) }
@@ -155,7 +155,7 @@ struct ScanReport: Codable {
             .map { root, items in
                 ProjectGroup(
                     root: root,
-                    name: URL(fileURLWithPath: root).lastPathComponent,
+                    name: (root as NSString).lastPathComponent,
                     items: items.sorted { $0.sizeBytes > $1.sizeBytes },
                     totalBytes: items.reduce(0) { $0 + $1.sizeBytes },
                     newestAge: items.map { $0.ageDays ?? 0 }.min() ?? 0

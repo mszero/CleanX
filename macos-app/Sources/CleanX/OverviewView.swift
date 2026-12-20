@@ -3,19 +3,11 @@ import SwiftUI
 struct OverviewView: View {
     @Environment(CleanXViewModel.self) private var model
 
-
-    private var shownItems: [CleanableItem] {
-        model.showOnlySelected
-            ? model.visibleItems.filter { model.isSelected($0) }
-            : model.visibleItems
-    }
-
     var body: some View {
         @Bindable var model = model
-        let visible = shownItems
-        let grouped = Dictionary(grouping: visible, by: \.category)
+        let grouped = model.visibleGroups
         let totals = grouped.mapValues { $0.byteTotal }
-        let total = visible.byteTotal
+        let total = totals.values.reduce(0, +)
         let shares = DisplayShare.percentages(totals)
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
@@ -30,7 +22,7 @@ struct OverviewView: View {
                     }
                 }
 
-                metrics(totals: totals, visible: visible, total: total)
+                metrics(totals: totals, count: grouped.values.reduce(0) { $0 + $1.count }, total: total)
 
                 if model.report == nil {
                     PlaceholderCard(
@@ -53,12 +45,12 @@ struct OverviewView: View {
                         ScanDiffCard(diff: diff)
                     }
                     SearchField()
-                    if visible.isEmpty {
+                    if grouped.isEmpty {
                         Text(L("暂无匹配项。")).foregroundStyle(.secondary)
                     }
                     ForEach(ItemCategory.allCases) { category in
                         if let items = grouped[category] {
-                            CategorySection(category: category, items: items.sorted { $0.sizeBytes > $1.sizeBytes },
+                            CategorySection(category: category, items: items,
                                 denominator: total, percentage: shares[category])
                         }
                     }
@@ -70,11 +62,11 @@ struct OverviewView: View {
         }
     }
 
-    private func metrics(totals: [ItemCategory: UInt64], visible: [CleanableItem], total: UInt64) -> some View {
-        let selected = visible.filter(model.isSelected)
+    private func metrics(totals: [ItemCategory: UInt64], count: Int, total: UInt64) -> some View {
+        let selected = model.selectedItems
         return HStack(spacing: 10) {
             MetricCard(label: L("扫描项目合计"), value: ByteFormat.string(total),
-                detail: L("%ld 项", visible.count), symbol: "externaldrive.fill", tint: Theme.accent)
+                detail: L("%ld 项", count), symbol: "externaldrive.fill", tint: Theme.accent)
             ForEach(ItemCategory.allCases) { category in
                 MetricCard(label: category.title, value: ByteFormat.string(totals[category] ?? 0),
                     detail: nil, symbol: category.symbol, tint: category.tint)
@@ -119,11 +111,11 @@ struct BulkSelectionButton: View {
     let tint: Color
 
     var body: some View {
-        let eligible = items.filter { $0.riskLevel == .safe }
+        let eligible = items.lazy.filter { $0.riskLevel == .safe }
         if !eligible.isEmpty {
-            let allSelected = eligible.allSatisfy { model.isSelected($0) }
+            let allSelected = eligible.allSatisfy(model.isSelected)
             Button(allSelected ? L("取消选择安全项") : L("全选安全项")) {
-                model.selectedIds = SelectionLogic.toggleAll(eligible, in: model.selectedIds)
+                model.selectedIds = SelectionLogic.toggleAll(Array(eligible), in: model.selectedIds)
             }
             .cleanXButtonStyle(GhostButtonStyle(tint: tint))
         }
@@ -177,7 +169,7 @@ struct CategorySection: View {
                 }
                 .frame(height: 4)
 
-                VStack(spacing: 0) {
+                LazyVStack(spacing: 0) {
                     if category == .ai {
                         ForEach(AIFolder.roots(items)) { folder in
                             AIResidueFolder(folder: folder, depth: 0)
@@ -185,9 +177,9 @@ struct CategorySection: View {
                     } else {
                         ForEach(items) { item in
                             ItemRow(item: item, tint: category.tint)
-                            if item.id != items.last?.id {
-                                Divider().padding(.leading, 42)
-                            }
+                                .overlay(alignment: .bottom) {
+                                    if item.id != items.last?.id { Divider().padding(.leading, 42) }
+                                }
                         }
                     }
                 }
@@ -244,7 +236,7 @@ private struct AIResidueFolder: View {
     @State private var expanded = false
 
     var body: some View {
-        let selected = items.filter { model.isSelected($0) }.count
+        let selected = items.lazy.filter(model.isSelected).count
         HStack {
             Button {
                 expanded.toggle()
