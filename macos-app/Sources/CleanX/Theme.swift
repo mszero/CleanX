@@ -96,6 +96,8 @@ struct MetricCard: View {
             }
             Text(value)
                 .font(.system(size: 24, weight: .semibold, design: .rounded))
+                .lineLimit(1)
+                .minimumScaleFactor(0.65)
                 .monospacedDigit()
                 .contentTransition(.numericText())
             Text(label)

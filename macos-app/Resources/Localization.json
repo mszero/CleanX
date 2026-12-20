@@ -7,6 +7,10 @@
     "en": "%.1f h",
     "zh-Hans": "%.1f 小时"
   },
+  "%ld 项": {
+    "en": "%ld items",
+    "zh-Hans": "%ld 项"
+  },
   "%ld 项 · %@": {
     "en": "%ld items · %@",
     "zh-Hans": "%ld 项 · %@"
@@ -579,6 +583,10 @@
     "en": "Cached",
     "zh-Hans": "已读取缓存"
   },
+  "已选 %ld 项 · %@": {
+    "en": "%ld selected · %@",
+    "zh-Hans": "已选 %ld 项 · %@"
+  },
   "已选 \\(ByteFormat.string(selectedBytes))": {
     "en": "\\(ByteFormat.string(selectedBytes)) selected",
     "zh-Hans": "已选 \\(ByteFormat.string(selectedBytes))"
@@ -590,6 +598,10 @@
   "已选数量": {
     "en": "Selected items",
     "zh-Hans": "已选数量"
+  },
+  "已选构建产物": {
+    "en": "Selected artifacts",
+    "zh-Hans": "已选构建产物"
   },
   "已释放 \\(result.reclaimedLabel)": {
     "en": "Reclaimed \\(result.reclaimedLabel)",
@@ -719,6 +731,10 @@
     "en": "Scan duplicates",
     "zh-Hans": "扫描重复"
   },
+  "扫描项目合计": {
+    "en": "Scan total",
+    "zh-Hans": "扫描项目合计"
+  },
   "找出吃硬盘的僵尸项目": {
     "en": "Find the projects eating your disk",
     "zh-Hans": "找出吃硬盘的僵尸项目"
@@ -823,6 +839,10 @@
     "en": "Smart Scan",
     "zh-Hans": "智能扫描"
   },
+  "智能扫描发现 %ld 项，合计 %@": {
+    "en": "Smart Scan found %ld items · %@",
+    "zh-Hans": "智能扫描发现 %ld 项，合计 %@"
+  },
   "暂无匹配项。": {
     "en": "No matches.",
     "zh-Hans": "暂无匹配项。"
@@ -902,6 +922,10 @@
   "查看": {
     "en": "View",
     "zh-Hans": "查看"
+  },
+  "查看全部已选 %ld 项": {
+    "en": "View all %ld selected",
+    "zh-Hans": "查看全部已选 %ld 项"
   },
   "查看残留文件": {
     "en": "View leftovers",
@@ -1099,6 +1123,10 @@
     "en": "Directory Details",
     "zh-Hans": "目录详情"
   },
+  "确认移入废纸篓": {
+    "en": "Confirm Move to Trash",
+    "zh-Hans": "确认移入废纸篓"
+  },
   "磁盘": {
     "en": "Disk",
     "zh-Hans": "磁盘"
@@ -1166,6 +1194,10 @@
   "系统设置管理": {
     "en": "Managed in System Settings",
     "zh-Hans": "系统设置管理"
+  },
+  "缓存与 AI": {
+    "en": "Caches & AI",
+    "zh-Hans": "缓存与 AI"
   },
   "自上次扫描的变化": {
     "en": "Changes since last scan",

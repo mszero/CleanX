@@ -2,21 +2,17 @@ import SwiftUI
 
 struct ProjectRadarView: View {
     @Environment(CleanXViewModel.self) private var model
-    @State private var staleOnly = false
-
-    private var groups: [ProjectGroup] {
-        let all = model.report?.projectGroups ?? []
-        return staleOnly ? all.filter { $0.newestAge >= 14 } : all
-    }
-
     var body: some View {
+        @Bindable var model = model
+        let groups = model.displayedProjects
+        let selected = model.selectedItems
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 FrameHeader(
                     eyebrow: "Project Radar",
                     title: L("项目雷达")
                 ) {
-                    Toggle(L("只看 14 天未动"), isOn: $staleOnly)
+                    Toggle(L("只看 14 天未动"), isOn: $model.staleProjectsOnly)
                         .toggleStyle(.switch)
                         .controlSize(.small)
                 }
@@ -24,22 +20,22 @@ struct ProjectRadarView: View {
                 HStack(spacing: 12) {
                     MetricCard(
                         label: L("识别到项目"),
-                        value: "\(model.report?.projectGroups.count ?? 0)",
+                        value: "\(groups.count)",
                         detail: nil,
                         symbol: "folder.fill",
                         tint: Theme.project
                     )
                     MetricCard(
                         label: L("构建产物"),
-                        value: ByteFormat.string(model.report?.projectBytes ?? 0),
+                        value: ByteFormat.string(groups.reduce(0) { $0 + $1.totalBytes }),
                         detail: nil,
                         symbol: "shippingbox.fill",
                         tint: Theme.accent
                     )
                     MetricCard(
-                        label: L("可回收"),
-                        value: model.selectedLabel,
-                        detail: L("\(model.selectedItems.count) 项"),
+                        label: L("已选构建产物"),
+                        value: ByteFormat.string(selected.byteTotal),
+                        detail: L("%ld 项", selected.count),
                         symbol: "arrow.down.circle.fill",
                         tint: Theme.safe
                     )
@@ -75,10 +71,10 @@ struct ProjectCard: View {
     @State private var hovering = false
 
     private var selectedBytes: UInt64 {
-        group.items.filter { model.isSelected($0) }.reduce(0) { $0 + $1.sizeBytes }
+        group.items.lazy.filter { model.isSelected($0) }.byteTotal
     }
 
-    private var stale: Bool { group.newestAge >= 14 }
+    private var stale: Bool { group.isStale }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {

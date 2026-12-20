@@ -123,7 +123,7 @@ enum ScanScope: String, Codable, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .all: return L("全部")
-        case .global: return L("开发缓存")
+        case .global: return L("缓存与 AI")
         case .projects: return L("项目目录")
         }
     }
@@ -158,7 +158,7 @@ struct ScanReport: Codable {
                     name: URL(fileURLWithPath: root).lastPathComponent,
                     items: items.sorted { $0.sizeBytes > $1.sizeBytes },
                     totalBytes: items.reduce(0) { $0 + $1.sizeBytes },
-                    newestAge: items.compactMap(\.ageDays).min() ?? 0
+                    newestAge: items.map { $0.ageDays ?? 0 }.min() ?? 0
                 )
             }
             .sorted { $0.totalBytes > $1.totalBytes }
@@ -173,6 +173,7 @@ struct ProjectGroup: Identifiable, Hashable {
     let newestAge: UInt32
 
     var id: String { root }
+    var isStale: Bool { newestAge >= 14 }
     var bytesLabel: String { ByteFormat.string(totalBytes) }
 }
 
@@ -409,5 +410,24 @@ struct ScanDiff: Codable {
     var changeLabel: String {
         let magnitude = ByteFormat.string(UInt64(abs(change)))
         return change >= 0 ? "+" + magnitude : "-" + magnitude
+    }
+}
+
+// Assign leftover percentage points to the largest fractional shares so a
+// complete, nonempty breakdown adds up to 100 even for small categories.
+enum DisplayShare {
+    static func percentages<Key: Hashable>(_ bytes: [Key: UInt64]) -> [Key: Int] {
+        let total = bytes.values.reduce(0.0) { $0 + Double($1) }
+        guard total > 0 else { return bytes.mapValues { _ in 0 } }
+        let shares = bytes.mapValues { Double($0) * 100 / total }
+        var result = shares.mapValues { Int($0) }
+        let missing = max(0, 100 - result.values.reduce(0, +))
+        let order = shares.keys.sorted {
+            let a = shares[$0, default: 0].truncatingRemainder(dividingBy: 1)
+            let b = shares[$1, default: 0].truncatingRemainder(dividingBy: 1)
+            return a == b ? String(describing: $0) < String(describing: $1) : a > b
+        }
+        for key in order.prefix(missing) { result[key, default: 0] += 1 }
+        return result
     }
 }

@@ -2,15 +2,21 @@ import SwiftUI
 
 struct OverviewView: View {
     @Environment(CleanXViewModel.self) private var model
-    @State private var showOnlySelected = false
+
 
     private var shownItems: [CleanableItem] {
-        showOnlySelected
+        model.showOnlySelected
             ? model.visibleItems.filter { model.isSelected($0) }
             : model.visibleItems
     }
 
     var body: some View {
+        @Bindable var model = model
+        let visible = shownItems
+        let grouped = Dictionary(grouping: visible, by: \.category)
+        let totals = grouped.mapValues { $0.byteTotal }
+        let total = visible.byteTotal
+        let shares = DisplayShare.percentages(totals)
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 FrameHeader(
@@ -18,13 +24,13 @@ struct OverviewView: View {
                     title: L("磁盘体检")
                 ) {
                     HStack(spacing: 8) {
-                        Toggle(L("仅已选"), isOn: $showOnlySelected)
+                        Toggle(L("仅已选"), isOn: $model.showOnlySelected)
                             .toggleStyle(.switch)
                             .controlSize(.small)
                     }
                 }
 
-                metrics
+                metrics(totals: totals, visible: visible, total: total)
 
                 if model.report == nil {
                     PlaceholderCard(
@@ -47,8 +53,14 @@ struct OverviewView: View {
                         ScanDiffCard(diff: diff)
                     }
                     SearchField()
+                    if visible.isEmpty {
+                        Text(L("暂无匹配项。")).foregroundStyle(.secondary)
+                    }
                     ForEach(ItemCategory.allCases) { category in
-                        CategorySection(category: category, items: filtered(category))
+                        if let items = grouped[category] {
+                            CategorySection(category: category, items: items.sorted { $0.sizeBytes > $1.sizeBytes },
+                                denominator: total, percentage: shares[category])
+                        }
                     }
                     StartupSection()
                     RootsCard()
@@ -58,40 +70,17 @@ struct OverviewView: View {
         }
     }
 
-    private func filtered(_ category: ItemCategory) -> [CleanableItem] {
-        shownItems.filter { $0.category == category }.sorted { $0.sizeBytes > $1.sizeBytes }
-    }
-
-    private var metrics: some View {
-        HStack(spacing: 12) {
-            MetricCard(
-                label: L("可释放"),
-                value: model.totalLabel,
-                detail: L("\(model.items.count) 项"),
-                symbol: "externaldrive.fill",
-                tint: Theme.accent
-            )
-            MetricCard(
-                label: L("开发缓存"),
-                value: ByteFormat.string(model.report?.globalBytes ?? 0),
-                detail: nil,
-                symbol: "hammer.fill",
-                tint: Theme.ai
-            )
-            MetricCard(
-                label: L("陈旧项目"),
-                value: ByteFormat.string(model.report?.projectBytes ?? 0),
-                detail: nil,
-                symbol: "shippingbox.fill",
-                tint: Theme.project
-            )
-            MetricCard(
-                label: L("已勾选"),
-                value: model.selectedLabel,
-                detail: L("\(model.selectedItems.count) 项"),
-                symbol: "checkmark.circle.fill",
-                tint: Theme.safe
-            )
+    private func metrics(totals: [ItemCategory: UInt64], visible: [CleanableItem], total: UInt64) -> some View {
+        let selected = visible.filter(model.isSelected)
+        return HStack(spacing: 10) {
+            MetricCard(label: L("扫描项目合计"), value: ByteFormat.string(total),
+                detail: L("%ld 项", visible.count), symbol: "externaldrive.fill", tint: Theme.accent)
+            ForEach(ItemCategory.allCases) { category in
+                MetricCard(label: category.title, value: ByteFormat.string(totals[category] ?? 0),
+                    detail: nil, symbol: category.symbol, tint: category.tint)
+            }
+            MetricCard(label: L("已勾选"), value: ByteFormat.string(selected.byteTotal),
+                detail: L("%ld 项", selected.count), symbol: "checkmark.circle.fill", tint: Theme.safe)
         }
     }
 }
@@ -146,12 +135,12 @@ struct CategorySection: View {
     let category: ItemCategory
     let items: [CleanableItem]
 
-    private var bytes: UInt64 {
-        items.reduce(0) { $0 + $1.sizeBytes }
-    }
+    var denominator: UInt64? = nil
+    var percentage: Int? = nil
+    private var bytes: UInt64 { items.byteTotal }
 
     private var share: Double {
-        guard let total = model.report?.totalBytes, total > 0 else { return 0 }
+        guard let total = denominator ?? model.report?.totalBytes, total > 0 else { return 0 }
         return Double(bytes) / Double(total)
     }
 
@@ -172,7 +161,7 @@ struct CategorySection: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Text("\(Int(share * 100))%")
+                    Text("\(percentage ?? Int((share * 100).rounded()))%")
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.tertiary)
                     BulkSelectionButton(items: items, tint: category.tint)

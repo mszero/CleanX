@@ -379,7 +379,15 @@ struct LanguageBarControl: View {
 struct StatusBar: View {
     @Environment(CleanXViewModel.self) private var model
 
+    @State private var preview: BatchPreview?
+
+    private struct BatchPreview: Identifiable {
+        let id: String
+        let items: [CleanableItem]
+    }
+
     var body: some View {
+        let selected = model.selectedItems
         HStack(spacing: 10) {
             Circle()
                 .fill(model.isScanning || model.isCleaning ? Theme.warn : Theme.safe)
@@ -395,7 +403,7 @@ struct StatusBar: View {
                     .lineLimit(1)
             }
             Spacer()
-            if model.hasSession {
+            if model.hasSession && (model.route == .overview || model.route == .projects) {
                 Button {
                     model.copySession()
                 } label: {
@@ -405,12 +413,12 @@ struct StatusBar: View {
                 }
                 .cleanXButtonStyle()
             }
-            if model.selectedBytes > 0 {
-                Text(L("已选 \(model.selectedLabel)"))
+            if !selected.isEmpty {
+                Text(L("已选 %ld 项 · %@", selected.count, ByteFormat.string(selected.byteTotal)))
                     .font(.system(size: 10.5).monospacedDigit())
                     .foregroundStyle(.secondary)
                 Button {
-                    Task { await model.cleanSelected() }
+                    if let session = model.report?.sessionId { preview = BatchPreview(id: session, items: selected) }
                 } label: {
                     Text(model.isCleaning ? L("清理中…") : L("清理所选"))
                         .font(.system(size: 11, weight: .medium))
@@ -422,11 +430,48 @@ struct StatusBar: View {
                 .cleanXButtonStyle()
                 .disabled(model.isCleaning || model.isScanning || model.autoRunning)
             }
+            if model.selectedIds.count > selected.count {
+                Button(L("查看全部已选 %ld 项", model.selectedIds.count)) {
+                    model.searchText = ""
+                    model.showOnlySelected = true
+                    model.route = .overview
+                }
+                .cleanXButtonStyle()
+                .foregroundStyle(Theme.accent)
+                .font(.caption)
+            }
             LanguageBarControl()
         }
         .padding(.horizontal, 22)
         .frame(height: 32)
         .background(.bar)
+        .sheet(item: $preview) { batch in
+            VStack(alignment: .leading, spacing: 14) {
+                Text(L("确认移入废纸篓")).font(.headline)
+                Text(L("已选 %ld 项 · %@", batch.items.count, ByteFormat.string(batch.items.byteTotal)))
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 8) {
+                        ForEach(batch.items) { item in
+                            HStack(alignment: .top) {
+                                RiskPill(risk: item.riskLevel)
+                                Text(verbatim: item.path).textSelection(.enabled)
+                                Spacer()
+                                Text(item.bytesLabel).monospacedDigit()
+                            }
+                        }
+                    }
+                }.frame(maxHeight: 280)
+                HStack {
+                    Spacer()
+                    Button(L("取消")) { preview = nil }
+                        .cleanXButtonStyle(GhostButtonStyle()).keyboardShortcut(.cancelAction)
+                    Button(L("移入废纸篓"), role: .destructive) {
+                        preview = nil
+                        Task { await model.cleanReviewed(batch.items, session: batch.id) }
+                    }.cleanXButtonStyle(PrimaryButtonStyle(tint: Theme.danger))
+                }
+            }.padding(20).frame(width: 560)
+        }
         .overlay(alignment: .top) { Divider() }
     }
 }

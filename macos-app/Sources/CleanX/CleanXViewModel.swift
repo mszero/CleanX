@@ -20,7 +20,18 @@ final class CleanXViewModel {
     var route: AppRoute = .overview
     var showingAbout = false
     var scope: ScanScope = .all
-    var report: ScanReport?
+    var report: ScanReport? {
+        didSet { cachedProjects = nil }
+    }
+    @ObservationIgnored private var cachedProjects: [ProjectGroup]?
+    var staleProjectsOnly = false
+
+    var displayedProjects: [ProjectGroup] {
+        guard let report else { return [] }
+        if cachedProjects == nil { cachedProjects = report.projectGroups }
+        let projects = cachedProjects ?? []
+        return staleProjectsOnly ? projects.filter(\.isStale) : projects
+    }
     var scanDiff: ScanDiff?
     var selectedIds: Set<String> = []
     var isScanning = false
@@ -47,6 +58,7 @@ final class CleanXViewModel {
     var lastMessage: String?
     var languageEpoch = 0
     var searchText = ""
+    var showOnlySelected = false
     var storage: StorageOverview? { diskMonitor.snapshot }
     var storageRevision = UUID()
     var usage: UsageReport?
@@ -76,15 +88,15 @@ final class CleanXViewModel {
         SelectionLogic.filter(items, query: searchText)
     }
 
+    // Keep off-screen selections, but scope the action to the current page and filter.
     var selectedItems: [CleanableItem] {
-        items.filter { selectedIds.contains($0.id) }
+        guard !selectedIds.isEmpty else { return [] }
+        switch route {
+        case .overview: return visibleItems.filter(isSelected)
+        case .projects: return displayedProjects.flatMap { $0.items.filter(isSelected) }
+        default: return []
+        }
     }
-
-    var selectedBytes: UInt64 {
-        selectedItems.reduce(0) { $0 + $1.sizeBytes }
-    }
-
-    var selectedLabel: String { ByteFormat.string(selectedBytes) }
     var totalLabel: String { report?.totalLabel ?? "0 KB" }
     var hasSession: Bool { report.map { !$0.sessionId.isEmpty } ?? false }
     var engineVersion: String { EngineBridge.version }
@@ -148,7 +160,7 @@ final class CleanXViewModel {
             report = result
             selectedIds = Set(result.items.filter(\.defaultSelected).map(\.id))
             lastScanDate = Date()
-            statusLine = L("发现 \(result.items.count) 项，可释放 \(result.totalLabel)")
+            statusLine = L("智能扫描发现 %ld 项，合计 %@", result.items.count, result.totalLabel)
             // A first scan has nothing to compare against, so a failure here is
             // expected and must not surface as a scan error.
             scanDiff = try? await EngineBridge.diff()
@@ -173,7 +185,16 @@ final class CleanXViewModel {
     }
 
     func cleanSelected() async {
-        await clean(ids: Array(selectedIds))
+        guard let session = report?.sessionId else { return }
+        await cleanReviewed(selectedItems, session: session)
+    }
+
+    func cleanReviewed(_ reviewed: [CleanableItem], session: String) async {
+        guard !session.isEmpty, report?.sessionId == session, reviewed == selectedItems else {
+            errorMessage = L("扫描结果已变化，请重新扫描后确认。")
+            return
+        }
+        await clean(ids: reviewed.map(\.id))
     }
 
     func cleanOne(_ item: CleanableItem, session: String) async {

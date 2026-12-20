@@ -418,8 +418,9 @@ struct CategoryUsageSection: View {
                     .disabled(model.usageLoading)
                 }
                 if let usage = model.usage {
+                    let percentages = DisplayShare.percentages(Dictionary(usage.categories.map { ($0.id, $0.bytes) }, uniquingKeysWith: +))
                     ForEach(usage.categories) { category in
-                        UsageCategoryRow(category: category, total: usage.totalBytes)
+                        UsageCategoryRow(category: category, total: usage.totalBytes, percentage: percentages[category.id, default: 0])
                     }
                     if !usage.notes.isEmpty {
                         Text(usage.notes.joined(separator: "；"))
@@ -440,6 +441,7 @@ struct UsageCategoryRow: View {
     @Environment(CleanXViewModel.self) private var model
     let category: CategoryUsage
     let total: UInt64
+    let percentage: Int
     @State private var hovering = false
 
     private var fraction: Double {
@@ -474,7 +476,7 @@ struct UsageCategoryRow: View {
                 Text(category.sizeLabel)
                     .font(.system(size: 11, weight: .medium, design: .rounded))
                     .monospacedDigit()
-                Text("\(Int(fraction * 100))%")
+                Text("\(percentage)%")
                     .font(.system(size: 9.5))
                     .foregroundStyle(.tertiary)
                     .frame(width: 30, alignment: .trailing)

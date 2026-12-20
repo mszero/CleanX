@@ -43,7 +43,8 @@ enum SelectionLogic {
     /// Recomputes the totals after items leave the report.
     static func report(_ report: ScanReport, removing ids: Set<String>) -> ScanReport {
         let remaining = report.items.filter { !ids.contains($0.id) }
-        let total = remaining.reduce(UInt64(0)) { $0 + $1.sizeBytes }
+        let total = remaining.byteTotal
+        let projects = remaining.lazy.filter { $0.category == .projects }.byteTotal
         return ScanReport(
             sessionId: report.sessionId,
             scannedAt: report.scannedAt,
@@ -52,14 +53,15 @@ enum SelectionLogic {
             items: remaining,
             totalBytes: total,
             totalMb: Double(total) / 1_048_576.0,
-            globalBytes: remaining.filter { $0.category != .projects }
-                .reduce(0) { $0 + $1.sizeBytes },
-            projectBytes: remaining.filter { $0.category == .projects }
-                .reduce(0) { $0 + $1.sizeBytes },
-            defaultSelectedBytes: remaining.filter(\.defaultSelected)
-                .reduce(0) { $0 + $1.sizeBytes },
+            globalBytes: total - projects,
+            projectBytes: projects,
+            defaultSelectedBytes: remaining.lazy.filter(\.defaultSelected).byteTotal,
             skipped: report.skipped,
             warnings: report.warnings
         )
     }
+}
+
+extension Sequence where Element == CleanableItem {
+    var byteTotal: UInt64 { reduce(0) { $0 + $1.sizeBytes } }
 }
