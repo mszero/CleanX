@@ -841,6 +841,14 @@ private struct VolumeExplorer: View {
                 }
                 Text(L("按文件占用统计，含隐藏项。APFS 卷共享容器空间，快照和共享块可能导致差异。"))
                     .font(.caption).foregroundStyle(.secondary)
+                if target.root.hasPrefix("/Volumes/"), model.settings?.allowRemovableVolumes == false {
+                    Button { model.route = .automation } label: {
+                        Label(L("请先在自动清理中开启「允许清理外置卷」"), systemImage: "lock.fill")
+                            .font(.caption)
+                    }
+                    .cleanXButtonStyle()
+                    .foregroundStyle(Theme.accent)
+                }
                 if stopped {
                     EmptyView()
                 } else if let failure {
@@ -944,7 +952,7 @@ private struct VolumeExplorer: View {
                     }.cleanXButtonStyle().help(entry.path)
                     Button { DisplayPath.reveal(entry.path) } label: { FinderRevealIcon() }
                         .cleanXButtonStyle().foregroundStyle(.secondary).help(L("在 Finder 中显示"))
-                    if !largest && !components.isEmpty {
+                    if !largest {
                         StorageTrashButton(entry: entry.usageEntry, pending: pending)
                     }
                 }
@@ -1095,14 +1103,14 @@ private struct StorageTrashButton: View {
     var pending = false
 
     var body: some View {
-        if !pending, let identity = entry.identity, identity.uid == getuid(),
-           let target = StorageEntryVisibility.ordinaryPath(
-               entry.path, home: model.analyzer.home,
-               allowVolumes: model.settings?.allowRemovableVolumes == true
-           ) {
+        if let identity = entry.identity, identity.uid == getuid(),
+           let target = StorageEntryVisibility.ordinaryPath(entry.path, home: model.analyzer.home) {
+            let locked = target.hasPrefix("/Volumes/") && model.settings?.allowRemovableVolumes != true
             SingleTrashButton(path: target, detail: entry.sizeLabel) {
                 await model.moveStorageItem(path: target, identity: identity)
             }
+            .disabled(pending || locked || model.settingsSaving)
+            .help(locked ? L("请先在自动清理中开启「允许清理外置卷」") : L("移入废纸篓…"))
         }
     }
 }

@@ -168,7 +168,7 @@ struct AutomationView: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(L("允许清理外置卷"))
                             .font(.system(size: 13, weight: .semibold))
-                        Text(L("默认关闭。开启后只允许卷根下两层的路径，系统卷永不作为目标。"))
+                        Text(L("默认关闭。自动清理仅限卷根下两层。存储可视化可逐项确认移入废纸篓，系统卷受保护。"))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }

@@ -1459,9 +1459,9 @@
     "en": "Preview",
     "zh-Hans": "预览"
   },
-  "默认关闭。开启后只允许卷根下两层的路径，系统卷永不作为目标。": {
-    "en": "Off by default. When on, only paths up to two levels below a volume root are eligible, and system volumes are never targets.",
-    "zh-Hans": "默认关闭。开启后只允许卷根下两层的路径，系统卷永不作为目标。"
+  "默认关闭。自动清理仅限卷根下两层。存储可视化可逐项确认移入废纸篓，系统卷受保护。": {
+    "en": "Off by default. Automatic cleanup is limited to two levels below the volume root. Storage allows individually confirmed moves to Trash. System volumes remain protected.",
+    "zh-Hans": "默认关闭。自动清理仅限卷根下两层。存储可视化可逐项确认移入废纸篓，系统卷受保护。"
   },
   "默认扫描 ~/Projects、~/Code、~/dev 等目录，可追加其他代码根目录。": {
     "en": "Scans ~/Projects, ~/Code, ~/dev by default; add more code roots here.",

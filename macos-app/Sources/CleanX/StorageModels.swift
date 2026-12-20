@@ -1138,23 +1138,29 @@ enum StorageEntryVisibility {
     ]
     private static let packages = [".app", ".appex", ".framework", ".bundle", ".xpc", ".kext", ".plugin"]
     private static let volumeSystemFolders: Set<String> = [
-        "users", "private", "usr", "bin", "sbin", "volumes", "var", "etc", "cores", "dev", "opt"
+        "users", "private", "usr", "bin", "sbin", "volumes", "var", "etc", "cores", "dev", "opt",
+        "tmp", "preboot", "recovery", "vm", "update", "lost+found"
+    ]
+    private static let homeFolders: Set<String> = [
+        "desktop", "documents", "downloads", "movies", "music", "pictures", "public"
     ]
 
-    static func ordinaryPath(_ raw: String, home: String, allowVolumes: Bool) -> String? {
+    static func ordinaryPath(_ raw: String, home: String) -> String? {
         let data = "/System/Volumes/Data"
         let path = raw.hasPrefix(data + home + "/") ? String(raw.dropFirst(data.count)) : raw
+        guard !path.contains("//"), !path.hasSuffix("/") else { return nil }
         let parts: [String]
         if path.hasPrefix(home + "/") {
             parts = path.dropFirst(home.count + 1).split(separator: "/").map { $0.lowercased() }
-        } else if allowVolumes && path.hasPrefix("/Volumes/") {
+            if parts.count == 1 && homeFolders.contains(parts[0]) { return nil }
+        } else if path.hasPrefix("/Volumes/") {
             let volume = path.split(separator: "/").dropFirst()
-            guard let name = volume.first,
+            guard let name = volume.first, !name.hasPrefix("."),
                   !["macintosh hd", "recovery", "vm", "preboot", "update"].contains(name.lowercased()) else { return nil }
             parts = volume.dropFirst().map { $0.lowercased() }
-            guard parts.count == 2, !volumeSystemFolders.contains(parts[0]) else { return nil }
+            guard let first = parts.first, !volumeSystemFolders.contains(first) else { return nil }
         } else { return nil }
-        guard parts.count >= 2 else { return nil }
+        guard !parts.isEmpty else { return nil }
         for part in parts {
             if part.hasPrefix(".") || protectedNames.contains(part) || packages.contains(where: part.hasSuffix) {
                 return nil

@@ -53,9 +53,8 @@ pub fn trash_storage_entry(
     let on_volume = !path.starts_with(&home);
     let root = if on_volume {
         ensure!(
-            crate::settings::Settings::load(&home)?.allow_removable_volumes
-                && crate::safety::CleanupScope::permits_volume_path(path),
-            "未授权清理此卷或目录深度超限"
+            crate::settings::Settings::load(&home)?.allow_removable_volumes,
+            "未授权清理此卷"
         );
         let mount = Path::new("/Volumes").join(
             path.strip_prefix("/Volumes")?
@@ -94,7 +93,17 @@ pub fn trash_storage_entry(
         .collect();
     // Manual storage browsing only exposes entries inside ordinary folders.
     // Reject the entire package tree, including helpers nested below Contents.
-    ensure!(parts.len() >= 2, "不能从主目录或卷根目录直接移除项目");
+    // The two-level limit belongs to automated cleanup. This operation
+    // has an explicit selection, captured identity and confirmation.
+    ensure!(
+        on_volume
+            || parts.len() > 1
+            || !matches!(
+                parts[0].as_str(),
+                "desktop" | "documents" | "downloads" | "movies" | "music" | "pictures" | "public"
+            ),
+        "不能移除标准用户目录"
+    );
     if parts.iter().any(|part| {
         part.starts_with('.')
             || matches!(
@@ -130,6 +139,12 @@ pub fn trash_storage_entry(
                     | "cores"
                     | "dev"
                     | "opt"
+                    | "tmp"
+                    | "preboot"
+                    | "recovery"
+                    | "vm"
+                    | "update"
+                    | "lost+found"
             ),
             "卷系统目录受保护"
         );
