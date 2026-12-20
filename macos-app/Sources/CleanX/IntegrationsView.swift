@@ -105,6 +105,7 @@ struct IntegrationsView: View {
                     model.installSkill()
                 }
                 .cleanXButtonStyle(GhostButtonStyle(tint: Theme.ai))
+                .disabled(model.integrations.statuses.isEmpty)
             }
         }
     }
@@ -251,11 +252,14 @@ struct IntegrationsView: View {
                     } label: {
                         TimedButtonLabel(L("刷新"), systemImage: "arrow.clockwise", time: model.auditTime)
                     }
+                    .disabled(model.auditTime?.state == .running)
                     .cleanXButtonStyle()
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 }
-                if let error = model.auditError {
+                if model.auditEntries.isEmpty && (model.auditTime == nil || model.auditTime?.state == .running) {
+                    SkeletonView(rows: 2)
+                } else if let error = model.auditError {
                     Text(error).font(.caption).foregroundStyle(Theme.warn)
                 } else if model.auditEntries.isEmpty {
                     Text(L("暂无审计记录。"))
@@ -306,6 +310,7 @@ struct IntegrationsView: View {
                     } label: {
                         TimedButtonLabel(L("检测"), systemImage: "arrow.clockwise", time: model.doctorTime)
                     }
+                    .disabled(model.doctorTime?.state == .running)
                     .cleanXButtonStyle()
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -355,7 +360,9 @@ struct AgentCard: View {
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(agentTint)
                 Spacer()
-                if status == .installed {
+                if model.integrations.statuses[agent] == nil {
+                    Text(L("检测中…")).font(.caption2).foregroundStyle(.secondary)
+                } else if status == .installed {
                     Label(L("已接入"), systemImage: "checkmark.circle.fill")
                         .font(.system(size: 9.5, weight: .medium))
                         .foregroundStyle(Theme.safe)

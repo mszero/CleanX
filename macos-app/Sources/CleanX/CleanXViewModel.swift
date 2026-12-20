@@ -124,6 +124,7 @@ final class CleanXViewModel {
     var storageLoading: Bool { diskMonitor.loading }
     var usageLoading = false
     var appsLoading = false
+    var appsActionable: Bool { appsReport != nil && !appsLoading && appsTime?.state == .complete }
     var appPreview: [AppPreview] = []
     private var appsLoadedAt: ContinuousClock.Instant?
     var appQuery = ""
@@ -599,13 +600,16 @@ final class CleanXViewModel {
             if analysisID == id { usage = previous }
         } catch {
             timing.finish(error is CancellationError ? .cancelled : .failed)
-            if analysisID == id { errorMessage = error.localizedDescription }
+            if analysisID == id {
+                usage = previous
+                errorMessage = error.localizedDescription
+            }
         }
     }
 
     func loadApps(force: Bool = false) async {
         guard !appsLoading else { return }
-        if !force, appsReport != nil, let appsLoadedAt, appsLoadedAt.duration(to: .now) < .seconds(15) { return }
+        if !force, appsActionable, let appsLoadedAt, appsLoadedAt.duration(to: .now) < .seconds(15) { return }
         let timing = ScanTime()
         appsTime = timing
         defer { timing.finish() }
@@ -631,7 +635,7 @@ final class CleanXViewModel {
     }
 
     func uninstall(_ app: AppItem) async {
-        guard !appsLoading, appsReport?.apps.contains(app) == true, !app.isRunning else { return }
+        guard appsActionable, appsReport?.apps.contains(app) == true, !app.isRunning else { return }
         if let id = app.bundleId, !NSRunningApplication.runningApplications(withBundleIdentifier: id).isEmpty {
             errorMessage = L("请先退出应用")
             return
@@ -656,7 +660,7 @@ final class CleanXViewModel {
     }
 
     func forgetReceipts(_ app: AppItem) async {
-        guard !app.receiptIds.isEmpty else { return }
+        guard appsActionable, appsReport?.apps.contains(app) == true, !app.receiptIds.isEmpty else { return }
         do {
             let report = try await EngineBridge.forgetPackages(receipts: app.receiptIds)
             removalReport = report
@@ -713,16 +717,18 @@ final class CleanXViewModel {
         detailTime = timing
         defer { timing.finish() }
         usageDetailLoading = true
-        defer { if !Task.isCancelled && path == detailPath { usageDetailLoading = false } }
+        defer {
+            if detailTime === timing && path == detailPath { usageDetailLoading = false }
+        }
         do {
             for preview in [true, false] {
                 let value = try await analyzer.detail(path, preview: preview)
-                guard !Task.isCancelled, path == detailPath else { return }
+                guard !Task.isCancelled, detailTime === timing, path == detailPath else { return }
                 usagePath = value
             }
         } catch {
             timing.finish(error is CancellationError ? .cancelled : .failed)
-            if !Task.isCancelled && path == detailPath {
+            if !Task.isCancelled && detailTime === timing && path == detailPath {
                 selectDetail(nil)
                 errorMessage = error.localizedDescription
             }

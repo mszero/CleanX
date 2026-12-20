@@ -983,6 +983,10 @@
     "en": "Check",
     "zh-Hans": "检测"
   },
+  "检测中…": {
+    "en": "Checking…",
+    "zh-Hans": "检测中…"
+  },
   "模型厂商参与自动清理": {
     "en": "Vendors in auto-clean",
     "zh-Hans": "模型厂商参与自动清理"
@@ -998,6 +1002,10 @@
   "模式": {
     "en": "Mode",
     "zh-Hans": "模式"
+  },
+  "正在分析，统计尚未完成…": {
+    "en": "Analysis in progress. Totals are incomplete.",
+    "zh-Hans": "正在分析，统计尚未完成…"
   },
   "正在扫描…": {
     "en": "Scanning…",
@@ -1310,6 +1318,10 @@
   "读取启动项": {
     "en": "Load startup items",
     "zh-Hans": "读取启动项"
+  },
+  "读取失败，正在显示上次结果": {
+    "en": "Refresh failed. Showing previous results.",
+    "zh-Hans": "读取失败，正在显示上次结果"
   },
   "读取设置…": {
     "en": "Loading settings…",

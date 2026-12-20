@@ -30,9 +30,7 @@ struct AutomationView: View {
                     Button(L("重新读取")) { Task { await model.loadSettings() } }
                         .cleanXButtonStyle(GhostButtonStyle(tint: Theme.accent))
                 } else {
-                    ProgressView(L("读取设置…"))
-                        .frame(maxWidth: .infinity)
-                        .padding(40)
+                    SkeletonView(rows: 5).accessibilityLabel(L("读取设置…"))
                 }
             }
             .padding(22)

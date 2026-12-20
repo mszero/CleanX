@@ -47,6 +47,10 @@ struct StorageView: View {
                 }
 
                 if let overview {
+                    if model.diskMonitor.error != nil {
+                        Label(L("读取失败，正在显示上次结果"), systemImage: "exclamationmark.triangle")
+                            .font(.caption).foregroundStyle(Theme.warn)
+                    }
                     DiskOverviewCard(selected: $selected, overview: overview)
                     if let selected {
                         VolumeExplorer(target: selected, reader: reader, refreshID: analysis)
@@ -60,6 +64,8 @@ struct StorageView: View {
                         }
                     }
                     ContainerSection(overview: overview)
+                } else if model.storageLoading || model.storageTime == nil {
+                    SkeletonView(rows: 5)
                 } else {
                     PlaceholderCard(
                         symbol: "chart.pie.fill",
@@ -111,7 +117,7 @@ struct DiskOverviewCard: View {
                     VStack(alignment: .trailing, spacing: 2) {
                         Text(overview.freeLabel)
                             .font(.system(size: 24, weight: .bold, design: .rounded))
-                            .monospacedDigit()
+                            .animatedMetric(overview.freeBytes)
                             .foregroundStyle(freeFraction < 0.1 ? Theme.warn : Theme.safe)
                         Text(L("可用 (\(Int((freeFraction * 100).rounded()))%)"))
                             .font(.caption2)
@@ -426,6 +432,11 @@ struct CategoryUsageSection: View {
                     .disabled(model.usageLoading)
                 }
                 if let usage = model.usage {
+                    if model.usageLoading {
+                        Text(L("正在分析，统计尚未完成…")).font(.caption).foregroundStyle(.secondary)
+                    } else if model.usageTime?.state == .failed {
+                        Text(L("读取失败，正在显示上次结果")).font(.caption).foregroundStyle(Theme.warn)
+                    }
                     let percentages = DisplayShare.percentages(Dictionary(usage.categories.map { ($0.id, $0.bytes) }, uniquingKeysWith: +))
                     ForEach(usage.categories) { category in
                         UsageCategoryRow(category: category, total: usage.totalBytes, percentage: percentages[category.id, default: 0])
@@ -435,6 +446,8 @@ struct CategoryUsageSection: View {
                             .font(.caption2)
                             .foregroundStyle(.tertiary)
                     }
+                } else if model.usageLoading || model.usageTime == nil {
+                    SkeletonView(rows: 3)
                 } else {
                     Text(L("点击「分析」统计应用、个人文件、资源库与开发者缓存的空间构成。"))
                         .font(.caption)
@@ -482,6 +495,7 @@ struct UsageCategoryRow: View {
                     .font(.system(size: 11.5, weight: .medium))
                 Spacer()
                 Text(category.sizeLabel)
+                    .animatedMetric(category.bytes)
                     .font(.system(size: 11, weight: .medium, design: .rounded))
                     .monospacedDigit()
                 Text("\(percentage)%")
@@ -495,6 +509,7 @@ struct UsageCategoryRow: View {
                     Capsule()
                         .fill(category.tint.gradient)
                         .frame(width: max(3, proxy.size.width * fraction))
+                        .smoothChange(fraction, duration: 0.25)
                 }
             }
             .frame(height: 5)
@@ -632,6 +647,7 @@ struct UsageDetailSection: View {
                     rows(detail)
                 } else if let path = model.detailPath {
                     Text(path).font(.caption).lineLimit(1).truncationMode(.middle)
+                    if model.usageDetailLoading { SkeletonView(rows: 3) }
                 } else {
                     Text(L("还没有选中的目录。"))
                         .font(.system(size: 11))
@@ -863,7 +879,7 @@ private struct VolumeExplorer: View {
                             refresh = UUID()
                         }.cleanXButtonStyle(GhostButtonStyle())
                     }
-                    if let preview { listing(preview, pending: true) }
+                    if let preview { listing(preview, pending: true) } else { SkeletonView(rows: 4) }
                 }
             }
         }

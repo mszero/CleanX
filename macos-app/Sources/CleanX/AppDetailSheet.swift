@@ -13,7 +13,7 @@ struct AppDetailSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack(alignment: .top, spacing: 14) {
-                appIcon
+                ApplicationIcon(path: app.path, size: 52)
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
                         Text(app.name)
@@ -163,17 +163,6 @@ struct AppDetailSheet: View {
         }
         .padding(22)
         .frame(width: 620, height: 620)
-    }
-
-    private var appIcon: some View {
-        RoundedRectangle(cornerRadius: 12, style: .continuous)
-            .fill(Theme.accent.opacity(0.12))
-            .frame(width: 52, height: 52)
-            .overlay {
-                Image(systemName: "app.fill")
-                    .font(.system(size: 24))
-                    .foregroundStyle(Theme.accent)
-            }
     }
 
     private func revealButton(_ path: String) -> some View {

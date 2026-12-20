@@ -32,15 +32,13 @@ struct AppsView: View {
                     .disabled(model.appsLoading)
                 }
 
-                if model.appsReport != nil { appStats }
+                appStats
+                if model.appsReport != nil && (model.appsLoading || model.appsTime?.state == .failed) {
+                    Text(L("正在显示上次结果")).font(.caption).foregroundStyle(.secondary)
+                }
 
-                if model.appsLoading && model.appsReport == nil && model.appPreview.isEmpty {
-                    PlaceholderCard(
-                        symbol: "shippingbox.fill",
-                        title: L("正在扫描应用"),
-                        message: L("正在读取 Applications 目录、pkg 收据与残留文件。")
-                    )
-                } else {
+                LoadableContent(loading: model.appsReport == nil && model.appPreview.isEmpty
+                                && (model.appsLoading || model.appsTime == nil), rows: 6) {
                     appList
                     if let notes = model.appsReport?.notes, !notes.isEmpty {
                         Text(notes.joined(separator: "；"))
@@ -183,7 +181,7 @@ struct AppsView: View {
                                 || $0.path.localizedCaseInsensitiveContains(query)
                         }) { entry in
                             HStack(spacing: 10) {
-                                Image(systemName: "app.dashed").foregroundStyle(Theme.accent).frame(width: 24)
+                                ApplicationIcon(path: entry.path)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(entry.name).font(.system(size: 12.5, weight: .medium))
                                     Text(DisplayPath.short(entry.path)).font(.caption.monospaced()).foregroundStyle(.secondary)
@@ -201,11 +199,13 @@ struct AppsView: View {
                             onRemove: { presentedSheet = .remove(app) },
                             onForget: { Task { await model.forgetReceipts(app) } }
                         )
-                        .disabled(model.appsLoading)
+                        .disabled(!model.appsActionable)
                         if app.id != apps.last?.id { Divider().padding(.leading, 34) }
                     }
                 }
-                if apps.isEmpty && !model.appsLoading {
+                if model.appsTime?.state == .failed && model.appsReport == nil {
+                    Text(L("扫描失败")).font(.caption).foregroundStyle(Theme.warn)
+                } else if apps.isEmpty && !model.appsLoading {
                     Text(L("没有匹配的应用。"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -227,10 +227,7 @@ struct AppRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 10) {
-                Image(systemName: "app.dashed")
-                    .font(.system(size: 15))
-                    .foregroundStyle(Theme.accent)
-                    .frame(width: 24)
+                ApplicationIcon(path: app.path)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 5) {
                         Text(app.name)
@@ -371,5 +368,52 @@ struct StartupRow: View {
             }
         }
         .padding(.vertical, 5)
+    }
+}
+
+
+/// Resolve only visible icons, off the main actor. Preview, final rows and
+/// detail sheets share the same bounded cache.
+private actor ApplicationIcons {
+    static let shared = ApplicationIcons()
+    private let icons = NSCache<NSString, CGImage>()
+
+    init() {
+        icons.countLimit = 96
+        icons.totalCostLimit = 8 * 1024 * 1024
+    }
+
+    func load(_ path: String) -> CGImage? {
+        if let cached = icons.object(forKey: path as NSString) { return cached }
+        guard !Task.isCancelled else { return nil }
+        let image = NSWorkspace.shared.icon(forFile: path)
+        var rect = CGRect(x: 0, y: 0, width: 104, height: 104)
+        guard let bitmap = image.cgImage(forProposedRect: &rect, context: nil, hints: nil) else { return nil }
+        icons.setObject(bitmap, forKey: path as NSString, cost: bitmap.height * bitmap.bytesPerRow)
+        return bitmap
+    }
+}
+
+struct ApplicationIcon: View {
+    let path: String
+    var size: CGFloat = 24
+    @State private var icon: CGImage?
+
+    var body: some View {
+        Group {
+            if let icon {
+                Image(decorative: icon, scale: 2).resizable().scaledToFit()
+            } else {
+                Image(systemName: "app.dashed").foregroundStyle(Theme.accent)
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+        .task(id: path) {
+            icon = nil
+            let value = await ApplicationIcons.shared.load(path)
+            if !Task.isCancelled { icon = value }
+        }
+        .smoothChange(icon != nil)
     }
 }
