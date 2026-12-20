@@ -27,29 +27,62 @@ pub fn dir_size(path: &Path) -> u64 {
 }
 
 #[cfg(target_os = "macos")]
-fn bulk_size(path: &Path) -> Option<u64> {
+fn bulk_size(path: &Path, folders: Option<&mut Vec<std::path::PathBuf>>) -> Option<u64> {
     use std::os::unix::ffi::OsStrExt;
     unsafe extern "C" {
-        fn cx_measure_tree(path: *const libc::c_char, total: *mut u64) -> libc::c_int;
+        fn cx_measure_tree(
+            path: *const libc::c_char,
+            total: *mut u64,
+            names: *mut u8,
+            capacity: usize,
+        ) -> libc::c_int;
     }
-    let path = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
+    let root = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
     let mut bytes = 0;
-    // SAFETY: both pointers are valid for the synchronous call. The reader
-    // keeps neither pointer, and partial counts are ignored on error.
-    let status = unsafe { cx_measure_tree(path.as_ptr(), &mut bytes) };
-    (status == 0).then_some(bytes)
+    let mut names = folders.as_ref().map(|_| vec![0u8; 16384]);
+    let (ptr, len) = names.as_mut().map_or((std::ptr::null_mut(), 0), |buf| {
+        (buf.as_mut_ptr(), buf.len())
+    });
+    // SAFETY: all buffers live until the synchronous call returns. A null
+    // name buffer requests recursive measurement, otherwise writes are
+    // bounded by len. Only consume names after a complete, successful read.
+    let used = unsafe { cx_measure_tree(root.as_ptr(), &mut bytes, ptr, len) };
+    let used = usize::try_from(used).ok()?;
+    if let (Some(names), Some(folders)) = (names, folders) {
+        let names = names.get(..used)?;
+        folders.extend(
+            names
+                .split(|&b| b == 0)
+                .filter(|s| !s.is_empty())
+                .map(|name| path.join(std::ffi::OsStr::from_bytes(name))),
+        );
+    }
+    Some(bytes)
 }
 
 fn measure_tree(path: &Path, levels: u8, budget: usize) -> u64 {
     use rayon::prelude::*;
     let split = levels > 0 && budget > 1;
-    #[cfg(target_os = "macos")]
-    if !split {
-        if let Some(bytes) = bulk_size(path) {
-            return bytes;
-        }
-    }
     let mut folders = Vec::new();
+    #[cfg(target_os = "macos")]
+    let measured = bulk_size(path, split.then_some(&mut folders));
+    #[cfg(not(target_os = "macos"))]
+    let measured: Option<u64> = None;
+    let bytes = measured.unwrap_or_else(|| walk_size(path, split, &mut folders));
+    if folders.is_empty() {
+        return bytes;
+    }
+    let per_folder = budget.div_ceil(folders.len());
+    bytes
+        + folders
+            .par_iter()
+            .map(|p| measure_tree(p, levels - 1, per_folder))
+            .sum::<u64>()
+}
+
+// Conventional reader for unsupported, incomplete or high-fanout batches.
+fn walk_size(path: &Path, split: bool, folders: &mut Vec<std::path::PathBuf>) -> u64 {
+    use rayon::prelude::*;
     let mut bytes = 0;
     let mut walk = WalkDir::new(path)
         .follow_links(false)
@@ -76,15 +109,7 @@ fn measure_tree(path: &Path, levels: u8, budget: usize) -> u64 {
             }
         }
     }
-    if folders.is_empty() {
-        return bytes;
-    }
-    let per_folder = budget.div_ceil(folders.len());
     bytes
-        + folders
-            .par_iter()
-            .map(|p| measure_tree(p, levels - 1, per_folder))
-            .sum::<u64>()
 }
 
 /// Size using the persistent index when the stamp still matches.
