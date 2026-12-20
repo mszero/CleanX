@@ -143,6 +143,7 @@ struct StorageOverview: Codable {
 
 struct UsageEntry: Codable, Identifiable, Hashable {
     var directory: Bool? = nil
+    var identity: StorageIdentity? = nil
     let name: String
     let path: String
     let bytes: UInt64
@@ -433,10 +434,32 @@ actor VolumeReader {
     }
 }
 
+// Match the Rust FileIdentity exactly, using metadata from enumeration.
+struct StorageIdentity: Codable, Hashable, Sendable {
+    let device: UInt64
+    let inode: UInt64
+    let size: UInt64
+    let modifiedSecs: Int64
+    let modifiedNanos: Int64
+    let mode: UInt32
+    let uid: UInt32
+
+    init(_ info: stat) {
+        device = UInt64(bitPattern: Int64(info.st_dev))
+        inode = info.st_ino
+        size = UInt64(max(0, info.st_size))
+        modifiedSecs = Int64(info.st_mtimespec.tv_sec)
+        modifiedNanos = Int64(info.st_mtimespec.tv_nsec)
+        mode = UInt32(info.st_mode)
+        uid = info.st_uid
+    }
+}
+
 struct VolumeScan: Sendable {
     struct Entry: Identifiable, Sendable {
         let path: String
         let directory: Bool
+        var identity: StorageIdentity? = nil
         let bytes: UInt64
         var id: String { path }
         var name: String { (path as NSString).lastPathComponent }
@@ -521,7 +544,7 @@ struct VolumeScan: Sendable {
             if directory {
                 directories += 1
                 if mode == .preview {
-                    entries.append(Entry(path: (path as NSString).appendingPathComponent(name), directory: true, bytes: 0))
+                    entries.append(Entry(path: (path as NSString).appendingPathComponent(name), directory: true, identity: StorageIdentity(meta), bytes: 0))
                     continue
                 }
                 guard depth < 256 else { skipped += 1; continue }
@@ -551,7 +574,7 @@ struct VolumeScan: Sendable {
             total += size
             let rank = mode == .full && !directory && (largest.count < 30 || size > (largest.last?.bytes ?? 0))
             if depth == 0 || rank {
-                let entry = Entry(path: (path as NSString).appendingPathComponent(name), directory: directory, bytes: size)
+                let entry = Entry(path: (path as NSString).appendingPathComponent(name), directory: directory, identity: StorageIdentity(meta), bytes: size)
                 if depth == 0 { entries.append(entry) }
                 if rank {
                     largest.append(entry)
@@ -576,7 +599,7 @@ extension VolumeScan {
 
 extension VolumeScan.Entry {
     var usageEntry: UsageEntry {
-        UsageEntry(directory: directory, name: name, path: path, bytes: bytes, mb: Double(bytes) / 1048576)
+        UsageEntry(directory: directory, identity: identity, name: name, path: path, bytes: bytes, mb: Double(bytes) / 1048576)
     }
 }
 
@@ -591,6 +614,11 @@ actor StorageAnalyzer {
     init(home: String, applications: String) {
         self.home = home
         self.applications = applications
+    }
+
+    func invalidate() {
+        details.removeAll()
+        finished = nil
     }
 
     private func location(_ path: String) throws -> (String, [String]) {

@@ -319,6 +319,10 @@
     "en": "Deselect Safe Items",
     "zh-Hans": "取消选择安全项"
   },
+  "受保护的项目，无法移入废纸篓": {
+    "en": "Protected item. Cannot move to Trash.",
+    "zh-Hans": "受保护的项目，无法移入废纸篓"
+  },
   "变大": {
     "en": "Grown",
     "zh-Hans": "变大"
@@ -1079,6 +1083,10 @@
     "en": "Folders and files",
     "zh-Hans": "目录与文件"
   },
+  "目录大小仍在统计": {
+    "en": "Folder size is still being calculated",
+    "zh-Hans": "目录大小仍在统计"
+  },
   "目录详情": {
     "en": "Directory Details",
     "zh-Hans": "目录详情"
@@ -1186,6 +1194,10 @@
   "识别到项目": {
     "en": "Projects found",
     "zh-Hans": "识别到项目"
+  },
+  "请先在自动清理中开启「允许清理外置卷」": {
+    "en": "Enable external volume cleanup in Automation first.",
+    "zh-Hans": "请先在自动清理中开启「允许清理外置卷」"
   },
   "请先退出应用": {
     "en": "Quit the app first",

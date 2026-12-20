@@ -34,6 +34,175 @@ fn revalidate(
     Ok(current)
 }
 
+/// Manual storage-browser action. Never used by automatic cleaning or MCP.
+/// The GUI supplies the original stat, not a fresh identity from a later click.
+pub fn trash_storage_entry(
+    path: &Path,
+    expected: crate::safe_fs::FileIdentity,
+) -> Result<TrashResult> {
+    use crate::safe_fs::{ensure_no_symlink_components, guard, move_guarded_to_trash};
+    use anyhow::{bail, ensure};
+    use std::os::unix::fs::MetadataExt;
+    let home = home_dir()?.canonicalize()?;
+    ensure!(
+        path.is_absolute() && crate::paths::normalize_lexical(path) == path,
+        "路径无效"
+    );
+    ensure_no_symlink_components(path)?;
+    ensure!(path.canonicalize()? == path, "目标路径已变化，请重新扫描");
+    let on_volume = !path.starts_with(&home);
+    let root = if on_volume {
+        ensure!(
+            crate::settings::Settings::load(&home)?.allow_removable_volumes
+                && crate::safety::CleanupScope::permits_volume_path(path),
+            "未授权清理此卷或目录深度超限"
+        );
+        let mount = Path::new("/Volumes").join(
+            path.strip_prefix("/Volumes")?
+                .iter()
+                .next()
+                .context("无效卷")?,
+        );
+        let device = fs::metadata(&mount)?.dev();
+        ensure!(
+            device != fs::metadata("/")?.dev()
+                && device != fs::metadata(&home)?.dev()
+                && device != fs::metadata("/Volumes")?.dev(),
+            "不允许清理系统卷"
+        );
+        mount
+    } else {
+        home.clone()
+    };
+    let relative = path.strip_prefix(&root)?;
+    ensure!(relative.components().next().is_some(), "不能移动根目录");
+    let parts: Vec<_> = relative
+        .iter()
+        .map(|s| s.to_string_lossy().to_lowercase())
+        .collect();
+    if parts.iter().any(|part| {
+        matches!(
+            part.as_str(),
+            ".trash"
+                | ".trashes"
+                | ".spotlight-v100"
+                | ".fseventsd"
+                | ".documentrevisions-v100"
+                | ".temporaryitems"
+                | ".vol"
+                | ".timemachine"
+                | "backups.backupdb"
+                | ".ssh"
+                | ".gnupg"
+                | ".cleanx"
+                | ".git"
+                | ".aws"
+                | ".kube"
+        ) || part.ends_with(".app")
+    }) {
+        bail!("受保护目录或应用程序不能通过存储视图清理");
+    }
+    if on_volume {
+        ensure!(
+            !matches!(
+                parts[0].as_str(),
+                "system"
+                    | "library"
+                    | "users"
+                    | "applications"
+                    | "private"
+                    | "usr"
+                    | "bin"
+                    | "sbin"
+                    | "volumes"
+                    | "var"
+                    | "etc"
+            ),
+            "卷系统目录受保护"
+        );
+    } else {
+        ensure!(
+            !(parts.len() == 1
+                && matches!(
+                    parts[0].as_str(),
+                    "applications"
+                        | "desktop"
+                        | "documents"
+                        | "downloads"
+                        | "library"
+                        | "movies"
+                        | "music"
+                        | "pictures"
+                        | "public"
+                )),
+            "用户根目录受保护"
+        );
+        if parts[0] == "library" {
+            ensure!(
+                parts.len() >= 3 && matches!(parts[1].as_str(), "caches" | "logs" | "developer"),
+                "资源库目录受保护"
+            );
+        }
+    }
+    let meta = fs::symlink_metadata(path)?;
+    ensure!(
+        (meta.is_file() || meta.is_dir())
+            && meta.uid() == unsafe { libc::getuid() }
+            && meta.dev() == fs::metadata(&root)?.dev(),
+        "不允许移动此项目"
+    );
+    ensure!(
+        crate::safe_fs::FileIdentity::of(path)? == expected,
+        "项目已改变，请重新扫描"
+    );
+    let target = guard(path, &home, on_volume)?;
+    ensure!(
+        target.real == path && target.identity == expected,
+        "目标发生变化，请重新扫描"
+    );
+    let session = uuid::Uuid::new_v4().to_string();
+    let mut audit = AuditLog::open(&home)?;
+    let mut record = |phase| {
+        audit.transition_with_session(
+            "STORAGE",
+            "MOVE_TO_TRASH",
+            phase,
+            &session,
+            path,
+            target.size_bytes,
+            &session,
+        )
+    };
+    record(crate::audit::PHASE_PREPARE)?;
+    if let Err(error) = move_guarded_to_trash(&target, &home) {
+        record(crate::audit::PHASE_FAILED).context("移动失败且审计失败")?;
+        return Err(error);
+    }
+    let mut warnings = Vec::new();
+    if let Err(error) = record(crate::audit::PHASE_SUCCESS) {
+        warnings.push(format!("已移入废纸篓，但审计记录写入失败: {error}"));
+    }
+    let bytes = target.size_bytes;
+    Ok(TrashResult {
+        moved: vec![MovedItem {
+            id: session.clone(),
+            path: path.display().to_string(),
+            size_bytes: bytes,
+            rule_id: "storage.manual".into(),
+        }],
+        failed: vec![],
+        reclaimed_bytes: bytes,
+        reclaimed_mb: bytes_to_mb(bytes),
+        trash_bytes: bytes,
+        trash_mb: bytes_to_mb(bytes),
+        source: "STORAGE".into(),
+        session_id: session,
+        undo_hint: UNDO_HINT.into(),
+        audit_broken: !warnings.is_empty(),
+        warnings,
+    })
+}
+
 pub fn move_to_trash(session_id: &str, item_ids: &[String], source: &str) -> Result<TrashResult> {
     let home = home_dir()?;
     move_to_trash_in(&home, session_id, item_ids, source)

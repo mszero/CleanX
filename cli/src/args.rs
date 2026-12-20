@@ -9,6 +9,7 @@ pub enum Command {
     Scan(ScanArgs),
     Diff(DiffArgs),
     Trash(TrashArgs),
+    StorageTrash(PathBuf, cleanx_core::safe_fs::FileIdentity),
     Dedup(DedupArgs),
     Audit(AuditArgs),
     Settings(SettingsArgs),
@@ -198,6 +199,13 @@ pub fn parse(args: &[String]) -> Result<Command> {
         "audit" => Ok(Command::Audit(parse_audit(rest)?)),
         "settings" => Ok(Command::Settings(parse_settings(rest)?)),
         "autoclean" | "auto" => Ok(Command::AutoClean(parse_autoclean(rest)?)),
+        "storage-trash" => match rest {
+            [confirmed, path, identity] if confirmed == "--confirmed" => Ok(Command::StorageTrash(
+                PathBuf::from(path),
+                serde_json::from_str(identity)?,
+            )),
+            _ => bail!("需要确认单项路径及扫描时的文件身份"),
+        },
         "storage" => Ok(Command::Storage(StorageArgs {
             json: rest.iter().any(|arg| arg == "--json"),
             path: flag_value(rest, "--path"),

@@ -98,7 +98,7 @@ struct EngineBridge {
         let timeout: Duration
         switch arguments.first {
         case "dedup": timeout = .seconds(2 * 60 * 60)
-        case "scan", "storage", "usage", "browse", "apps", "autoclean", "trash":
+        case "scan", "storage", "usage", "browse", "apps", "autoclean", "trash", "storage-trash":
             timeout = .seconds(30 * 60)
         default: timeout = .seconds(120)
         }
@@ -263,6 +263,14 @@ struct EngineBridge {
     static func diff() async throws -> ScanDiff {
         let data = try await run(["diff", "--json"])
         return try decode(ScanDiff.self, from: data)
+    }
+
+    static func trashStorage(path: String, identity: StorageIdentity) async throws -> TrashResult {
+        let encoder = JSONEncoder()
+        encoder.keyEncodingStrategy = .convertToSnakeCase
+        let snapshot = String(decoding: try encoder.encode(identity), as: UTF8.self)
+        let data = try await run(["storage-trash", "--confirmed", path, snapshot])
+        return try decode(TrashResult.self, from: data)
     }
 
     static func trash(sessionId: String, ids: [String]) async throws -> TrashResult {

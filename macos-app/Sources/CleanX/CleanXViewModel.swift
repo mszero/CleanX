@@ -45,6 +45,7 @@ final class CleanXViewModel {
     var languageEpoch = 0
     var searchText = ""
     var storage: StorageOverview?
+    var storageRevision = UUID()
     var usage: UsageReport?
     @ObservationIgnored var analyzer = StorageAnalyzer(
         home: FileManager.default.homeDirectoryForCurrentUser.path, applications: "/Applications")
@@ -198,6 +199,35 @@ final class CleanXViewModel {
             statusLine = L("清理中断")
         }
         isCleaning = false
+    }
+
+    func moveStorageItem(path: String, identity: StorageIdentity) async {
+        guard !isCleaning, !isScanning, !autoRunning, !dedupRunning else { return }
+        isCleaning = true
+        defer { isCleaning = false }
+        errorMessage = nil
+        autoPreview = nil
+        do {
+            let result = try await EngineBridge.trashStorage(path: path, identity: identity)
+            receipt = result
+            statusLine = result.summary
+            if !result.moved.isEmpty {
+                if let report {
+                    let removed = report.items.filter { $0.path == path || $0.path.hasPrefix(path + "/") }
+                    let ids = Set(removed.map(\.id))
+                    self.report = rebuild(report: report, removing: ids)
+                    selectedIds.subtract(ids)
+                }
+                await analyzer.invalidate()
+                usage = nil
+                usagePath = nil
+                if detailPath == Self.personalFolders { selectDetail(nil) }
+                storageRevision = UUID()
+                await refreshAudit()
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 
     private func rebuild(report: ScanReport, removing ids: Set<String>) -> ScanReport {

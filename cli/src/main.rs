@@ -53,6 +53,10 @@ fn run(raw: Vec<String>) -> Result<()> {
                 print!("{}", commands::format_scan_diff(&diff));
             }
         }
+        Command::StorageTrash(path, identity) => {
+            let report = cleanx_core::trash_ops::trash_storage_entry(&path, identity)?;
+            println!("{}", serde_json::to_string(&report)?);
+        }
         Command::Trash(trash) => {
             let result = commands::trash(&trash.session_id, &trash.ids)?;
             if trash.json {
