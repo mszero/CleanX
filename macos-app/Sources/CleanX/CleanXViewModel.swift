@@ -116,6 +116,7 @@ final class CleanXViewModel {
     }
 
     func scanNow() async {
+        guard !isCleaning else { return }
         if isScanning {
             pendingScan = true
             return
@@ -165,12 +166,23 @@ final class CleanXViewModel {
     }
 
     func cleanSelected() async {
-        guard let report, !selectedIds.isEmpty, !isCleaning, !isScanning, !autoRunning else { return }
+        await clean(ids: Array(selectedIds))
+    }
+
+    func cleanOne(_ item: CleanableItem, session: String) async {
+        guard !session.isEmpty, report?.sessionId == session, items.contains(item) else {
+            errorMessage = L("扫描结果已变化，请重新扫描后确认。")
+            return
+        }
+        await clean(ids: [item.id])
+    }
+
+    private func clean(ids: [String]) async {
+        guard let report, !ids.isEmpty, !isCleaning, !isScanning, !autoRunning else { return }
         autoPreview = nil
         isCleaning = true
         errorMessage = nil
         statusLine = L("正在移至废纸篓…")
-        let ids = Array(selectedIds)
         do {
             let result = try await EngineBridge.trash(sessionId: report.sessionId, ids: ids)
             receipt = result

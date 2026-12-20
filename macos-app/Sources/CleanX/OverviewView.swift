@@ -303,51 +303,53 @@ struct ItemRow: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
-            Button {
-                model.toggle(item)
-            } label: {
-                Checkbox(isOn: model.isSelected(item), tint: tint)
+            Button { model.toggle(item) } label: {
+                HStack(spacing: 12) {
+                    Checkbox(isOn: model.isSelected(item), tint: tint)
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 6) {
+                            Text(item.name)
+                                .font(.system(size: 13, weight: .medium))
+                                .lineLimit(1)
+                            RiskPill(risk: item.riskLevel)
+                            if let vendor = item.vendor {
+                                Text(vendor)
+                                    .font(.system(size: 9.5, weight: .medium))
+                                    .foregroundStyle(.secondary)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(Color.primary.opacity(0.05), in: Capsule())
+                            }
+                            if let age = item.ageLabel {
+                                Text(age)
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(age.contains(L("今天")) ? .secondary : .tertiary)
+                            }
+                        }
+                        Text(item.shortPath)
+                            .font(.system(size: 10.5, design: .monospaced))
+                            .foregroundStyle(.tertiary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+
+                    Spacer(minLength: 10)
+
+                    VStack(alignment: .trailing, spacing: 3) {
+                        Text(item.bytesLabel)
+                            .font(.system(size: 13, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                            .contentTransition(.numericText())
+                        Text(L("重建 \(item.rebuildLabel)"))
+                            .font(.system(size: 9.5))
+                            .foregroundStyle(.tertiary)
+                    }
+
+                }
+                .contentShape(Rectangle())
             }
             .cleanXButtonStyle()
-
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Text(item.name)
-                        .font(.system(size: 13, weight: .medium))
-                        .lineLimit(1)
-                    RiskPill(risk: item.riskLevel)
-                    if let vendor = item.vendor {
-                        Text(vendor)
-                            .font(.system(size: 9.5, weight: .medium))
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Color.primary.opacity(0.05), in: Capsule())
-                    }
-                    if let age = item.ageLabel {
-                        Text(age)
-                            .font(.system(size: 10))
-                            .foregroundStyle(age.contains(L("今天")) ? .secondary : .tertiary)
-                    }
-                }
-                Text(item.shortPath)
-                    .font(.system(size: 10.5, design: .monospaced))
-                    .foregroundStyle(.tertiary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
-
-            Spacer(minLength: 10)
-
-            VStack(alignment: .trailing, spacing: 3) {
-                Text(item.bytesLabel)
-                    .font(.system(size: 13, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                    .contentTransition(.numericText())
-                Text(L("重建 \(item.rebuildLabel)"))
-                    .font(.system(size: 9.5))
-                    .foregroundStyle(.tertiary)
-            }
+            .help("\(item.description)\n\(item.rebuildHint)")
 
             if hovering {
                 Button {
@@ -359,16 +361,18 @@ struct ItemRow: View {
                 .foregroundStyle(.secondary)
                 .help(L("在 Finder 中显示"))
             }
+            let session = model.report?.sessionId ?? ""
+            SingleTrashButton(path: item.path, detail: item.riskLevel.label + " · " + item.bytesLabel) {
+                await model.cleanOne(item, session: session)
+            }
+            .disabled(session.isEmpty)
         }
         .padding(.horizontal, 13)
         .padding(.vertical, 9)
         .background(hovering ? Color.primary.opacity(0.035) : Color.clear)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
-        .onTapGesture {
-            model.toggle(item)
-        }
-        .help("\(item.description)\n\(item.rebuildHint)")
+
     }
 }
 

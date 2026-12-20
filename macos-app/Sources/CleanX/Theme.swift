@@ -401,3 +401,42 @@ struct ScanBadge: View {
         .accessibilityElement(children: .combine)
     }
 }
+
+struct SingleTrashButton: View {
+    @Environment(CleanXViewModel.self) private var model
+    let path: String
+    let detail: String
+    var blocked: String? = nil
+    let move: @MainActor () async -> Void
+    @State private var prompt: Confirmation?
+
+    // Capture the item at click time, even if a scan refreshes the row.
+    private struct Confirmation: Identifiable {
+        let id = UUID()
+        let message: String
+        let move: @MainActor () async -> Void
+    }
+
+    var body: some View {
+        Button {
+            prompt = Confirmation(message: path + "\n\n" + detail, move: move)
+        } label: {
+            Image(systemName: "trash")
+                .font(.system(size: 13, weight: .medium))
+                .frame(width: 26, height: 26)
+                .contentShape(Rectangle())
+        }
+        .cleanXButtonStyle()
+        .foregroundStyle(.secondary)
+        .disabled(blocked != nil || model.isCleaning || model.isScanning || model.autoRunning || model.dedupRunning)
+        .help(blocked ?? L("移入废纸篓…"))
+        .accessibilityLabel(L("移入废纸篓…"))
+        .alert(item: $prompt) { item in
+            Alert(title: Text(L("将此项目移入废纸篓？")), message: Text(verbatim: item.message),
+                  primaryButton: .cancel(Text(L("取消"))),
+                  secondaryButton: .destructive(Text(L("移入废纸篓"))) {
+                      Task { await item.move() }
+                  })
+        }
+    }
+}

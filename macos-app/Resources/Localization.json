@@ -471,6 +471,10 @@
     "en": "Capacity",
     "zh-Hans": "容量"
   },
+  "将此项目移入废纸篓？": {
+    "en": "Move this item to Trash?",
+    "zh-Hans": "将此项目移入废纸篓？"
+  },
   "尚未扫描": {
     "en": "Not scanned yet",
     "zh-Hans": "尚未扫描"
@@ -694,6 +698,10 @@
   "扫描开发缓存、AI 残留与陈旧项目，安全清理全部走废纸篓": {
     "en": "Scan dev caches, AI leftovers and stale projects; everything goes to the Trash",
     "zh-Hans": "扫描开发缓存、AI 残留与陈旧项目，安全清理全部走废纸篓"
+  },
+  "扫描结果已变化，请重新扫描后确认。": {
+    "en": "Results changed. Scan again and confirm.",
+    "zh-Hans": "扫描结果已变化，请重新扫描后确认。"
   },
   "扫描重复": {
     "en": "Scan duplicates",
