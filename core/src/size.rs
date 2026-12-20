@@ -23,7 +23,11 @@ pub fn dir_size(path: &Path) -> u64 {
     // Split near the root of a large cache or bundle. The same bounded
     // pool is used when an inventory is already walking several apps.
     let pool = crate::pool::rayon_pool();
-    pool.install(|| measure_tree(path, 4, pool.current_num_threads()))
+    // Large bundles often concentrate their files several levels below
+    // Contents. Keep those levels stealable on the existing bounded pool.
+    let bundle = cfg!(target_os = "macos") && path.extension().is_some_and(|ext| ext == "app");
+    let levels = if bundle { 7 } else { 4 };
+    pool.install(|| measure_tree(path, levels, pool.current_num_threads(), bundle))
 }
 
 #[cfg(target_os = "macos")]
@@ -62,9 +66,9 @@ fn bulk_size(path: &Path, folders: Option<&mut Vec<std::path::PathBuf>>) -> Opti
     Some(bytes)
 }
 
-fn measure_tree(path: &Path, levels: u8, budget: usize) -> u64 {
+fn measure_tree(path: &Path, levels: u8, budget: usize, bundle: bool) -> u64 {
     use rayon::prelude::*;
-    let split = levels > 0 && budget > 1;
+    let split = levels > 0 && (budget > 1 || bundle);
     let mut folders = Vec::new();
     #[cfg(target_os = "macos")]
     let measured = bulk_size(path, split.then_some(&mut folders));
@@ -78,7 +82,7 @@ fn measure_tree(path: &Path, levels: u8, budget: usize) -> u64 {
     bytes
         + folders
             .par_iter()
-            .map(|p| measure_tree(p, levels - 1, per_folder))
+            .map(|p| measure_tree(p, levels - 1, per_folder, bundle))
             .sum::<u64>()
 }
 
@@ -105,7 +109,7 @@ fn walk_size(path: &Path, split: bool, folders: &mut Vec<std::path::PathBuf>) ->
             if folders.len() == 256 {
                 bytes += folders
                     .par_iter()
-                    .map(|p| measure_tree(p, 0, 1))
+                    .map(|p| measure_tree(p, 0, 1, false))
                     .sum::<u64>();
                 folders.clear();
             }
