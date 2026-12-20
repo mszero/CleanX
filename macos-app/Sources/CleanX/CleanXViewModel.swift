@@ -83,11 +83,6 @@ final class CleanXViewModel {
         selectedIds.contains(item.id)
     }
 
-    func selectAll(in category: ItemCategory?) {
-        let target = category.map { report?.grouped($0) ?? [] } ?? items
-        selectedIds = SelectionLogic.toggleAll(target, in: selectedIds)
-    }
-
     private var pendingScan = false
     private var scanTask: Task<ScanReport, Error>?
 

@@ -191,6 +191,10 @@
     "en": "Select all / none",
     "zh-Hans": "全选 / 取消"
   },
+  "全选安全项": {
+    "en": "Select Safe Items",
+    "zh-Hans": "全选安全项"
+  },
   "全部": {
     "en": "All",
     "zh-Hans": "全部"
@@ -298,6 +302,10 @@
   "取消扫描": {
     "en": "Cancel Scan",
     "zh-Hans": "取消扫描"
+  },
+  "取消选择安全项": {
+    "en": "Deselect Safe Items",
+    "zh-Hans": "取消选择安全项"
   },
   "变大": {
     "en": "Grown",

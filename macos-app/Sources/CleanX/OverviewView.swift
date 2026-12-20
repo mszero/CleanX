@@ -125,6 +125,23 @@ struct SearchField: View {
     }
 }
 
+struct BulkSelectionButton: View {
+    @Environment(CleanXViewModel.self) private var model
+    let items: [CleanableItem]
+    let tint: Color
+
+    var body: some View {
+        let eligible = items.filter { $0.riskLevel == .safe }
+        if !eligible.isEmpty {
+            let allSelected = eligible.allSatisfy { model.isSelected($0) }
+            Button(allSelected ? L("取消选择安全项") : L("全选安全项")) {
+                model.selectedIds = SelectionLogic.toggleAll(eligible, in: model.selectedIds)
+            }
+            .cleanXButtonStyle(GhostButtonStyle(tint: tint))
+        }
+    }
+}
+
 struct CategorySection: View {
     @Environment(CleanXViewModel.self) private var model
     let category: ItemCategory
@@ -159,11 +176,8 @@ struct CategorySection: View {
                     Text("\(Int(share * 100))%")
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.tertiary)
-                    Button(L("全选 / 取消")) {
-                        model.selectAll(in: category)
-                    }
-                    .cleanXButtonStyle(GhostButtonStyle(tint: category.tint))
-                    .controlSize(.small)
+                    BulkSelectionButton(items: items, tint: category.tint)
+                        .controlSize(.small)
                 }
                 GeometryReader { proxy in
                     ZStack(alignment: .leading) {

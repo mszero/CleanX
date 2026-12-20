@@ -155,11 +155,8 @@ struct ProjectCard: View {
                 .font(.system(size: 10.5))
                 .foregroundStyle(.secondary)
                 Spacer()
-                Button(selectedBytes == group.totalBytes ? L("全部取消") : L("全部选中")) {
-                    for item in group.items { model.toggle(item) }
-                }
-                .cleanXButtonStyle(GhostButtonStyle(tint: Theme.project))
-                .controlSize(.mini)
+                BulkSelectionButton(items: group.items, tint: Theme.project)
+                    .controlSize(.mini)
             }
         }
         .padding(16)
