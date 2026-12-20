@@ -535,6 +535,10 @@
     "en": "\\(model.selectedLabel) selected",
     "zh-Hans": "已选 \\(model.selectedLabel)"
   },
+  "已选数量": {
+    "en": "Selected items",
+    "zh-Hans": "已选数量"
+  },
   "已释放 \\(result.reclaimedLabel)": {
     "en": "Reclaimed \\(result.reclaimedLabel)",
     "zh-Hans": "已释放 \\(result.reclaimedLabel)"

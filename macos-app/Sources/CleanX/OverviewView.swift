@@ -190,10 +190,19 @@ struct CategorySection: View {
                 .frame(height: 4)
 
                 VStack(spacing: 0) {
-                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                        ItemRow(item: item, tint: category.tint)
-                        if index != items.count - 1 {
-                            Divider().padding(.leading, 42)
+                    if category == .ai {
+                        let groups = Dictionary(grouping: items, by: \.projectRoot)
+                        ForEach(groups.keys.sorted(), id: \.self) { path in
+                            if let children = groups[path] {
+                                AIResidueFolder(path: path, items: children)
+                            }
+                        }
+                    } else {
+                        ForEach(items) { item in
+                            ItemRow(item: item, tint: category.tint)
+                            if item.id != items.last?.id {
+                                Divider().padding(.leading, 42)
+                            }
                         }
                     }
                 }
@@ -204,6 +213,48 @@ struct CategorySection: View {
                 )
             }
         }
+    }
+}
+
+private struct AIResidueFolder: View {
+    @Environment(CleanXViewModel.self) private var model
+    let path: String
+    let items: [CleanableItem]
+    @State private var expanded = false
+
+    var body: some View {
+        let selected = items.filter { model.isSelected($0) }.count
+        HStack {
+            Button {
+                expanded.toggle()
+            } label: {
+                HStack(spacing: 9) {
+                    Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                        .font(.caption.bold()).frame(width: 12)
+                    Image(systemName: "folder.fill").foregroundStyle(Theme.ai)
+                    Text((path as NSString).abbreviatingWithTildeInPath)
+                        .font(.system(size: 13, weight: .medium))
+                        .lineLimit(1).truncationMode(.middle).help(path)
+                    Spacer()
+                    Text("\(selected)/\(items.count)")
+                        .foregroundStyle(.secondary).help(L("已选数量"))
+                    Text(ByteFormat.string(items.reduce(0) { $0 + $1.sizeBytes }))
+                        .fontWeight(.semibold)
+                }
+                .monospacedDigit()
+                .contentShape(Rectangle())
+            }
+            .cleanXButtonStyle()
+            BulkSelectionButton(items: items, tint: Theme.ai)
+        }
+        .padding(.horizontal, 13)
+        .frame(minHeight: 44)
+        if expanded {
+            ForEach(items) { item in
+                ItemRow(item: item, tint: Theme.ai).padding(.leading, 20)
+            }
+        }
+        Divider().padding(.leading, 13)
     }
 }
 
