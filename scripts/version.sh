@@ -9,19 +9,11 @@ if [ -n "${VERSION:-}" ]; then
   exit 0
 fi
 
-if ! git rev-parse --git-dir >/dev/null 2>&1; then
-  echo "0.1.0"
-  exit 0
-fi
-
-BASE=$(git tag --list 'v*' --sort=-v:refname | head -1)
-if [ -n "${BASE}" ]; then
-  COMMITS=$(git rev-list --count "${BASE}..HEAD")
-  PATCH=${BASE#v}
-  MAJOR=$(echo "${PATCH}" | cut -d. -f1)
-  MINOR=$(echo "${PATCH}" | cut -d. -f2)
-  BUILD=$(echo "${PATCH}" | cut -d. -f3)
-  echo "${MAJOR}.${MINOR}.$((BUILD + COMMITS))"
+# Source archives and shallow clones may not have the release tag.
+BASE="$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' HEAD 2>/dev/null || true)"
+if [[ "$BASE" =~ ^v([1-9][0-9]*)\.([0-9]+)\.([0-9]+)$ ]]; then
+  COMMITS="$(git rev-list --count "$BASE..HEAD")"
+  echo "${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.$((10#${BASH_REMATCH[3]} + COMMITS))"
 else
-  echo "0.1.$(git rev-list --count HEAD)"
+  echo '1.0.0'
 fi

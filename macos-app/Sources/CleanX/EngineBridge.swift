@@ -61,7 +61,7 @@ struct ScanProgress: Decodable, Sendable {
 struct EngineBridge {
     typealias ProgressHandler = @Sendable (ScanProgress) -> Void
     static var version: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.9.0"
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.0"
     }
 
     static func resolveBinary() -> URL? {
