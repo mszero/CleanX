@@ -5,7 +5,7 @@ struct StorageView: View {
 
     @State private var selected: StorageTarget?
     @State private var reader = VolumeReader()
-    @State private var analysis = UUID()
+    @State private var analysis: UUID?
     @State private var trash: StorageTrash?
 
     private var overview: StorageOverview? {
@@ -47,7 +47,7 @@ struct StorageView: View {
                             .id([selected.id, selected.root])
                     } else {
                         CategoryUsageSection(analyze: { analysis = UUID() }, overview: overview)
-                            .task(id: analysis) { await model.loadUsage() }
+                            .task(id: analysis) { await model.loadUsage(request: analysis) }
                         UsageDetailSection()
                         UsageRankSection()
                     }
@@ -765,7 +765,7 @@ private struct VolumeExplorer: View {
     @Environment(CleanXViewModel.self) private var model
     let target: StorageTarget
     let reader: VolumeReader
-    let refreshID: UUID
+    let refreshID: UUID?
     @State private var visited = 0
     @State private var measured: UInt64 = 0
     @State private var request: UUID?

@@ -528,6 +528,38 @@ struct VolumeScan: Sendable {
                 if errno != 0 { skipped += 1 }
                 break
             }
+            // Summary descendants need no display path, extension or UTF-8 conversion.
+            if mode == .summary && depth > 0 {
+                let len = Int(item.pointee.d_namlen)
+                try withUnsafeBytes(of: &item.pointee.d_name) { raw in
+                    let name = raw.baseAddress!.assumingMemoryBound(to: CChar.self)
+                    if len == 1 && name[0] == 46 || len == 2 && name[0] == 46 && name[1] == 46 { return }
+                    var info = stat()
+                    guard fstatat(fd, name, &info, AT_SYMLINK_NOFOLLOW) == 0 else { skipped += 1; return }
+                    guard info.st_dev == device else { return }
+                    switch info.st_mode & S_IFMT {
+                    case S_IFREG:
+                        let size = UInt64(max(0, info.st_blocks)) * 512
+                        bytes += size
+                        total += size
+                        files += 1
+                        if name[0] == 46 { hidden += 1 }
+                    case S_IFDIR:
+                        directories += 1
+                        guard depth < 256 else { skipped += 1; return }
+                        let child = openat(fd, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+                        guard child >= 0 else { skipped += 1; return }
+                        defer { close(child) }
+                        var actual = stat()
+                        guard fstat(child, &actual) == 0, actual.st_dev == device,
+                              actual.st_ino == info.st_ino else { skipped += 1; return }
+                        total += try walk(child, device: device, path: path, depth: depth + 1,
+                                          mode: mode, progress: progress)
+                    default: break
+                    }
+                }
+                continue
+            }
             let name = withUnsafeBytes(of: &item.pointee.d_name) {
                 String(bytes: $0.prefix(Int(item.pointee.d_namlen)), encoding: .utf8)
             }
@@ -562,7 +594,11 @@ struct VolumeScan: Sendable {
                 bytes += size
                 files += 1
                 if name.hasPrefix(".") { hidden += 1 }
-                if mode != .full && depth > 0 { total += size; continue }
+                if mode == .summary {
+                    entries.append(Entry(path: (path as NSString).appendingPathComponent(name), directory: false, identity: StorageIdentity(meta), bytes: size))
+                    total += size
+                    continue
+                }
                 let ext: String
                 if let dot = name.lastIndex(of: "."), dot != name.startIndex {
                     ext = name[name.index(after: dot)...].lowercased()
@@ -639,57 +675,76 @@ actor StorageAnalyzer {
         return try VolumeScan.read(root: root, components: parts, mode: preview ? .preview : .summary).detail(path: path)
     }
 
-    private nonisolated static func summarize(_ root: String, _ parts: [String]) async throws -> VolumeScan {
-        try VolumeScan.read(root: root, components: parts, mode: .summary)
-    }
-
     func analyze(update: @MainActor (UsageReport) -> Void) async throws {
-        var categories: [CategoryUsage] = []
-        var incomplete = false
-        var snapshots: [String: UsageReport] = [:]
         let personal = ["Documents", "Desktop", "Downloads", "Movies", "Pictures"].map { home + "/" + $0 }
         let library = home + "/Library"
         let developer = library + "/Developer"
-        for (key, paths) in [("apps", [applications]), ("user_files", personal), ("library", [library])] {
-            var rows: [UsageEntry] = []
-            var total: UInt64 = 0
-            for path in paths {
-                try Task.checkCancellation()
+        let roots = [applications, library] + personal
+        var snapshots: [String: UsageReport] = [:]
+        var categories: [CategoryUsage] = []
+        var folders: [UsageEntry] = []
+        var incomplete = false
+        // Bound concurrency to avoid flooding the filesystem. Each worker keeps
+        // the same no-follow and same-device checks as directory browsing.
+        try await withThrowingTaskGroup(of: (String, VolumeScan?).self) { group in
+            var next = 0
+            func enqueue(_ path: String) throws {
                 let (root, parts) = try location(path)
-                do {
-                    let scan = try await Self.summarize(root, parts)
+                group.addTask(priority: .utility) {
+                    do { return (path, try VolumeScan.read(root: root, components: parts, mode: .summary)) }
+                    catch is CancellationError { throw CancellationError() }
+                    catch { return (path, nil) }
+                }
+            }
+            while next < min(3, roots.count) {
+                try enqueue(roots[next])
+                next += 1
+            }
+            while let (path, result) = try await group.next() {
+                try Task.checkCancellation()
+                if next < roots.count {
+                    try enqueue(roots[next])
+                    next += 1
+                }
+                if let scan = result {
                     snapshots[path] = scan.detail(path: path)
                     incomplete = incomplete || scan.skipped > 0
-                    if key == "user_files" {
-                        total += scan.bytes
-                        rows.append(VolumeScan.Entry(path: path, directory: true, bytes: scan.bytes).usageEntry)
-                        continue
-                    }
-                    for entry in scan.entries {
-                        if entry.path == developer && entry.directory {
-                            categories.append(CategoryUsage(category: "developer", bytes: entry.bytes,
-                                mb: Double(entry.bytes) / 1048576, top: [entry.usageEntry]))
-                            continue
+                    if path == applications || path == library {
+                        var rows: [UsageEntry] = []
+                        var total: UInt64 = 0
+                        for entry in scan.entries {
+                            if entry.path == developer && entry.directory {
+                                categories.append(CategoryUsage(category: "developer", bytes: entry.bytes,
+                                    mb: Double(entry.bytes) / 1048576, top: [entry.usageEntry]))
+                            } else {
+                                total += entry.bytes
+                                if rows.count < 40 { rows.append(entry.usageEntry) }
+                            }
                         }
-                        total += entry.bytes
-                        if rows.count < 40 { rows.append(entry.usageEntry) }
+                        categories.append(CategoryUsage(category: path == applications ? "apps" : "library",
+                            bytes: total, mb: Double(total) / 1048576, top: rows))
+                    } else {
+                        folders.append(VolumeScan.Entry(path: path, directory: true, bytes: scan.bytes).usageEntry)
                     }
-                } catch is CancellationError { throw CancellationError() }
-                catch { incomplete = true }
+                } else {
+                    incomplete = true
+                }
+                var visible = categories
+                if !folders.isEmpty {
+                    let bytes = folders.reduce(UInt64(0)) { $0 + $1.bytes }
+                    visible.append(CategoryUsage(category: "user_files", bytes: bytes, mb: Double(bytes) / 1048576,
+                        top: folders.sorted { $0.bytes > $1.bytes }))
+                }
+                let largest = visible.flatMap(\.top).sorted { $0.bytes > $1.bytes }
+                let report = UsageReport(sessionId: "", scannedAt: "",
+                    totalBytes: visible.reduce(0) { $0 + $1.bytes },
+                    categories: visible.sorted { $0.bytes > $1.bytes },
+                    largestFiles: Array(largest.prefix(30)),
+                    notes: incomplete ? [L("部分条目无法读取，统计不完整。")] : [],
+                    entries: largest, path: home, mountPoint: nil, fileCount: nil, dirCount: nil,
+                    hiddenFileCount: nil, rootKind: "overview")
+                await update(report)
             }
-            rows.sort { $0.bytes > $1.bytes }
-            categories.append(CategoryUsage(category: key, bytes: total,
-                mb: Double(total) / 1048576, top: Array(rows.prefix(40))))
-            let largest = categories.flatMap(\.top).sorted { $0.bytes > $1.bytes }
-            let report = UsageReport(sessionId: "", scannedAt: "",
-                totalBytes: categories.reduce(0) { $0 + $1.bytes },
-                categories: categories.sorted { $0.bytes > $1.bytes },
-                largestFiles: Array(largest.prefix(30)),
-                notes: incomplete ? [L("部分条目无法读取，统计不完整。")] : [],
-                entries: largest, path: home, mountPoint: nil, fileCount: nil, dirCount: nil,
-                hiddenFileCount: nil, rootKind: "overview")
-            try Task.checkCancellation()
-            await update(report)
         }
         try Task.checkCancellation()
         details = snapshots

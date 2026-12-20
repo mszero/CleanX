@@ -53,6 +53,9 @@ final class CleanXViewModel {
     @ObservationIgnored var analyzer = StorageAnalyzer(
         home: FileManager.default.homeDirectoryForCurrentUser.path, applications: "/Applications")
     @ObservationIgnored private var analysisID: UUID?
+    @ObservationIgnored private var lastAnalysisRequest: UUID?
+    @ObservationIgnored private var usageFinished: ContinuousClock.Instant?
+    @ObservationIgnored private var completedUsage: UsageReport?
     var appsReport: AppScanReport?
     var storageLoading: Bool { diskMonitor.loading }
     var usageLoading = false
@@ -194,6 +197,7 @@ final class CleanXViewModel {
             if !movedIds.isEmpty {
                 self.report = rebuild(report: report, removing: movedIds)
                 selectedIds.subtract(movedIds)
+                await invalidateStorage()
             }
             statusLine = result.summary
             await refreshAudit()
@@ -221,16 +225,25 @@ final class CleanXViewModel {
                     self.report = rebuild(report: report, removing: ids)
                     selectedIds.subtract(ids)
                 }
-                await analyzer.invalidate()
-                usage = nil
-                usagePath = nil
-                if detailPath == Self.personalFolders { selectDetail(nil) }
-                storageRevision = UUID()
+                await invalidateStorage()
                 await refreshAudit()
             }
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    private func invalidateStorage() async {
+        analysisID = nil
+        usageLoading = false
+        usageFinished = nil
+        completedUsage = nil
+        usage = nil
+        usagePath = nil
+        if detailPath == Self.personalFolders { selectDetail(nil) }
+        await analyzer.invalidate()
+        storageRevision = UUID()
+        diskMonitor.refresh()
     }
 
     private func rebuild(report: ScanReport, removing ids: Set<String>) -> ScanReport {
@@ -366,6 +379,7 @@ final class CleanXViewModel {
                 self.report = rebuild(report: report, removing: moved)
                 selectedIds.subtract(moved)
             }
+            if !trash.moved.isEmpty { await invalidateStorage() }
             statusLine = trash.summary
             await refreshAudit()
             await scanNow()
@@ -421,19 +435,36 @@ final class CleanXViewModel {
         if !Task.isCancelled, let error = diskMonitor.error { errorMessage = error }
     }
 
-    func loadUsage() async {
+    func loadUsage(request: UUID? = nil) async {
         guard !Task.isCancelled else { return }
+        // Re-entering the same page can reuse a complete, recent snapshot.
+        // The Analyze and Reload buttons always send a new request.
+        if request == nil || request == lastAnalysisRequest,
+           let usageFinished, usageFinished.duration(to: .now) < .seconds(15),
+           let completedUsage {
+            let timing = ScanTime()
+            usage = completedUsage
+            timing.finish(.cached)
+            usageTime = timing
+            return
+        }
         let id = UUID()
         analysisID = id
         let timing = ScanTime()
         usageTime = timing
         defer { timing.finish() }
         usageLoading = true
-        let previous = usage
+        let previous = completedUsage
         defer { if analysisID == id { usageLoading = false } }
         do {
             try await analyzer.analyze { partial in
                 if self.analysisID == id && !Task.isCancelled { self.usage = partial }
+            }
+            try Task.checkCancellation()
+            if analysisID == id {
+                completedUsage = usage
+                lastAnalysisRequest = request
+                usageFinished = .now
             }
         } catch is CancellationError {
             timing.finish(.cancelled)
@@ -479,6 +510,7 @@ final class CleanXViewModel {
                 errorMessage = issues.joined(separator: "\n")
             }
             if !report.removed.isEmpty {
+                await invalidateStorage()
                 statusLine = L("已卸载 %@，移入废纸篓 %@", app.name, report.reclaimedLabel)
             }
             appsReport = nil
@@ -624,6 +656,7 @@ final class CleanXViewModel {
             dedupReport = result
             dedupRecovery.insert(contentsOf: result.recovery ?? [], at: 0)
             saveDedupRecovery()
+            await invalidateStorage()
             await refreshAudit()
         } catch {
             timing.finish(error is CancellationError ? .cancelled : .failed)
