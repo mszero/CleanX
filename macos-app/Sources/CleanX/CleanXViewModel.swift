@@ -45,7 +45,7 @@ final class CleanXViewModel {
     var removalReport: RemovalReport?
     var usagePath: UsageReport?
     var usageDetailLoading = false
-    var entryUsageExpanded: Set<String> = []
+    var detailPath: String?
     var showHiddenFiles = false
 
     var items: [CleanableItem] { report?.items ?? [] }
@@ -420,36 +420,22 @@ final class CleanXViewModel {
         }
     }
 
-    func loadUsageDetail(path: String?) async {
-        guard !usageDetailLoading else { return }
+    func selectDetail(_ path: String?) {
+        detailPath = path
+        usagePath = nil
+        usageDetailLoading = path != nil
+    }
+
+    func loadUsageDetail(path: String) async {
+        guard path == detailPath else { return }
         usageDetailLoading = true
+        defer { if !Task.isCancelled && path == detailPath { usageDetailLoading = false } }
         do {
-            usagePath = try await EngineBridge.usage(path: path)
+            let value = try await EngineBridge.usage(path: path)
+            if !Task.isCancelled && path == detailPath { usagePath = value }
         } catch {
-            errorMessage = error.localizedDescription
+            if !Task.isCancelled && path == detailPath { errorMessage = error.localizedDescription }
         }
-        usageDetailLoading = false
-    }
-
-    func toggleUsageDetail(_ path: String?) async {
-        if let current = usagePath?.path, current == path {
-            usagePath = nil
-            return
-        }
-        await loadUsageDetail(path: path)
-    }
-
-    func toggleEntry(_ entry: UsageEntry) async {
-        if entryUsageExpanded.contains(entry.path) {
-            entryUsageExpanded.remove(entry.path)
-            return
-        }
-        entryUsageExpanded.insert(entry.path)
-        await loadUsageDetail(path: entry.path)
-    }
-
-    var usageDetailEntries: [UsageEntry] {
-        (usagePath?.isDirectory ?? false) ? (usagePath?.entries ?? []) : (usage?.entries ?? [])
     }
 
     func installAgent(_ kind: AgentKind) {

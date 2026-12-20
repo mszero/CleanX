@@ -210,7 +210,7 @@ struct DiskRow: View {
                     .foregroundStyle(.secondary)
                 if let target = disk.mountPoint {
                     Button {
-                        Task { await model.loadUsageDetail(path: target) }
+                        model.selectDetail(target)
                     } label: {
                         HStack(spacing: 3) {
                             Text(L("查看"))
@@ -463,7 +463,7 @@ struct UsageCategoryRow: View {
         .onTapGesture {
             guard let path = category.top.first?.path else { return }
             let root = rootPath(of: path)
-            Task { await model.loadUsageDetail(path: root) }
+            model.selectDetail(root)
         }
     }
 
@@ -568,9 +568,9 @@ struct UsageDetailSection: View {
                     ))
                     .toggleStyle(.switch)
                     .controlSize(.mini)
-                    if detail != nil {
+                    if model.detailPath != nil {
                         Button {
-                            Task { await model.toggleUsageDetail(nil) }
+                            model.selectDetail(nil)
                         } label: {
                             Label(L("收起"), systemImage: "chevron.up")
                         }
@@ -583,12 +583,17 @@ struct UsageDetailSection: View {
                     header(detail)
                     Divider()
                     rows(detail)
+                } else if let path = model.detailPath {
+                    Text(path).font(.caption).lineLimit(1).truncationMode(.middle)
                 } else {
                     Text(L("还没有选中的目录。"))
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                 }
             }
+        }
+        .task(id: model.detailPath) {
+            if let path = model.detailPath { await model.loadUsageDetail(path: path) }
         }
     }
 
@@ -718,7 +723,7 @@ struct UsagePathRow: View {
         .onHover { hovering = $0 }
         .onTapGesture {
             if isDirectory {
-                Task { await model.loadUsageDetail(path: entry.path) }
+                model.selectDetail(entry.path)
             }
         }
     }
