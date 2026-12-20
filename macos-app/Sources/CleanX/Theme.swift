@@ -177,14 +177,32 @@ struct RiskPill: View {
 extension View {
     func cleanXButtonStyle() -> some View {
         buttonStyle(.plain)
-            .focusable(false)
-            .focusEffectDisabled()
+            .modifier(CleanXButtonFocus())
     }
 
     func cleanXButtonStyle(_ style: some ButtonStyle) -> some View {
         buttonStyle(style)
-            .focusable(false)
+            .modifier(CleanXButtonFocus())
+    }
+}
+
+private struct CleanXButtonFocus: ViewModifier {
+    @FocusState private var focused: Bool
+    @Environment(\.isEnabled) private var enabled
+
+    func body(content: Content) -> some View {
+        content
+            .focused($focused)
             .focusEffectDisabled()
+            .overlay {
+                if focused && enabled {
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .stroke(Theme.accent, lineWidth: 2)
+                        .padding(-2)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
     }
 }
 
