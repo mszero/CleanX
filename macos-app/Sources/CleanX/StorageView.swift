@@ -480,8 +480,7 @@ struct UsageRankSection: View {
                             Button {
                                 model.revealInFinder(entry.path)
                             } label: {
-                                Image(systemName: "arrow.up.forward.app")
-                                    .font(.system(size: 9))
+                                FinderRevealIcon()
                             }
                             .cleanXButtonStyle()
                             .foregroundStyle(.secondary)
@@ -670,10 +669,7 @@ struct UsagePathRow: View {
             Button {
                 model.revealInFinder(entry.path)
             } label: {
-                Image(systemName: "arrow.up.forward.app")
-                    .font(.system(size: 11))
-                    .frame(width: 22, height: 22)
-                    .contentShape(Rectangle())
+                FinderRevealIcon()
             }
             .cleanXButtonStyle()
             .foregroundStyle(.secondary)

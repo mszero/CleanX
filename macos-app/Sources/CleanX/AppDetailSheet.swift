@@ -180,8 +180,7 @@ struct AppDetailSheet: View {
         Button {
             reveal(path)
         } label: {
-            Image(systemName: "arrow.up.forward.app")
-                .font(.system(size: 9))
+            FinderRevealIcon()
         }
         .cleanXButtonStyle()
         .foregroundStyle(.tertiary)

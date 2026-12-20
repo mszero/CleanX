@@ -355,3 +355,13 @@ struct PlainRowButton: View {
         .cleanXButtonStyle()
     }
 }
+
+struct FinderRevealIcon: View {
+    var body: some View {
+        Image(systemName: "arrow.up.forward.app")
+            .font(.system(size: 13, weight: .medium))
+            .frame(width: 26, height: 26)
+            .contentShape(Rectangle())
+            .accessibilityLabel(L("在 Finder 中显示"))
+    }
+}
