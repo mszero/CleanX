@@ -232,6 +232,7 @@ pub fn move_to_trash_scoped(
     let mut warnings = Vec::new();
     let mut audit_broken = false;
 
+    let lookup = session.lookup(item_ids.len());
     for id in item_ids {
         if audit_broken {
             failed.push(FailedItem {
@@ -241,7 +242,7 @@ pub fn move_to_trash_scoped(
             });
             continue;
         }
-        let Some(item) = session.item(id) else {
+        let Some(item) = lookup(id) else {
             failed.push(FailedItem {
                 id: id.clone(),
                 path: String::new(),

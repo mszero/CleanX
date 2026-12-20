@@ -137,19 +137,41 @@ impl ScanSession {
     }
 
     pub fn approval_scope(&self, ids: &[String]) -> Result<String> {
+        use std::io::{BufWriter, Write};
+        let lookup = self.lookup(ids.len());
         let mut items = ids
             .iter()
             .map(|id| {
-                let item = self.item(id).context("批准项目不在扫描会话内")?;
+                let item = lookup(id).context("批准项目不在扫描会话内")?;
                 anyhow::ensure!(item.identity.is_some(), "扫描缺少目标身份，请重新扫描");
                 Ok(item)
             })
             .collect::<Result<Vec<_>>>()?;
         items.sort_unstable_by(|a, b| a.id.cmp(&b.id));
-        Ok(format!(
-            "selection={}",
-            blake3::hash(&serde_json::to_vec(&items)?)
-        ))
+        // Keep the exact sorted JSON byte stream without allocating a second
+        // copy of the entire selection (including all paths and identities).
+        let mut hash = blake3::Hasher::new();
+        let mut writer = BufWriter::new(&mut hash);
+        serde_json::to_writer(&mut writer, &items)?;
+        writer.flush()?;
+        drop(writer);
+        Ok(format!("selection={}", hash.finalize()))
+    }
+
+    /// Index borrowed IDs once for batches. Small requests avoid the allocation.
+    /// Preserve item()'s first-match semantics and the caller's processing order.
+    pub fn lookup<'a>(&'a self, requests: usize) -> impl Fn(&str) -> Option<&'a SessionItem> + 'a {
+        let index = (requests > 16 && self.items.len() > 32).then(|| {
+            let mut by_id = std::collections::HashMap::with_capacity(self.items.len());
+            for item in &self.items {
+                by_id.entry(item.id.as_str()).or_insert(item);
+            }
+            by_id
+        });
+        move |id| match &index {
+            Some(items) => items.get(id).copied(),
+            None => self.item(id),
+        }
     }
 
     pub fn item(&self, id: &str) -> Option<&SessionItem> {

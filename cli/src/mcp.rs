@@ -289,8 +289,9 @@ impl Server {
 
         let ruleset = Ruleset::embedded().map_err(internal)?;
         let mut rejected = Vec::new();
+        let lookup = session.lookup(ids.len());
         for id in &ids {
-            let Some(item) = session.item(id) else {
+            let Some(item) = lookup(id) else {
                 rejected.push(json!({ "id": id, "reason": "该标识不在本次扫描结果中" }));
                 continue;
             };
