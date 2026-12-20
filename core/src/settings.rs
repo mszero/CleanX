@@ -242,10 +242,16 @@ impl Settings {
             .any(|policy| policy.mode == CleanMode::Auto)
     }
 
+    pub fn matching_items<'a>(
+        &'a self,
+        items: &'a [CleanableItem],
+        auto_only: bool,
+    ) -> impl Iterator<Item = &'a CleanableItem> {
+        items.iter().filter(move |item| self.accepts(item, auto_only))
+    }
+
     pub fn matching_ids(&self, items: &[CleanableItem], auto_only: bool) -> Vec<String> {
-        items
-            .iter()
-            .filter(|item| self.accepts(item, auto_only))
+        self.matching_items(items, auto_only)
             .map(|item| item.id.clone())
             .collect()
     }
@@ -268,9 +274,7 @@ impl Settings {
     }
 
     pub fn matching_bytes(&self, items: &[CleanableItem], auto_only: bool) -> u64 {
-        items
-            .iter()
-            .filter(|item| self.accepts(item, auto_only))
+        self.matching_items(items, auto_only)
             .map(|item| item.size_bytes)
             .sum()
     }
@@ -319,10 +323,14 @@ pub fn auto_trash(settings: &Settings, items: &[CleanableItem]) -> Vec<String> {
 }
 
 pub fn summary_line(settings: &Settings, items: &[CleanableItem]) -> String {
-    let bytes = settings.matching_bytes(items, true);
+    let (count, bytes) = settings
+        .matching_items(items, true)
+        .fold((0usize, 0u64), |(count, bytes), item| {
+            (count + 1, bytes + item.size_bytes)
+        });
     format!(
         "自动清理候选 {} 项，合计 {:.1} MB",
-        settings.matching_ids(items, true).len(),
+        count,
         bytes_to_mb(bytes)
     )
 }

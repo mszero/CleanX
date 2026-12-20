@@ -638,15 +638,11 @@ pub fn autoclean(
         .chain(extra_roots.iter().cloned())
         .collect();
     let mut report = run_full_scan(Scope::All, &roots)?;
-    let ids = cleanx_core::settings::auto_trash(&settings, &report.items);
-    // Report exactly the items the policy would act on, not everything that is
-    // merely default-selected: those differ when a category is not in auto mode.
-    let candidates: Vec<cleanx_core::model::CleanableItem> = report
-        .items
-        .iter()
-        .filter(|item| ids.contains(&item.id))
-        .cloned()
-        .collect();
+    // The preview and approval must refer to the same ordered candidates.
+    let (ids, candidates): (Vec<_>, Vec<_>) = settings
+        .matching_items(&report.items, true)
+        .map(|item| (item.id.clone(), item.clone()))
+        .unzip();
     let session = cleanx_core::session::ScanSession::require(&home, Some(&report.session_id))?;
     let preview_scope = session.approval_scope(&ids)?;
     if expected_scope.is_some_and(|scope| scope != preview_scope) {

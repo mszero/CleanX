@@ -490,21 +490,20 @@ impl Server {
             .map(std::path::PathBuf::from)
             .collect();
         let report = run_full_scan(Scope::All, &roots).map_err(internal)?;
-        let ids = cleanx_core::settings::auto_trash(&settings, &report.items);
-        let candidates: Vec<Value> = report
-            .items
-            .iter()
-            .filter(|item| ids.contains(&item.id))
-            .map(|item| {
-                json!({
+        let mut candidates = Vec::new();
+        let mut ids = Vec::new();
+        for item in settings.matching_items(&report.items, true) {
+            ids.push(item.id.clone());
+            if dry_run {
+                candidates.push(json!({
                     "id": item.id,
                     "path": item.path,
                     "rule_id": item.rule_id,
                     "size_human": human_size(item.size_bytes),
                     "age_days": item.age_days,
-                })
-            })
-            .collect();
+                }));
+            }
+        }
         let session = ScanSession::require(&home, Some(&report.session_id)).map_err(internal)?;
         let scope = session.approval_scope(&ids).map_err(internal)?;
         if dry_run {
