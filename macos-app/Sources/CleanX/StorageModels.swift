@@ -112,7 +112,7 @@ struct StorageOverview: Codable {
     let systemBytes: UInt64
     let dataBytes: UInt64
     let reusableBytes: UInt64
-    let appBytes: UInt64
+    var appBytes: UInt64?
     let freeBytes: UInt64
     let usedFraction: Double
     let disks: [DiskInfo]
@@ -124,15 +124,17 @@ struct StorageOverview: Codable {
     var usedBytes: UInt64 { physicalBytes.saturatingSubtract(freeBytes) }
     var usedLabel: String { ByteFormat.string(usedBytes) }
     var systemLabel: String { ByteFormat.string(systemBytes) }
-    var dataLabel: String { ByteFormat.string(dataBytes) }
-    var appLabel: String { ByteFormat.string(appBytes) }
+    // Applications already occupy blocks on the data volume.
+    var nonAppDataBytes: UInt64 { dataBytes.saturatingSubtract(appBytes ?? 0) }
+    var dataLabel: String { ByteFormat.string(nonAppDataBytes) }
+    var appLabel: String { appBytes.map { ByteFormat.string($0) } ?? "—" }
 
     var internalContainers: [ContainerInfo] {
         containers.filter { $0.internalFlag }
     }
 
     var otherBytes: UInt64 {
-        let known = systemBytes + dataBytes + appBytes
+        let known = systemBytes + dataBytes
         return usedBytes.saturatingSubtract(min(usedBytes, known))
     }
 

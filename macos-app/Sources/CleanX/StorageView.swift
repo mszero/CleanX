@@ -8,7 +8,11 @@ struct StorageView: View {
     @State private var analysis = UUID()
     @State private var trash: StorageTrash?
 
-    private var overview: StorageOverview? { model.storage }
+    private var overview: StorageOverview? {
+        guard var snapshot = model.storage else { return nil }
+        snapshot.appBytes = model.usage?.categories.first { $0.category == "apps" }?.bytes
+        return snapshot
+    }
 
     var body: some View {
         ScrollView {
@@ -114,7 +118,7 @@ struct DiskOverviewCard: View {
                     legend(L("数据"), overview.dataLabel, Theme.project)
                     legend(L("应用"), overview.appLabel, Theme.ai)
                     if overview.otherBytes > 0 {
-                        legend(L("其他"), ByteFormat.string(overview.otherBytes), .secondary)
+                        legend(L("其他"), ByteFormat.string(overview.otherBytes), Theme.warn)
                     }
                     legend(L("可用"), overview.freeLabel, Color.primary.opacity(0.12))
                 }
@@ -187,10 +191,10 @@ extension StorageOverview {
         let base = Double(physicalBytes)
         var items: [StorageSegment] = [
             StorageSegment(id: "system", tint: Theme.accent, fraction: Double(systemBytes) / base),
-            StorageSegment(id: "data", tint: Theme.project, fraction: Double(dataBytes.saturatingSubtract(appBytes)) / base)
+            StorageSegment(id: "data", tint: Theme.project, fraction: Double(nonAppDataBytes) / base)
         ]
-        if appBytes > 0 {
-            items.append(StorageSegment(id: "apps", tint: Theme.ai, fraction: Double(appBytes) / base))
+        if let appBytes, appBytes > 0 {
+            items.append(StorageSegment(id: "apps", tint: Theme.ai, fraction: Double(min(appBytes, dataBytes)) / base))
         }
         let other = otherBytes
         if other > 0 {
