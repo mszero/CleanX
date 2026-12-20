@@ -512,6 +512,12 @@ struct VolumeScan: Sendable {
     var bytes: UInt64 = 0
     var free: UInt64?
 
+    // All components here are single names from readdir, cx_read or the
+    // validated component list. Avoid bridging every row through NSString.
+    private static func childPath(_ path: String, _ name: String) -> String {
+        path.utf8.last == 47 ? path + name : path + "/" + name
+    }
+
     // Keep traversal relative to open directories. Never follow links or descend into other volumes.
     enum Mode { case full, summary, preview }
 
@@ -532,7 +538,7 @@ struct VolumeScan: Sendable {
             close(fd)
             fd = child
             guard fstat(fd, &info) == 0, info.st_dev == device else { throw POSIXError(.EXDEV) }
-            path = (path as NSString).appendingPathComponent(name)
+            path = Self.childPath(path, name)
         }
         return try body(fd, device, path)
     }
@@ -726,7 +732,7 @@ struct VolumeScan: Sendable {
                     }
                     defer { close(child) }
                     directories += 1
-                    let next = mode == .summary ? path : (path as NSString).appendingPathComponent(name)
+                    let next = mode == .summary ? path : Self.childPath(path, name)
                     guard try walkBulk(child, device: device, path: next, depth: depth + 1,
                                        mode: mode, progress: progress) else { return false }
                 } else {
@@ -736,7 +742,7 @@ struct VolumeScan: Sendable {
                     guard fstatat(fd, item.name, &meta, AT_SYMLINK_NOFOLLOW) == 0,
                           meta.st_dev == device, meta.st_ino == item.inode, meta.st_mode & S_IFMT == S_IFREG,
                           UInt64(max(0, meta.st_blocks)) * 512 == item.bytes else { return false }
-                    insertRanked(Entry(path: (path as NSString).appendingPathComponent(name), directory: false,
+                    insertRanked(Entry(path: Self.childPath(path, name), directory: false,
                                        identity: StorageIdentity(meta), bytes: item.bytes))
                 }
             }
@@ -793,7 +799,7 @@ struct VolumeScan: Sendable {
                 continue
             }
             let name = withUnsafeBytes(of: &item.pointee.d_name) {
-                String(bytes: $0.prefix(Int(item.pointee.d_namlen)), encoding: .utf8)
+                String(validatingCString: $0.baseAddress!.assumingMemoryBound(to: CChar.self))
             }
             guard let name else { skipped += 1; continue }
             if name == "." || name == ".." { continue }
@@ -806,21 +812,21 @@ struct VolumeScan: Sendable {
             if directory {
                 directories += 1
                 if mode == .preview || shallow {
-                    entries.append(Entry(path: (path as NSString).appendingPathComponent(name), directory: true, identity: StorageIdentity(meta), bytes: 0))
+                    entries.append(Entry(path: Self.childPath(path, name), directory: true, identity: StorageIdentity(meta), bytes: 0))
                     continue
                 }
                 guard depth < 256 else { skipped += 1; continue }
                 guard let child = Self.verifiedChild(fd, name: name, device: device, inode: meta.st_ino)
                 else { skipped += 1; continue }
                 defer { close(child) }
-                size = try walk(child, device: device, path: (path as NSString).appendingPathComponent(name), depth: depth + 1, mode: mode, progress: progress)
+                size = try walk(child, device: device, path: Self.childPath(path, name), depth: depth + 1, mode: mode, progress: progress)
             } else if (meta.st_mode & S_IFMT) == S_IFREG {
                 size = UInt64(max(0, meta.st_blocks)) * 512
                 bytes += size
                 files += 1
                 if name.hasPrefix(".") { hidden += 1 }
                 if mode == .summary {
-                    entries.append(Entry(path: (path as NSString).appendingPathComponent(name), directory: false, identity: StorageIdentity(meta), bytes: size))
+                    entries.append(Entry(path: Self.childPath(path, name), directory: false, identity: StorageIdentity(meta), bytes: size))
                     total += size
                     continue
                 }
@@ -831,7 +837,7 @@ struct VolumeScan: Sendable {
             total += size
             let rank = mode == .full && !directory && ranks(size)
             if depth == 0 || rank {
-                let entry = Entry(path: (path as NSString).appendingPathComponent(name), directory: directory, identity: StorageIdentity(meta), bytes: size)
+                let entry = Entry(path: Self.childPath(path, name), directory: directory, identity: StorageIdentity(meta), bytes: size)
                 if depth == 0 { entries.append(entry) }
                 if rank { insertRanked(entry) }
             }
