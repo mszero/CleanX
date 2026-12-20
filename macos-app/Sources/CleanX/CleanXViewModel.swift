@@ -164,38 +164,20 @@ final class CleanXViewModel {
     }
 
     func addRoot(_ path: String) async {
-        let trimmed = path.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        guard var settings else { return }
-        if settings.scanRoots.contains(trimmed) { return }
-        settings.scanRoots.append(trimmed)
-        await persist(settings)
+        guard !path.isEmpty else { return }
+        await persist(["roots", "--add", path])
     }
 
     func removeRoot(_ path: String) async {
-        guard var settings else { return }
-        settings.scanRoots.removeAll { $0 == path }
-        await persist(settings)
+        await persist(["roots", "--remove", path])
     }
 
-    func updatePolicy(_ category: ItemCategory, _ policy: CategoryPolicy) async {
-        guard var settings else { return }
-        switch category {
-        case .devTools: settings.devTools = policy
-        case .ai: settings.ai = policy
-        case .projects: settings.projects = policy
-        }
-        await persist(settings)
+    func updatePolicy(_ category: ItemCategory, option: String, value: String) async {
+        await persist(["set", "--category", category.settingKey, option, value])
     }
 
     func setVendor(_ key: String, enabled: Bool) async {
-        guard var settings else { return }
-        if enabled {
-            if !settings.vendors.contains(key) { settings.vendors.append(key) }
-        } else {
-            settings.vendors.removeAll { $0 == key }
-        }
-        await persist(settings)
+        await persist(["vendor", "--vendor", key, enabled ? "--enable" : "--disable"])
     }
 
     /// Model stores that exist on this machine.
@@ -215,32 +197,45 @@ final class CleanXViewModel {
     }
 
     func setRemovableVolumes(_ enabled: Bool) async {
-        guard var next = settings else { return }
-        next.allowRemovableVolumes = enabled
-        await persist(next)
+        await persist(["volumes", enabled ? "--enable" : "--disable"])
     }
 
-    func setAutoMode(_ category: ItemCategory, _ mode: CleanMode) async {
-        guard let current = settings else { return }
-        var policy = current.policy(for: category)
-        policy.mode = mode
-        await updatePolicy(category, policy)
-    }
+    private var pendingSettings: Task<Void, Never>?
+    private var settingsRevision = 0
 
-    private func persist(_ next: AppSettings) async {
+    private func persist(_ arguments: [String]) async {
+        autoPreview = nil
         settingsSaving = true
-        do {
-            settings = try await EngineBridge.saveSettings(next)
-        } catch {
-            errorMessage = error.localizedDescription
+        settingsRevision += 1
+        let revision = settingsRevision
+        let previous = pendingSettings
+        let write = Task {
+            await previous?.value
+            do {
+                settings = try await EngineBridge.updateSettings(arguments)
+            } catch {
+                errorMessage = error.localizedDescription
+            }
         }
-        settingsSaving = false
+        pendingSettings = write
+        await write.value
+        if revision == settingsRevision {
+            pendingSettings = nil
+            settingsSaving = false
+        }
     }
 
     func loadSettings() async {
+        await pendingSettings?.value
+        let revision = settingsRevision
         do {
-            settings = try await EngineBridge.loadSettings()
+            let loaded = try await EngineBridge.loadSettings()
+            guard revision == settingsRevision else { return }
+            settings = loaded
+        } catch is CancellationError {
+            return
         } catch {
+            guard revision == settingsRevision else { return }
             settings = AppSettings(
                 version: 1,
                 scanRoots: [],

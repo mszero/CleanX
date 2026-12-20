@@ -72,8 +72,8 @@ pub enum SettingsAction {
         min_mb: Option<u64>,
     },
     Roots {
-        add: Option<PathBuf>,
-        remove: Option<PathBuf>,
+        add: Vec<PathBuf>,
+        remove: Vec<PathBuf>,
     },
     Volumes {
         enabled: bool,
@@ -388,13 +388,13 @@ fn parse_settings(args: &[String]) -> Result<SettingsArgs> {
             }
         }
         Some("roots") => {
-            let mut add = None;
-            let mut remove = None;
+            let mut add = Vec::new();
+            let mut remove = Vec::new();
             let mut iter = filtered[1..].iter().copied();
             while let Some(arg) = iter.next() {
                 match arg {
-                    "--add" => add = Some(PathBuf::from(next_owned(&mut iter, "--add")?)),
-                    "--remove" => remove = Some(PathBuf::from(next_owned(&mut iter, "--remove")?)),
+                    "--add" => add.push(PathBuf::from(next_owned(&mut iter, "--add")?)),
+                    "--remove" => remove.push(PathBuf::from(next_owned(&mut iter, "--remove")?)),
                     other => bail!("settings roots 不支持参数: {other}"),
                 }
             }

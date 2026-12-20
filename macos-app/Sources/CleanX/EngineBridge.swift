@@ -293,28 +293,9 @@ struct EngineBridge {
         return try decode(SettingsPayload.self, from: data).settings
     }
 
-    static func saveSettings(_ settings: AppSettings) async throws -> AppSettings {
-        for category in ItemCategory.allCases {
-            let policy = settings.policy(for: category)
-            _ = try await run([
-                "settings", "set",
-                "--category", category.settingKey,
-                "--mode", policy.mode.rawValue,
-                "--threshold", "\(policy.thresholdValue)",
-                "--unit", policy.thresholdUnit.rawValue,
-                "--min-mb", "\(policy.minSizeMb)"
-            ])
-        }
-        for vendor in ["ollama", "hugging_face"] {
-            let enabled = settings.vendorEnabled(vendor)
-            _ = try await run(["settings", "vendor", "--vendor", vendor, enabled ? "--enable" : "--disable"])
-        }
-        var rootsArguments = ["settings", "roots"]
-        for root in settings.scanRoots {
-            rootsArguments.append(contentsOf: ["--add", root])
-        }
-        _ = try await run(rootsArguments)
-        return try await loadSettings()
+    static func updateSettings(_ arguments: [String]) async throws -> AppSettings {
+        let data = try await run(["settings"] + arguments + ["--json"])
+        return try decode(SettingsPayload.self, from: data).settings
     }
 
     static func runAutoClean(dryRun: Bool) async throws -> AutoCleanPayload {

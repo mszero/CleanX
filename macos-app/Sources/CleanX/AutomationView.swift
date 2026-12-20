@@ -251,7 +251,7 @@ struct PolicyCard: View {
                         selection: Binding(
                             get: { policy.mode },
                             set: { (mode: CleanMode) in
-                                Task { @MainActor in await model.setAutoMode(category, mode) }
+                                Task { @MainActor in await model.updatePolicy(category, option: "--mode", value: mode.rawValue) }
                             }
                         ),
                         tint: policy.mode.tint
@@ -291,9 +291,7 @@ struct PolicyCard: View {
             Stepper(value: Binding(
                 get: { policy.thresholdValue },
                 set: { value in
-                    var next = policy
-                    next.thresholdValue = max(1, value)
-                    Task { @MainActor in await model.updatePolicy(category, next) }
+                    Task { await model.updatePolicy(category, option: "--threshold", value: String(max(1, value))) }
                 }
             ), in: 1...365) {
                 Text("\(policy.thresholdValue)")
@@ -308,9 +306,7 @@ struct PolicyCard: View {
                 selection: Binding(
                     get: { policy.thresholdUnit },
                     set: { (unit: ThresholdUnit) in
-                        var next = policy
-                        next.thresholdUnit = unit
-                        Task { @MainActor in await model.updatePolicy(category, next) }
+                        Task { await model.updatePolicy(category, option: "--unit", value: unit.rawValue) }
                     }
                 )
             )
@@ -325,9 +321,7 @@ struct PolicyCard: View {
             Stepper(value: Binding(
                 get: { policy.minSizeMb },
                 set: { value in
-                    var next = policy
-                    next.minSizeMb = value
-                    Task { @MainActor in await model.updatePolicy(category, next) }
+                    Task { await model.updatePolicy(category, option: "--min-mb", value: String(value)) }
                 }
             ), in: 0...50_000, step: 50) {
                 Text("\(policy.minSizeMb) MB")

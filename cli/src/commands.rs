@@ -527,15 +527,20 @@ pub fn settings_apply(action: &SettingsAction) -> Result<Settings> {
                 settings.set_vendor_enabled(vendor, *enabled)?;
             }
             SettingsAction::Roots { add, remove } => {
-                if let Some(add) = add {
+                for add in add {
                     let normalized = crate::commands::normalize_root(add)?;
                     if !settings.scan_roots.contains(&normalized) {
                         settings.scan_roots.push(normalized);
                     }
                 }
-                if let Some(remove) = remove {
-                    let target = remove.display().to_string();
-                    settings.scan_roots.retain(|root| root != &target);
+                for remove in remove {
+                    let target = paths::expand_home(&remove.to_string_lossy(), &home).ok();
+                    settings.scan_roots.retain(|root| {
+                        std::path::Path::new(root) != remove
+                            && !target.as_ref().is_some_and(|path| {
+                                paths::expand_home(root, &home).as_ref().ok() == Some(path)
+                            })
+                    });
                 }
             }
             SettingsAction::Set {
@@ -576,7 +581,9 @@ pub fn settings_apply(action: &SettingsAction) -> Result<Settings> {
 
 pub fn normalize_root(path: &std::path::Path) -> Result<String> {
     let home = paths::home_dir()?;
-    let absolute = if path.is_absolute() {
+    let absolute = if path.starts_with("~") {
+        paths::expand_home(&path.to_string_lossy(), &home)?
+    } else if path.is_absolute() {
         path.to_path_buf()
     } else {
         std::env::current_dir()?.join(path)
@@ -603,12 +610,10 @@ pub fn normalize_root(path: &std::path::Path) -> Result<String> {
     {
         anyhow::bail!("拒绝把敏感目录添加为扫描根目录: {}", root.display());
     }
-    let display = absolute.display().to_string();
-    let home_text = home.display().to_string();
-    Ok(if let Some(rest) = display.strip_prefix(&home_text) {
-        format!("~{rest}")
-    } else {
-        display
+    Ok(match absolute.strip_prefix(&home) {
+        Ok(relative) if relative.as_os_str().is_empty() => "~".to_string(),
+        Ok(relative) => format!("~/{}", relative.display()),
+        Err(_) => absolute.display().to_string(),
     })
 }
 
