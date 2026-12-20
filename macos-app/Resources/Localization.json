@@ -219,6 +219,10 @@
     "en": "Select all",
     "zh-Hans": "全部选中"
   },
+  "共 %@": {
+    "en": "%@ total",
+    "zh-Hans": "共 %@"
+  },
   "共 \\(monitor.totalLabel)": {
     "en": "\\(monitor.totalLabel) total",
     "zh-Hans": "共 \\(monitor.totalLabel)"
@@ -366,6 +370,10 @@
   "可用 \\(container.freeLabel)": {
     "en": "\\(container.freeLabel) free",
     "zh-Hans": "可用 \\(container.freeLabel)"
+  },
+  "可用空间 %@": {
+    "en": "Available %@",
+    "zh-Hans": "可用空间 %@"
   },
   "可用空间 \\(monitor.freeLabel)": {
     "en": "Free \\(monitor.freeLabel)",

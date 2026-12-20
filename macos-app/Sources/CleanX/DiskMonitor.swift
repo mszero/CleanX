@@ -5,19 +5,18 @@ import SwiftUI
 @MainActor
 @Observable
 final class DiskMonitor {
-    var freeBytes: UInt64 = 0
-    var totalBytes: UInt64 = 0
-    var thresholdBytes: UInt64 = 15 * 1_073_741_824
-
+    private(set) var snapshot: StorageOverview?
+    private(set) var timing: ScanTime?
+    private(set) var error: String?
     private var timer: Timer?
     private var refreshTask: Task<Void, Never>?
-
-    var freeLabel: String { ByteFormat.string(freeBytes) }
-    var totalLabel: String { ByteFormat.string(totalBytes) }
-
-    var isLow: Bool {
-        freeBytes > 0 && freeBytes < thresholdBytes
-    }
+    var loading: Bool { refreshTask != nil }
+    var thresholdBytes: UInt64 = 15 * 1_073_741_824
+    var freeBytes: UInt64 { snapshot?.freeBytes ?? 0 }
+    var totalBytes: UInt64 { snapshot?.physicalBytes ?? 0 }
+    var freeLabel: String { snapshot?.freeLabel ?? "—" }
+    var totalLabel: String { snapshot?.physicalLabel ?? "—" }
+    var isLow: Bool { snapshot != nil && freeBytes < thresholdBytes }
 
     func start() {
         guard timer == nil else { return }
@@ -31,111 +30,32 @@ final class DiskMonitor {
         timer?.invalidate()
         timer = nil
         refreshTask?.cancel()
-        refreshTask = nil
     }
 
-    func refresh() {
-        guard refreshTask == nil else { return }
-        refreshTask = Task { [weak self] in
-            let values = await Task.detached(priority: .utility) {
-                Self.physicalCapacity()
-            }.value
-            guard let self, !Task.isCancelled else { return }
-            self.refreshTask = nil
-            if let values {
-                self.freeBytes = values.available
-                self.totalBytes = values.total
+    // The menu, sidebar and disk overview always read one coherent sample.
+    @discardableResult
+    func refresh() -> Task<Void, Never> {
+        if let refreshTask { return refreshTask }
+        let run = ScanTime()
+        timing = run
+        let task = Task {
+            defer { refreshTask = nil }
+            do {
+                let value = try await EngineBridge.storage()
+                try Task.checkCancellation()
+                snapshot = value
+                error = nil
+                run.finish()
+            } catch is CancellationError {
+                run.finish(.cancelled)
+            } catch {
+                // A failed refresh must not substitute the boot volume for all disks.
+                self.error = error.localizedDescription
+                run.finish(.failed)
             }
         }
-    }
-
-    nonisolated static func physicalCapacity() -> (total: UInt64, available: UInt64)? {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/sbin/diskutil")
-        process.arguments = ["list", "-plist"]
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = FileHandle.nullDevice
-        guard (try? process.run()) != nil else { return fallbackCapacity() }
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        guard let root = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
-              let disks = root["AllDisksAndPartitions"] as? [[String: Any]] else {
-            return fallbackCapacity()
-        }
-
-        var total: UInt64 = 0
-        var free: UInt64 = 0
-        var apfsContainers: [String] = []
-
-        for disk in disks {
-            let partitions = disk["Partitions"] as? [[String: Any]] ?? []
-            let volumes = disk["APFSVolumes"] as? [[String: Any]] ?? []
-            let identifier = disk["DeviceIdentifier"] as? String ?? ""
-
-            if !partitions.isEmpty {
-                total &+= disk["Size"] as? UInt64 ?? 0
-                for partition in partitions where partition["Content"] as? String == "Apple_APFS" {
-                    if let id = partition["DeviceIdentifier"] as? String {
-                        apfsContainers.append(id)
-                    }
-                }
-                continue
-            }
-
-            if !volumes.isEmpty {
-                let usable = volumes.contains { volume in
-                    if volume["Roles"] != nil { return false }
-                    guard let mount = volume["MountPoint"] as? String else { return false }
-                    return mount == "/" || mount.hasPrefix("/Volumes/") || mount == "/System/Volumes/Data"
-                }
-                if usable, identifier.hasPrefix("disk"), let first = volumes.first,
-                   let volumeID = first["DeviceIdentifier"] as? String {
-                    apfsContainers.append(volumeID)
-                }
-                continue
-            }
-
-            if let mount = disk["MountPoint"] as? String, !mount.isEmpty {
-                free &+= disk["FreeSpace"] as? UInt64 ?? 0
-            }
-        }
-
-        var seen = Set<String>()
-        for containerID in apfsContainers where seen.insert(containerID).inserted {
-            guard let info = diskInfo(containerID) else { continue }
-            free &+= info["APFSContainerFree"] as? UInt64 ?? 0
-        }
-
-        if total == 0 { return fallbackCapacity() }
-        return (total, min(free, total))
-    }
-
-    nonisolated private static func diskInfo(_ identifier: String) -> [String: Any]? {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/sbin/diskutil")
-        process.arguments = ["info", "-plist", identifier]
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = FileHandle.nullDevice
-        guard (try? process.run()) != nil else { return nil }
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        return try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
-    }
-
-    nonisolated static func fallbackCapacity() -> (total: UInt64, available: UInt64)? {
-        let url = URL(fileURLWithPath: "/")
-        guard let values = try? url.resourceValues(forKeys: [
-            .volumeTotalCapacityKey,
-            .volumeAvailableCapacityForImportantUsageKey
-        ]) else {
-            return nil
-        }
-        let total = UInt64(values.volumeTotalCapacity ?? 0)
-        let available = UInt64(max(0, values.volumeAvailableCapacityForImportantUsage ?? 0))
-        if total == 0 { return nil }
-        return (total, available)
+        refreshTask = task
+        return task
     }
 }
 
@@ -161,9 +81,9 @@ struct DiskPulseView: View {
             Image(systemName: monitor.isLow ? "exclamationmark.triangle.fill" : "internaldrive.fill")
                 .foregroundStyle(monitor.isLow ? Theme.warn : .secondary)
             VStack(alignment: .leading, spacing: 1) {
-                Text(L("可用空间 \(monitor.freeLabel)"))
+                Text(L("可用空间 %@", monitor.freeLabel))
                     .font(.callout.monospacedDigit())
-                Text(L("共 \(monitor.totalLabel)"))
+                Text(L("共 %@", monitor.totalLabel))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
@@ -178,7 +98,8 @@ struct DiskPulseView: View {
             }
             .cleanXButtonStyle()
             .foregroundStyle(.secondary)
-            .help(L("刷新磁盘信息"))
+            .disabled(monitor.loading)
+            .help(monitor.error ?? L("刷新磁盘信息"))
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)

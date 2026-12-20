@@ -25,6 +25,7 @@ struct StorageView: View {
                         }
                         .cleanXButtonStyle(GhostButtonStyle(tint: Theme.project))
                         Button {
+                            reader = VolumeReader()
                             analysis = UUID()
                             Task { await model.loadStorage() }
                         } label: {
@@ -38,8 +39,8 @@ struct StorageView: View {
                 if let overview {
                     DiskOverviewCard(selected: $selected, overview: overview)
                     if let selected {
-                        VolumeExplorer(target: selected, reader: reader)
-                            .id(selected)
+                        VolumeExplorer(target: selected, reader: reader, refreshID: analysis)
+                            .id([selected.id, selected.root])
                     } else {
                         CategoryUsageSection(analyze: { analysis = UUID() }, overview: overview)
                             .task(id: analysis) { await model.loadUsage() }
@@ -63,6 +64,7 @@ struct StorageView: View {
             }
         }
         .onChange(of: model.storageRevision) {
+            reader = VolumeReader()
             analysis = UUID()
             Task { await model.loadStorage() }
         }
@@ -759,6 +761,7 @@ private struct VolumeExplorer: View {
     @Environment(CleanXViewModel.self) private var model
     let target: StorageTarget
     let reader: VolumeReader
+    let refreshID: UUID
     @State private var visited = 0
     @State private var measured: UInt64 = 0
     @State private var request: UUID?
@@ -785,7 +788,7 @@ private struct VolumeExplorer: View {
                     Label(target.label, systemImage: "internaldrive.fill").font(.headline)
                     Spacer()
                     metric(L("容量"), target.capacity)
-                    let free = result?.free ?? target.free
+                    let free = target.free ?? result?.free
                     metric(L("已用"), target.used ?? free.map { target.capacity.saturatingSubtract($0) })
                     metric(L("可用"), free)
                     Button { reload() } label: {
@@ -848,6 +851,7 @@ private struct VolumeExplorer: View {
             }
         }
         .task(id: refresh) { await load() }
+        .onChange(of: refreshID) { reload() }
         .onChange(of: components) {
             preview = nil
             result = nil
@@ -857,8 +861,6 @@ private struct VolumeExplorer: View {
             largest = false
             refresh = UUID()
         }
-        .onChange(of: model.storage?.generatedAt) { reload() }
-        .onChange(of: model.storageRevision) { reload() }
     }
 
     private func reload() {

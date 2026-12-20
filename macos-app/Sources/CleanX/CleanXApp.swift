@@ -6,7 +6,7 @@ struct CleanXApp: App {
     @NSApplicationDelegateAdaptor(CleanXAppDelegate.self) private var appDelegate
     @State private var model = CleanXViewModel()
     @State private var permissions = PermissionManager()
-    @State private var monitor = DiskMonitor()
+    private var monitor: DiskMonitor { model.diskMonitor }
 
     var body: some Scene {
         Window("CleanX", id: "main") {

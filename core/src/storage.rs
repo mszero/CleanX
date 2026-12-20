@@ -178,15 +178,49 @@ struct RawSnapshot {
     mount_point: Option<String>,
 }
 
-fn diskutil_list() -> Result<DiskList> {
-    let output = Command::new("diskutil")
-        .args(["list", "-plist"])
-        .output()
-        .context("无法执行 diskutil list")?;
-    if !output.status.success() {
-        anyhow::bail!("diskutil list 返回错误");
+fn diskutil_list(physical: bool) -> Result<DiskList> {
+    let mut command = Command::new("/usr/sbin/diskutil");
+    command.args(["list", "-plist"]);
+    if physical {
+        command.arg("physical");
     }
+    let output = command.output().context("无法执行 diskutil list")?;
+    anyhow::ensure!(output.status.success(), "diskutil list 返回错误");
     plist::from_bytes::<DiskList>(&output.stdout).context("无法解析磁盘列表")
+}
+
+#[derive(Deserialize)]
+struct ApfsList {
+    #[serde(rename = "Containers")]
+    containers: Vec<ApfsSpace>,
+}
+
+#[derive(Deserialize)]
+struct ApfsSpace {
+    #[serde(rename = "ContainerReference", alias = "APFSContainerReference")]
+    id: String,
+    #[serde(rename = "CapacityFree")]
+    free: u64,
+}
+
+fn apfs_free() -> HashMap<String, u64> {
+    Command::new("/usr/sbin/diskutil")
+        .args(["apfs", "list", "-plist"])
+        .output()
+        .ok()
+        .filter(|out| out.status.success())
+        .and_then(|out| plist::from_bytes::<ApfsList>(&out.stdout).ok())
+        .map(|list| {
+            list.containers
+                .into_iter()
+                .map(|item| (item.id, item.free))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn space_on_device(id: &str, field: &str) -> Option<u64> {
+    query_disk_info(id)?.get(field)?.as_unsigned_integer()
 }
 
 fn parse_disks(list: DiskList) -> (Vec<DiskInfo>, Vec<ContainerInfo>) {
@@ -292,7 +326,7 @@ fn apply_disk_info(disks: &mut [DiskInfo]) {
 }
 
 fn query_disk_info(device_id: &str) -> Option<plist::Dictionary> {
-    let output = Command::new("diskutil")
+    let output = Command::new("/usr/sbin/diskutil")
         .args(["info", "-plist", device_id])
         .output()
         .ok()?;
@@ -372,38 +406,93 @@ fn build_container(raw: RawDisk) -> ContainerInfo {
 }
 
 pub fn overview_with(app_bytes: u64, reusable_bytes: u64) -> Result<StorageOverview> {
-    let list = diskutil_list()?;
-    let (disks, containers) = parse_disks(list);
-    let physical_bytes = disks.iter().map(|disk| disk.size_bytes).sum();
+    // Physical stores and synthesized APFS containers are separate diskutil records.
+    // Use the physical list as the only source of whole-disk capacities.
+    let (mut physical, all, free_map) = std::thread::scope(|scope| -> Result<_> {
+        let devices = scope.spawn(|| diskutil_list(true));
+        let free = scope.spawn(apfs_free);
+        let list = diskutil_list(false)?;
+        Ok((
+            devices
+                .join()
+                .map_err(|_| anyhow::anyhow!("无法读取物理磁盘"))??,
+            list,
+            free.join().unwrap_or_default(),
+        ))
+    })?;
+    physical
+        .disks
+        .retain(|d| !d.partitions.is_empty() && d.content != "Apple_APFS_Container");
+    physical.disks.extend(
+        all.disks
+            .into_iter()
+            .filter(|d| d.content == "Apple_APFS_Container"),
+    );
+    let (disks, mut containers) = parse_disks(physical);
+    let physical_bytes: u64 = disks.iter().map(|d| d.size_bytes).sum();
+    anyhow::ensure!(physical_bytes > 0, "未取得物理磁盘容量");
+    let partitions: Vec<_> = disks.iter().flat_map(|d| &d.partitions).collect();
+    containers.retain(|c| {
+        partitions
+            .iter()
+            .any(|p| p.container_id.as_ref() == Some(&c.container_id))
+    });
     let mut system_bytes = 0u64;
     let mut data_bytes = 0u64;
     let mut free_bytes = 0u64;
-    for container in &containers {
-        let boot = container.volumes.iter().find(|volume| volume.is_boot);
-        let data = container.volumes.iter().find(|volume| volume.is_data);
-        if let Some(boot) = boot {
-            system_bytes = system_bytes.max(boot.used_bytes);
+    for container in &mut containers {
+        let user_space = partitions.iter().any(|p| {
+            p.container_id.as_ref() == Some(&container.container_id)
+                && !matches!(p.content.as_str(), "Apple_APFS_ISC" | "Apple_APFS_Recovery")
+        });
+        let measured = free_map.get(&container.container_id).copied().or_else(|| {
+            if !user_space {
+                return None;
+            }
+            let mounted = container
+                .volumes
+                .iter()
+                .find(|v| v.is_data)
+                .or_else(|| container.volumes.iter().find(|v| v.mount_point.is_some()))?;
+            space_on_device(&mounted.disk_id, "APFSContainerFree")
+        });
+        if let Some(free) = measured {
+            container.free_bytes = free.min(container.capacity_bytes);
+            container.used_bytes = container.capacity_bytes - container.free_bytes;
+            for vol in &mut container.volumes {
+                vol.free_bytes = container.free_bytes;
+            }
         }
-        if let Some(data) = data {
-            data_bytes = data_bytes.max(data.used_bytes);
+        if !user_space {
+            continue;
         }
-        if disks
-            .iter()
-            .flat_map(|disk| &disk.partitions)
-            .any(|p| p.container_id.as_ref() == Some(&container.container_id))
-        {
+        for volume in &container.volumes {
+            if volume.is_boot {
+                system_bytes = system_bytes.max(volume.used_bytes);
+            }
+            if volume.is_data {
+                data_bytes = data_bytes.max(volume.used_bytes);
+            }
+        }
+        if container.volumes.iter().any(|v| v.mount_point.is_some()) {
+            anyhow::ensure!(measured.is_some(), "无法读取 APFS 容器可用容量");
             free_bytes = free_bytes.saturating_add(container.free_bytes);
         }
     }
-    let allocated_bytes: u64 = containers
-        .iter()
-        .map(|container| container.capacity_bytes)
-        .sum();
-    let used_fraction = if allocated_bytes > 0 {
-        (allocated_bytes.saturating_sub(free_bytes)) as f64 / allocated_bytes as f64
-    } else {
-        0.0
-    };
+    for p in partitions {
+        if p.container_id.is_none()
+            && p.mount_point
+                .as_deref()
+                .is_some_and(|m| m.starts_with("/Volumes/"))
+        {
+            let free =
+                space_on_device(&p.device_id, "FreeSpace").context("无法读取已挂载分区可用容量")?;
+            free_bytes = free_bytes.saturating_add(free.min(p.size_bytes));
+        }
+    }
+    anyhow::ensure!(free_bytes <= physical_bytes, "磁盘容量不一致，请重新读取");
+    let allocated_bytes = containers.iter().map(|c| c.capacity_bytes).sum();
+    let used_fraction = (physical_bytes - free_bytes) as f64 / physical_bytes as f64;
     Ok(StorageOverview {
         physical_bytes,
         allocated_bytes,

@@ -8,7 +8,8 @@ final class CleanXViewModel {
     var smartTime: ScanTime?
     var appsTime: ScanTime?
     var startupTime: ScanTime?
-    var storageTime: ScanTime?
+    let diskMonitor = DiskMonitor()
+    var storageTime: ScanTime? { diskMonitor.timing }
     var usageTime: ScanTime?
     var detailTime: ScanTime?
     var autoTime: ScanTime?
@@ -46,14 +47,14 @@ final class CleanXViewModel {
     var lastMessage: String?
     var languageEpoch = 0
     var searchText = ""
-    var storage: StorageOverview?
+    var storage: StorageOverview? { diskMonitor.snapshot }
     var storageRevision = UUID()
     var usage: UsageReport?
     @ObservationIgnored var analyzer = StorageAnalyzer(
         home: FileManager.default.homeDirectoryForCurrentUser.path, applications: "/Applications")
     @ObservationIgnored private var analysisID: UUID?
     var appsReport: AppScanReport?
-    var storageLoading = false
+    var storageLoading: Bool { diskMonitor.loading }
     var usageLoading = false
     var appsLoading = false
     var appPreview: [AppPreview] = []
@@ -416,21 +417,8 @@ final class CleanXViewModel {
     }
 
     func loadStorage() async {
-        guard !storageLoading else { return }
-        let timing = ScanTime()
-        storageTime = timing
-        defer { timing.finish() }
-        storageLoading = true
-        defer { storageLoading = false }
-        do {
-            storage = try await EngineBridge.storage()
-        } catch is CancellationError {
-            timing.finish(.cancelled)
-            return
-        } catch {
-            timing.finish(error is CancellationError ? .cancelled : .failed)
-            errorMessage = error.localizedDescription
-        }
+        await diskMonitor.refresh().value
+        if !Task.isCancelled, let error = diskMonitor.error { errorMessage = error }
     }
 
     func loadUsage() async {

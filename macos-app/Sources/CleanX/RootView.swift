@@ -293,7 +293,7 @@ struct DiskGauge: View {
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.secondary)
                 Spacer(minLength: 0)
-                Text(ByteFormat.string(free) + L(" 可用"))
+                Text((total > 0 ? ByteFormat.string(free) : "—") + L(" 可用"))
                     .font(.system(size: 12, weight: .medium, design: .rounded))
                     .foregroundStyle(low ? Theme.warn : .primary)
             }
@@ -302,11 +302,11 @@ struct DiskGauge: View {
                     Capsule().fill(Color.primary.opacity(0.08))
                     Capsule()
                         .fill(low ? Theme.warn.gradient : Theme.accent.gradient)
-                        .frame(width: max(6, proxy.size.width * usedFraction))
+                        .frame(width: proxy.size.width * usedFraction)
                 }
             }
             .frame(height: 6)
-            Text(L("已使用 %ld%% · 共 %@", Int(usedFraction * 100), ByteFormat.string(total)))
+            Text(total > 0 ? L("已使用 %ld%% · 共 %@", Int(usedFraction * 100), ByteFormat.string(total)) : "—")
                 .font(.system(size: 12, weight: .medium, design: .rounded))
                 .foregroundStyle(.secondary)
         }
