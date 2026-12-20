@@ -391,6 +391,8 @@ fn is_running(name: &str) -> bool {
 fn start_items(home: &Path) -> Result<(Vec<StartItem>, Vec<StartItem>)> {
     let mut startup = Vec::new();
     let mut background = Vec::new();
+    let disabled_agents = disabled_labels(&format!("gui/{}", uid()));
+    let disabled_daemons = disabled_labels("system");
 
     let agents = [
         home.join("Library/LaunchAgents"),
@@ -413,7 +415,11 @@ fn start_items(home: &Path) -> Result<(Vec<StartItem>, Vec<StartItem>)> {
                     .to_string()
             });
             let is_daemon = root == Path::new("/Library/LaunchDaemons");
-            let disabled = launchctl_disabled(&label);
+            let disabled = if is_daemon {
+                disabled_daemons.contains(&label)
+            } else {
+                disabled_agents.contains(&label)
+            };
             let item = StartItem {
                 id: format!("launch:{}", label),
                 name: label.clone(),
@@ -485,14 +491,20 @@ fn plist_label(path: &Path) -> Option<String> {
         .map(|value| value.to_string())
 }
 
-fn launchctl_disabled(label: &str) -> bool {
-    let Ok(output) = Command::new("launchctl")
-        .args(["print-disabled", &format!("gui/{}", uid())])
+fn disabled_labels(domain: &str) -> HashSet<String> {
+    let Ok(output) = Command::new("/bin/launchctl")
+        .args(["print-disabled", domain])
         .output()
     else {
-        return false;
+        return HashSet::new();
     };
-    String::from_utf8_lossy(&output.stdout).contains(&format!("\"{}\" => disabled", label))
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(|line| {
+            let (label, state) = line.trim().split_once("=>")?;
+            (state.trim() == "disabled").then(|| label.trim().trim_matches('"').to_owned())
+        })
+        .collect()
 }
 
 fn uid() -> u32 {
