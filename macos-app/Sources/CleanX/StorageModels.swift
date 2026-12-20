@@ -955,11 +955,16 @@ actor StorageAnalyzer {
                 } else {
                     incomplete = true
                 }
-                // A burst of small roots should not rebuild the rankings and
-                // relayout the full page once per completion. Never skip the
-                // first snapshot or the final, complete report.
-                if !group.isEmpty, let lastUpdate,
-                   lastUpdate.duration(to: .now) < .milliseconds(100) { continue }
+                // Keep the loading state until there is something to show.
+                // Empty roots still belong in the final report and details.
+                if !group.isEmpty {
+                    if let lastUpdate {
+                        if lastUpdate.duration(to: .now) < .milliseconds(100) { continue }
+                    } else if !categories.contains(where: { $0.bytes > 0 }) &&
+                              !folders.contains(where: { $0.bytes > 0 }) {
+                        continue
+                    }
+                }
                 lastUpdate = .now
                 var visible = categories
                 if !folders.isEmpty {
