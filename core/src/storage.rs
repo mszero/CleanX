@@ -35,6 +35,8 @@ pub struct PartitionInfo {
     pub content: String,
     pub size_bytes: u64,
     pub container_id: Option<String>,
+    #[serde(default)]
+    pub mount_point: Option<String>,
     pub volume_name: Option<String>,
 }
 
@@ -120,6 +122,8 @@ struct RawDisk {
     size: u64,
     #[serde(rename = "Partitions", default)]
     partitions: Vec<RawPartition>,
+    #[serde(rename = "APFSPhysicalStores", default)]
+    stores: Vec<PhysicalStore>,
     #[serde(rename = "APFSVolumes", default)]
     volumes: Vec<RawVolume>,
     #[serde(rename = "Content", default)]
@@ -131,7 +135,17 @@ struct RawDisk {
 }
 
 #[derive(Debug, Deserialize)]
+struct PhysicalStore {
+    #[serde(rename = "DeviceIdentifier")]
+    device_id: String,
+}
+
+#[derive(Debug, Deserialize)]
 struct RawPartition {
+    #[serde(rename = "MountPoint", default)]
+    mount_point: Option<String>,
+    #[serde(rename = "VolumeName", default)]
+    name: Option<String>,
     #[serde(rename = "DeviceIdentifier")]
     device_id: String,
     #[serde(rename = "Content", default)]
@@ -178,8 +192,12 @@ fn diskutil_list() -> Result<DiskList> {
 fn parse_disks(list: DiskList) -> (Vec<DiskInfo>, Vec<ContainerInfo>) {
     let mut disks = Vec::new();
     let mut containers = Vec::new();
+    let mut container_map = HashMap::new();
     for raw in list.disks {
         if raw.content == "Apple_APFS_Container" {
+            for store in &raw.stores {
+                container_map.insert(store.device_id.clone(), raw.device_id.clone());
+            }
             containers.push(build_container(raw));
         } else if !raw.partitions.is_empty() {
             disks.push(DiskInfo {
@@ -199,21 +217,13 @@ fn parse_disks(list: DiskList) -> (Vec<DiskInfo>, Vec<ContainerInfo>) {
                         content: partition.content.clone(),
                         size_bytes: partition.size,
                         container_id: None,
-                        volume_name: None,
+                        volume_name: partition.name.clone(),
+                        mount_point: partition.mount_point.clone(),
                     })
                     .collect(),
             });
         }
     }
-    let container_map: HashMap<String, String> = containers
-        .iter()
-        .flat_map(|container| {
-            container
-                .volumes
-                .iter()
-                .map(move |volume| (volume.disk_id.clone(), container.container_id.clone()))
-        })
-        .collect();
     for disk in &mut disks {
         for partition in &mut disk.partitions {
             partition.container_id = container_map.get(&partition.device_id).cloned();
@@ -309,14 +319,19 @@ fn build_container(raw: RawDisk) -> ContainerInfo {
     } else {
         raw.volumes.first().map(|volume| volume.size).unwrap_or(0)
     };
-    let used: u64 = raw.volumes.iter().map(|volume| volume.used).sum();
+    let used: u64 = raw
+        .volumes
+        .iter()
+        .filter(|v| !is_snapshot_record(&v.device_id))
+        .map(|volume| volume.used)
+        .sum();
     let free = capacity.saturating_sub(used);
     let mut seen = std::collections::HashSet::new();
     let volumes = raw
         .volumes
         .into_iter()
         .filter(|volume| !is_snapshot_record(&volume.device_id))
-        .filter(|volume| seen.insert(volume.name.clone()))
+        .filter(|volume| seen.insert(volume.device_id.clone()))
         .map(|volume| {
             let is_boot = volume
                 .snapshots
@@ -331,7 +346,11 @@ fn build_container(raw: RawDisk) -> ContainerInfo {
             VolumeInfo {
                 disk_id: volume.device_id,
                 name: volume.name,
-                mount_point: volume.mount_point,
+                mount_point: if is_boot {
+                    Some("/".into())
+                } else {
+                    volume.mount_point
+                },
                 roles: Vec::new(),
                 capacity_bytes: volume.size,
                 used_bytes: volume.used,
@@ -368,10 +387,10 @@ pub fn overview_with(app_bytes: u64, reusable_bytes: u64) -> Result<StorageOverv
         if let Some(data) = data {
             data_bytes = data_bytes.max(data.used_bytes);
         }
-        if container
-            .volumes
+        if disks
             .iter()
-            .any(|volume| volume.is_boot || volume.is_data)
+            .flat_map(|disk| &disk.partitions)
+            .any(|p| p.container_id.as_ref() == Some(&container.container_id))
         {
             free_bytes = free_bytes.saturating_add(container.free_bytes);
         }

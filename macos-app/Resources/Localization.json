@@ -139,6 +139,10 @@
     "en": "Connect",
     "zh-Hans": "一键接入"
   },
+  "上一级": {
+    "en": "Go up",
+    "zh-Hans": "上一级"
+  },
   "个人文件": {
     "en": "Personal Files",
     "zh-Hans": "个人文件"
@@ -447,6 +451,10 @@
     "en": "The audit log is not writable, so operations were stopped.",
     "zh-Hans": "审计日志不可写，部分或全部操作已被中止。"
   },
+  "容量": {
+    "en": "Capacity",
+    "zh-Hans": "容量"
+  },
   "尚未扫描": {
     "en": "Not scanned yet",
     "zh-Hans": "尚未扫描"
@@ -506,6 +514,10 @@
   "已接入": {
     "en": "Connected",
     "zh-Hans": "已接入"
+  },
+  "已用": {
+    "en": "Used",
+    "zh-Hans": "已用"
   },
   "已禁用": {
     "en": "Disabled",
@@ -671,6 +683,14 @@
     "en": "drag & drop",
     "zh-Hans": "拖拽安装"
   },
+  "按文件占用统计，含隐藏项。APFS 卷共享容器空间，快照和共享块可能导致差异。": {
+    "en": "Includes hidden files. APFS volumes share container space. Snapshots and shared blocks may affect totals.",
+    "zh-Hans": "按文件占用统计，含隐藏项。APFS 卷共享容器空间，快照和共享块可能导致差异。"
+  },
+  "按文件类型统计": {
+    "en": "Top file types",
+    "zh-Hans": "按文件类型统计"
+  },
   "按物理磁盘、APFS 容器与分区拆解空间，一眼看清谁在吃硬盘": {
     "en": "Break space down by disk, APFS container and partition",
     "zh-Hans": "按物理磁盘、APFS 容器与分区拆解空间，一眼看清谁在吃硬盘"
@@ -695,6 +715,10 @@
     "en": "Search apps",
     "zh-Hans": "搜索应用"
   },
+  "搜索文件名": {
+    "en": "Search by filename",
+    "zh-Hans": "搜索文件名"
+  },
   "搜索路径、规则或厂商": {
     "en": "Search paths, rules or vendors",
     "zh-Hans": "搜索路径、规则或厂商"
@@ -715,6 +739,10 @@
     "en": "New",
     "zh-Hans": "新增"
   },
+  "无可浏览的挂载卷": {
+    "en": "No browsable mounted volume",
+    "zh-Hans": "无可浏览的挂载卷"
+  },
   "无损去重": {
     "en": "Lossless dedup",
     "zh-Hans": "无损去重"
@@ -726,6 +754,10 @@
   "无法解析引擎输出：\\(message)": {
     "en": "Could not parse engine output: \\(message)",
     "zh-Hans": "无法解析引擎输出：\\(message)"
+  },
+  "显示更多": {
+    "en": "Show more",
+    "zh-Hans": "显示更多"
   },
   "显示隐藏项": {
     "en": "Show hidden",
@@ -746,6 +778,10 @@
   "更新": {
     "en": "Update",
     "zh-Hans": "更新"
+  },
+  "最大文件": {
+    "en": "Largest files",
+    "zh-Hans": "最大文件"
   },
   "最小体积": {
     "en": "Min size",
@@ -858,6 +894,10 @@
   "正在移至废纸篓…": {
     "en": "Moving to Trash…",
     "zh-Hans": "正在移至废纸篓…"
+  },
+  "正在统计目录大小…": {
+    "en": "Measuring folders…",
+    "zh-Hans": "正在统计目录大小…"
   },
   "正在读取 Applications 目录、pkg 收据与残留文件。": {
     "en": "Reading /Applications, pkg receipts and leftovers.",
@@ -986,6 +1026,10 @@
   "目录": {
     "en": "Directories",
     "zh-Hans": "目录"
+  },
+  "目录与文件": {
+    "en": "Folders and files",
+    "zh-Hans": "目录与文件"
   },
   "目录详情": {
     "en": "Directory Details",
@@ -1155,9 +1199,17 @@
     "en": "Quit CleanX",
     "zh-Hans": "退出 CleanX"
   },
+  "选择分区或卷": {
+    "en": "Select partition or volume",
+    "zh-Hans": "选择分区或卷"
+  },
   "选择需要扫描陈旧构建产物的代码根目录": {
     "en": "Choose a code root to scan for stale build artifacts",
     "zh-Hans": "选择需要扫描陈旧构建产物的代码根目录"
+  },
+  "部分条目无法读取，统计不完整。": {
+    "en": "Some items were inaccessible. Totals are partial.",
+    "zh-Hans": "部分条目无法读取，统计不完整。"
   },
   "配置文件格式异常，已停止写入：\\(path)": {
     "en": "Malformed config, write aborted: \\(path)",

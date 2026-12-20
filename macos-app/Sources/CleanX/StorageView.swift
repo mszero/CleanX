@@ -3,6 +3,8 @@ import SwiftUI
 struct StorageView: View {
     @Environment(CleanXViewModel.self) private var model
 
+    @State private var selected: StorageTarget?
+
     private var overview: StorageOverview? { model.storage }
 
     var body: some View {
@@ -14,7 +16,7 @@ struct StorageView: View {
                     subtitle: L("按物理磁盘、APFS 容器与分区拆解空间，一眼看清谁在吃硬盘")
                 ) {
                     Button {
-                        Task { await model.loadStorage() }
+                        Task { await model.loadStorage(); await model.loadUsage() }
                     } label: {
                         Label(L("重新读取"), systemImage: "arrow.clockwise")
                     }
@@ -23,11 +25,16 @@ struct StorageView: View {
                 }
 
                 if let overview {
-                    DiskOverviewCard(overview: overview)
+                    DiskOverviewCard(selected: $selected, overview: overview)
+                    if let selected {
+                        VolumeExplorer(target: selected)
+                            .id(selected)
+                    } else {
+                        CategoryUsageSection(overview: overview)
+                        UsageDetailSection()
+                        UsageRankSection()
+                    }
                     ContainerSection(overview: overview)
-                    CategoryUsageSection(overview: overview)
-                    UsageDetailSection()
-                    UsageRankSection()
                 } else {
                     PlaceholderCard(
                         symbol: "chart.pie.fill",
@@ -37,6 +44,11 @@ struct StorageView: View {
                 }
             }
             .padding(22)
+        }
+        .onChange(of: overview?.generatedAt) {
+            if let selected {
+                self.selected = overview?.targets.first { $0.id == selected.id && $0.root == selected.root }
+            }
         }
         .onAppear {
             Task {
@@ -48,6 +60,7 @@ struct StorageView: View {
 }
 
 struct DiskOverviewCard: View {
+    @Binding var selected: StorageTarget?
     let overview: StorageOverview
 
     private var freeFraction: Double {
@@ -93,8 +106,18 @@ struct DiskOverviewCard: View {
                 Divider()
 
                 VStack(spacing: 8) {
+                    if !overview.targets.isEmpty {
+                        HStack {
+                            Text(L("选择分区或卷")).font(.headline)
+                            Spacer()
+                            MenuChoice(title: L("选择分区或卷"),
+                                options: [(L("全部磁盘"), Optional<StorageTarget>.none)] +
+                                    overview.targets.map { ($0.label, Optional($0)) },
+                                selection: $selected)
+                        }
+                    }
                     ForEach(overview.disks) { disk in
-                        DiskRow(disk: disk, overview: overview)
+                        DiskRow(disk: disk, selected: $selected, overview: overview)
                     }
                 }
             }
@@ -148,7 +171,7 @@ extension StorageOverview {
         let base = Double(physicalBytes)
         var items: [StorageSegment] = [
             StorageSegment(id: "system", tint: Theme.accent, fraction: Double(systemBytes) / base),
-            StorageSegment(id: "data", tint: Theme.project, fraction: Double(dataBytes.saturatingSubtract(systemBytes)) / base)
+            StorageSegment(id: "data", tint: Theme.project, fraction: Double(dataBytes.saturatingSubtract(appBytes)) / base)
         ]
         if appBytes > 0 {
             items.append(StorageSegment(id: "apps", tint: Theme.ai, fraction: Double(appBytes) / base))
@@ -165,6 +188,7 @@ extension StorageOverview {
 struct DiskRow: View {
     @Environment(CleanXViewModel.self) private var model
     let disk: DiskInfo
+    @Binding var selected: StorageTarget?
     let overview: StorageOverview
 
     var body: some View {
@@ -203,13 +227,14 @@ struct DiskRow: View {
                     .help(L("查看该磁盘的目录详情"))
                 }
             }
-            PartitionBar(disk: disk, overview: overview)
+            PartitionBar(disk: disk, selected: $selected, overview: overview)
         }
     }
 }
 
 struct PartitionBar: View {
     let disk: DiskInfo
+    @Binding var selected: StorageTarget?
     let overview: StorageOverview
 
     private var palette: [Color] {
@@ -231,19 +256,29 @@ struct PartitionBar: View {
             .frame(height: 8)
             .clipShape(RoundedRectangle(cornerRadius: 3))
 
-            HStack(spacing: 12) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 164), alignment: .leading)], alignment: .leading) {
                 ForEach(Array(disk.partitions.enumerated()), id: \.element.id) { index, partition in
-                    HStack(spacing: 4) {
-                        RoundedRectangle(cornerRadius: 1.5)
-                            .fill(palette[index % palette.count].opacity(0.85))
-                            .frame(width: 6, height: 6)
-                        Text(partition.title)
-                            .font(.system(size: 9.5))
-                            .foregroundStyle(.secondary)
-                        Text(partition.sizeLabel)
-                            .font(.system(size: 9, design: .rounded))
-                            .foregroundStyle(.tertiary)
+                    let targets = overview.targets.filter { $0.partition == partition.id }
+                    let preferred = targets.first { $0.root == "/System/Volumes/Data" } ?? targets.first
+                    Button {
+                        selected = preferred
+                    } label: {
+                        HStack(spacing: 5) {
+                            Circle().fill(palette[index % palette.count]).frame(width: 7, height: 7)
+                            Text(preferred?.name ?? partition.title).lineLimit(1).truncationMode(.middle)
+                            Spacer(minLength: 2)
+                            Text(partition.sizeLabel).monospacedDigit()
+                            if preferred != nil { Image(systemName: "chevron.right") }
+                        }
+                        .font(.system(size: 11, weight: .medium))
+                        .padding(7)
+                        .background(Theme.accent.opacity(selected?.partition == partition.id ? 0.16 : 0.04),
+                                    in: RoundedRectangle(cornerRadius: 6))
+                        .contentShape(Rectangle())
                     }
+                    .cleanXButtonStyle()
+                    .disabled(preferred == nil)
+                    .help(preferred?.root ?? L("无可浏览的挂载卷"))
                 }
             }
         }
@@ -684,6 +719,149 @@ struct UsagePathRow: View {
             if isDirectory {
                 Task { await model.loadUsageDetail(path: entry.path) }
             }
+        }
+    }
+}
+
+private struct VolumeExplorer: View {
+    @Environment(CleanXViewModel.self) private var model
+    let target: StorageTarget
+    @State private var components: [String] = []
+    @State private var result: VolumeScan?
+    @State private var failure: String?
+    @State private var limit = 60
+    @State private var largest = false
+    @State private var refresh = UUID()
+    @State private var query = ""
+
+    private var path: String {
+        components.reduce(target.root) { ($0 as NSString).appendingPathComponent($1) }
+    }
+
+    var body: some View {
+        Surface {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Label(target.label, systemImage: "internaldrive.fill").font(.headline)
+                    Spacer()
+                    metric(L("容量"), target.capacity)
+                    let free = result?.free ?? target.free
+                    metric(L("已用"), target.used ?? free.map { target.capacity.saturatingSubtract($0) })
+                    metric(L("可用"), free)
+                    Button { refresh = UUID() } label: {
+                        Image(systemName: "arrow.clockwise").frame(width: 26, height: 26)
+                    }.cleanXButtonStyle().help(L("重新读取"))
+                }
+                HStack {
+                    Button { components.removeLast() } label: {
+                        Label(L("上一级"), systemImage: "arrow.up")
+                    }.cleanXButtonStyle(GhostButtonStyle()).disabled(components.isEmpty)
+                    Text(path).font(.system(.caption, design: .monospaced))
+                        .lineLimit(1).truncationMode(.middle).help(path)
+                    Spacer()
+                    if let result {
+                        Text(ByteFormat.string(result.bytes)).font(.headline).monospacedDigit()
+                    }
+                }
+                Text(L("按文件占用统计，含隐藏项。APFS 卷共享容器空间，快照和共享块可能导致差异。"))
+                    .font(.caption).foregroundStyle(.secondary)
+                if let failure {
+                    Text(failure).foregroundStyle(Theme.warn)
+                } else if let result {
+                    if result.skipped > 0 {
+                        Text(L("部分条目无法读取，统计不完整。")).foregroundStyle(Theme.warn)
+                    }
+                    if !result.fileTypes.isEmpty {
+                        Text(L("按文件类型统计")).font(.caption.bold())
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 135))], alignment: .leading) {
+                            ForEach(result.fileTypes.sorted { $0.value > $1.value }.prefix(6), id: \.key) { type in
+                                HStack {
+                                    Text(type.key.isEmpty ? L("其他") : "." + type.key)
+                                        .lineLimit(1).foregroundStyle(Theme.project)
+                                    Spacer()
+                                    Text(ByteFormat.string(type.value)).monospacedDigit()
+                                }
+                                .font(.caption)
+                                .padding(7)
+                                .background(Theme.project.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
+                            }
+                        }
+                    }
+                    listing(result)
+                } else {
+                    ProgressView(L("正在统计目录大小…")).controlSize(.small)
+                }
+            }
+        }
+        .task(id: refresh) { await load() }
+        .onChange(of: components) {
+            result = nil
+            query = ""
+            largest = false
+            refresh = UUID()
+        }
+        .onChange(of: model.storage?.generatedAt) { refresh = UUID() }
+    }
+
+    private func metric(_ title: String, _ bytes: UInt64?) -> some View {
+        VStack(alignment: .trailing) {
+            Text(title).font(.caption).foregroundStyle(.secondary)
+            Text(bytes.map { ByteFormat.string($0) } ?? "—").font(.headline).monospacedDigit()
+        }.padding(.leading, 8)
+    }
+
+    @ViewBuilder private func listing(_ scan: VolumeScan) -> some View {
+        let entries = (largest ? scan.largest : scan.entries).filter {
+            query.isEmpty || $0.name.localizedCaseInsensitiveContains(query)
+        }
+        HStack {
+            SegmentedChoice(options: [(L("目录与文件"), false), (L("最大文件"), true)], selection: $largest)
+            Spacer()
+            TextField(L("搜索文件名"), text: $query).frame(width: 150)
+        }
+        .onChange(of: query) { limit = 60 }
+        if entries.isEmpty { Text(L("暂无匹配项。")).foregroundStyle(.secondary) }
+        ForEach(entries.prefix(limit)) { entry in
+            HStack {
+                Button {
+                    if entry.directory { components.append(entry.name) }
+                    else { model.revealInFinder(entry.path) }
+                } label: {
+                    HStack {
+                        Image(systemName: entry.directory ? "folder.fill" : "doc.fill")
+                            .foregroundStyle(entry.directory ? Theme.project : Theme.accent)
+                        Text(largest ? entry.path : entry.name).lineLimit(1).truncationMode(.middle)
+                        Spacer()
+                        ProgressView(value: min(1, Double(entry.bytes) / Double(max(1, scan.bytes))))
+                            .frame(width: 84).tint(Theme.project)
+                        Text(ByteFormat.string(entry.bytes)).monospacedDigit().frame(width: 94, alignment: .trailing)
+                    }
+                    .font(.system(size: 13)).contentShape(Rectangle())
+                }.cleanXButtonStyle().help(entry.path)
+                Button { model.revealInFinder(entry.path) } label: { FinderRevealIcon() }
+                    .cleanXButtonStyle().foregroundStyle(.secondary).help(L("在 Finder 中显示"))
+            }
+        }
+        if entries.count > limit {
+            Button(L("显示更多")) { limit += 60 }.cleanXButtonStyle(GhostButtonStyle())
+        }
+    }
+
+    private func load() async {
+        result = nil
+        failure = nil
+        limit = 60
+        let root = target.root
+        let parts = components
+        let scan = Task.detached(priority: .utility) { try VolumeScan.read(root: root, components: parts) }
+        do {
+            let value = try await withTaskCancellationHandler {
+                try await scan.value
+            } onCancel: { scan.cancel() }
+            try Task.checkCancellation()
+            result = value
+        } catch {
+            if !Task.isCancelled { failure = error.localizedDescription }
         }
     }
 }

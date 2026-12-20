@@ -65,6 +65,7 @@ struct PartitionInfo: Codable, Identifiable {
     let content: String
     let sizeBytes: UInt64
     let containerId: String?
+    let mountPoint: String?
     let volumeName: String?
 
     var id: String { deviceId }
@@ -355,5 +356,139 @@ enum StartupFilter: String, CaseIterable, Identifiable {
         case .disabled: return L("已禁用")
         case .background: return L("后台服务")
         }
+    }
+}
+
+// Physical APFS partitions may expose several independently mounted volumes.
+struct StorageTarget: Identifiable, Hashable {
+    let id: String
+    let partition: String
+    let name: String
+    let root: String
+    let capacity: UInt64
+    let used: UInt64?
+    let free: UInt64?
+
+    var label: String { "\(name) · \(id)" }
+}
+
+extension StorageOverview {
+    var targets: [StorageTarget] {
+        var result: [StorageTarget] = []
+        var seen = Set<String>()
+        for partition in disks.flatMap(\.partitions) {
+            if let container = containers.first(where: { $0.id == partition.containerId }) {
+                for volume in container.volumes where volume.isData || volume.isBoot || volume.mountPoint?.hasPrefix("/Volumes/") == true {
+                    guard let root = volume.mountPoint, seen.insert(root).inserted else { continue }
+                    result.append(StorageTarget(id: volume.id, partition: partition.id,
+                        name: volume.name, root: root, capacity: container.capacityBytes,
+                        used: volume.usedBytes, free: container.freeBytes))
+                }
+            } else if let root = partition.mountPoint, root.hasPrefix("/Volumes/"), seen.insert(root).inserted {
+                result.append(StorageTarget(id: partition.id, partition: partition.id,
+                    name: partition.title, root: root, capacity: partition.sizeBytes, used: nil, free: nil))
+            }
+        }
+        return result.sorted { $0.root < $1.root }
+    }
+}
+
+struct VolumeScan: Sendable {
+    struct Entry: Identifiable, Sendable {
+        let path: String
+        let directory: Bool
+        let bytes: UInt64
+        var id: String { path }
+        var name: String { (path as NSString).lastPathComponent }
+    }
+
+    var entries: [Entry] = []
+    var largest: [Entry] = []
+    var fileTypes: [String: UInt64] = [:]
+    var skipped = 0
+    var bytes: UInt64 = 0
+    var free: UInt64?
+
+    // Keep traversal relative to open directories. Never follow links or descend into other volumes.
+    static func read(root: String, components: [String]) throws -> Self {
+        var fd = open(root, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard fd >= 0 else { throw POSIXError(.EACCES) }
+        defer { close(fd) }
+        var info = stat()
+        guard fstat(fd, &info) == 0 else { throw POSIXError(.EIO) }
+        let device = info.st_dev
+        var path = root
+        for name in components {
+            guard name != ".", name != "..", !name.contains("/") else { throw POSIXError(.EINVAL) }
+            let child = openat(fd, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+            guard child >= 0 else { throw POSIXError(.EACCES) }
+            close(fd)
+            fd = child
+            guard fstat(fd, &info) == 0, info.st_dev == device else { throw POSIXError(.EXDEV) }
+            path = (path as NSString).appendingPathComponent(name)
+        }
+        var result = Self()
+        var fs = statfs()
+        if fstatfs(fd, &fs) == 0 {
+            result.free = UInt64(fs.f_bavail) * UInt64(fs.f_bsize)
+        }
+        result.bytes = try result.walk(fd, device: device, path: path, depth: 0)
+        result.entries.sort { $0.bytes > $1.bytes }
+        return result
+    }
+
+    private mutating func walk(_ fd: Int32, device: dev_t, path: String, depth: Int) throws -> UInt64 {
+        try Task.checkCancellation()
+        let copy = dup(fd)
+        guard copy >= 0 else { throw POSIXError(.EMFILE) }
+        guard let stream = fdopendir(copy) else { close(copy); throw POSIXError(.EIO) }
+        defer { closedir(stream) }
+        var total: UInt64 = 0
+        while true {
+            try Task.checkCancellation()
+            errno = 0
+            guard let item = readdir(stream) else {
+                if errno != 0 { skipped += 1 }
+                break
+            }
+            let name = withUnsafeBytes(of: &item.pointee.d_name) {
+                String(bytes: $0.prefix(Int(item.pointee.d_namlen)), encoding: .utf8)
+            }
+            guard let name else { skipped += 1; continue }
+            if name == "." || name == ".." { continue }
+            var meta = stat()
+            guard fstatat(fd, name, &meta, AT_SYMLINK_NOFOLLOW) == 0 else { skipped += 1; continue }
+            guard meta.st_dev == device else { continue }
+            let directory = (meta.st_mode & S_IFMT) == S_IFDIR
+            let size: UInt64
+            if directory {
+                guard depth < 256 else { skipped += 1; continue }
+                let child = openat(fd, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+                guard child >= 0 else { skipped += 1; continue }
+                defer { close(child) }
+                var actual = stat()
+                guard fstat(child, &actual) == 0, actual.st_dev == device,
+                      actual.st_ino == meta.st_ino else { skipped += 1; continue }
+                size = try walk(child, device: device, path: (path as NSString).appendingPathComponent(name), depth: depth + 1)
+            } else if (meta.st_mode & S_IFMT) == S_IFREG {
+                size = UInt64(max(0, meta.st_blocks)) * 512
+                let ext = (name as NSString).pathExtension.lowercased()
+                fileTypes[ext.count <= 12 ? ext : "", default: 0] += size
+            } else {
+                continue
+            }
+            total += size
+            let rank = !directory && (largest.count < 30 || size > (largest.last?.bytes ?? 0))
+            if depth == 0 || rank {
+                let entry = Entry(path: (path as NSString).appendingPathComponent(name), directory: directory, bytes: size)
+                if depth == 0 { entries.append(entry) }
+                if rank {
+                    largest.append(entry)
+                    largest.sort { $0.bytes > $1.bytes }
+                    if largest.count > 30 { largest.removeLast() }
+                }
+            }
+        }
+        return total
     }
 }
