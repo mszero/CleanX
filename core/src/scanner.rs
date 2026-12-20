@@ -285,36 +285,22 @@ fn collect_scan_roots(
 }
 
 fn scan_projects(ctx: &mut ScanContext, roots: &[PathBuf]) {
-    let markers: Vec<String> = ctx
-        .ruleset
-        .project_purge_rules
-        .targets
-        .iter()
-        .map(|target| target.marker_file.clone())
-        .collect();
-    let artifacts: HashSet<String> = ctx
-        .ruleset
-        .project_purge_rules
-        .targets
-        .iter()
-        .filter(|target| target.pattern.is_none())
-        .map(|target| target.dir_name.clone())
-        .collect();
-    let has_pattern_targets = ctx
-        .ruleset
-        .project_purge_rules
-        .targets
-        .iter()
-        .any(|target| target.pattern.is_some());
-
-    let patterns: Vec<regex::Regex> = ctx
-        .ruleset
-        .project_purge_rules
-        .targets
-        .iter()
-        .filter_map(|target| target.pattern.as_deref())
-        .filter_map(|raw| regex::Regex::new(raw).ok())
-        .collect();
+    // A project may have several markers (e.g. Cargo.toml and package.json).
+    // Only probe the targets associated with markers the walk actually saw.
+    let targets = ctx.ruleset.project_purge_rules.targets.clone();
+    let mut markers = HashMap::new();
+    let mut patterns = HashMap::new();
+    for (index, target) in targets.iter().enumerate() {
+        markers
+            .entry(std::ffi::OsStr::new(&target.marker_file))
+            .or_insert_with(Vec::new)
+            .push(index);
+        if let Some(pattern) = &target.pattern {
+            if let Ok(regex) = regex::Regex::new(pattern) {
+                patterns.insert(index, regex);
+            }
+        }
+    }
 
     use rayon::prelude::*;
 
@@ -326,51 +312,53 @@ fn scan_projects(ctx: &mut ScanContext, roots: &[PathBuf]) {
             .follow_links(false)
             .parallelism(crate::pool::parallelism());
 
-        let mut project_roots: HashSet<PathBuf> = HashSet::new();
+        let mut projects: HashMap<PathBuf, Vec<usize>> = HashMap::new();
         for entry in walker.into_iter().flatten() {
-            let path = entry.path();
-            let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
+            let Some(indices) = markers.get(entry.file_name()) else {
                 continue;
             };
-            if markers.iter().any(|marker| marker == name) {
-                if let Some(parent) = path.parent() {
-                    project_roots.insert(normalize_lexical(parent));
-                }
+            if let Some(parent) = entry.path().parent() {
+                projects
+                    .entry(normalize_lexical(parent))
+                    .or_default()
+                    .extend_from_slice(indices);
             }
         }
 
         let mut candidates = Vec::new();
-        for project in project_roots {
-            // Regex targets describe a naming convention rather than a fixed name,
-            // so the real directory entries must be read instead of iterating the
-            // static name list.
-            let mut named: Vec<String> = artifacts.iter().cloned().collect();
-            if has_pattern_targets {
+        for (project, indices) in projects {
+            let mut named = Vec::new();
+            let mut active_patterns = Vec::new();
+            for index in indices {
+                let target = &targets[index];
+                if target.pattern.is_none() {
+                    named.push((target.dir_name.clone(), target));
+                } else if let Some(regex) = patterns.get(&index) {
+                    active_patterns.push((regex, target));
+                }
+            }
+            // Only projects with a pattern marker need a second enumeration.
+            if !active_patterns.is_empty() {
                 if let Ok(entries) = fs::read_dir(&project) {
                     for entry in entries.flatten() {
-                        let is_dir = entry.file_type().map(|t| t.is_dir()).unwrap_or(false);
-                        if !is_dir {
-                            continue;
-                        }
-                        let Some(name) = entry.file_name().to_str().map(str::to_string) else {
+                        let file_name = entry.file_name();
+                        let Some(name) = file_name.to_str() else {
                             continue;
                         };
-                        if patterns.iter().any(|regex| regex.is_match(&name)) {
-                            named.push(name);
+                        if let Some((_, target)) =
+                            active_patterns.iter().find(|(re, _)| re.is_match(name))
+                        {
+                            named.push((name.to_owned(), *target));
                         }
                     }
                 }
             }
 
-            for artifact in &named {
-                let candidate = project.join(artifact);
-                let Some(target) = ctx.ruleset.match_target(artifact) else {
-                    continue;
-                };
-                // `.git` is a directory for a normal checkout, so the marker must
-                // accept both files and directories.
-                let marker = project.join(&target.marker_file);
-                if !marker.exists() || !candidate.is_dir() {
+            for (artifact, target) in named {
+                let candidate = project.join(&artifact);
+                if !candidate.symlink_metadata().is_ok_and(|m| m.is_dir())
+                    || !project.join(&target.marker_file).exists()
+                {
                     continue;
                 }
                 // Only offer what cleanup can remove. Outside the home directory
@@ -402,13 +390,7 @@ fn scan_projects(ctx: &mut ScanContext, roots: &[PathBuf]) {
                     ));
                     continue;
                 }
-                candidates.push((
-                    project.clone(),
-                    artifact.clone(),
-                    candidate,
-                    real,
-                    target.clone(),
-                ));
+                candidates.push((project.clone(), artifact, candidate, real, target));
             }
         }
 
