@@ -409,7 +409,6 @@ struct SingleTrashButton: View {
     @Environment(CleanXViewModel.self) private var model
     let path: String
     let detail: String
-    var blocked: String? = nil
     let move: @MainActor () async -> Void
     @State private var prompt: Confirmation?
 
@@ -431,8 +430,8 @@ struct SingleTrashButton: View {
         }
         .cleanXButtonStyle()
         .foregroundStyle(.secondary)
-        .disabled(blocked != nil || model.isCleaning || model.isScanning || model.autoRunning || model.dedupRunning)
-        .help(blocked ?? L("移入废纸篓…"))
+        .disabled(model.isCleaning || model.isScanning || model.autoRunning || model.dedupRunning)
+        .help(L("移入废纸篓…"))
         .accessibilityLabel(L("移入废纸篓…"))
         .alert(item: $prompt) { item in
             Alert(title: Text(L("将此项目移入废纸篓？")), message: Text(verbatim: item.message),

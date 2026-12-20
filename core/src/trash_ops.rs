@@ -63,6 +63,18 @@ pub fn trash_storage_entry(
                 .next()
                 .context("无效卷")?,
         );
+        let volume_name = mount
+            .file_name()
+            .context("无效卷")?
+            .to_string_lossy()
+            .to_lowercase();
+        ensure!(
+            !matches!(
+                volume_name.as_str(),
+                "macintosh hd" | "recovery" | "vm" | "preboot" | "update"
+            ),
+            "不允许清理系统卷"
+        );
         let device = fs::metadata(&mount)?.dev();
         ensure!(
             device != fs::metadata("/")?.dev()
@@ -80,25 +92,26 @@ pub fn trash_storage_entry(
         .iter()
         .map(|s| s.to_string_lossy().to_lowercase())
         .collect();
+    // Manual storage browsing only exposes entries inside ordinary folders.
+    // Reject the entire package tree, including helpers nested below Contents.
+    ensure!(parts.len() >= 2, "不能从主目录或卷根目录直接移除项目");
     if parts.iter().any(|part| {
-        matches!(
-            part.as_str(),
-            ".trash"
-                | ".trashes"
-                | ".spotlight-v100"
-                | ".fseventsd"
-                | ".documentrevisions-v100"
-                | ".temporaryitems"
-                | ".vol"
-                | ".timemachine"
-                | "backups.backupdb"
-                | ".ssh"
-                | ".gnupg"
-                | ".cleanx"
-                | ".git"
-                | ".aws"
-                | ".kube"
-        ) || part.ends_with(".app")
+        part.starts_with('.')
+            || matches!(
+                part.as_str(),
+                "applications" | "application support" | "system" | "library" | "backups.backupdb"
+            )
+            || [
+                ".app",
+                ".appex",
+                ".framework",
+                ".bundle",
+                ".xpc",
+                ".kext",
+                ".plugin",
+            ]
+            .iter()
+            .any(|suffix| part.ends_with(suffix))
     }) {
         bail!("受保护目录或应用程序不能通过存储视图清理");
     }
@@ -106,10 +119,7 @@ pub fn trash_storage_entry(
         ensure!(
             !matches!(
                 parts[0].as_str(),
-                "system"
-                    | "library"
-                    | "users"
-                    | "applications"
+                "users"
                     | "private"
                     | "usr"
                     | "bin"
@@ -117,32 +127,12 @@ pub fn trash_storage_entry(
                     | "volumes"
                     | "var"
                     | "etc"
+                    | "cores"
+                    | "dev"
+                    | "opt"
             ),
             "卷系统目录受保护"
         );
-    } else {
-        ensure!(
-            !(parts.len() == 1
-                && matches!(
-                    parts[0].as_str(),
-                    "applications"
-                        | "desktop"
-                        | "documents"
-                        | "downloads"
-                        | "library"
-                        | "movies"
-                        | "music"
-                        | "pictures"
-                        | "public"
-                )),
-            "用户根目录受保护"
-        );
-        if parts[0] == "library" {
-            ensure!(
-                parts.len() >= 3 && matches!(parts[1].as_str(), "caches" | "logs" | "developer"),
-                "资源库目录受保护"
-            );
-        }
     }
     let meta = fs::symlink_metadata(path)?;
     ensure!(

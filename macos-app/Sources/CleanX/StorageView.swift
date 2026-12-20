@@ -530,7 +530,6 @@ struct UsageRankSection: View {
                             }
                             .cleanXButtonStyle()
                             .foregroundStyle(.secondary)
-                            StorageTrashButton(entry: entry)
                             Text(entry.sizeLabel)
                                 .font(.system(size: 10.5, weight: .medium, design: .rounded))
                                 .monospacedDigit()
@@ -744,7 +743,9 @@ struct UsagePathRow: View {
             .cleanXButtonStyle()
             .foregroundStyle(.secondary)
             .opacity(hovering ? 1 : 0)
-            StorageTrashButton(entry: entry, pending: model.usageDetailLoading)
+            if model.detailPath != CleanXViewModel.personalFolders {
+                StorageTrashButton(entry: entry, pending: model.usageDetailLoading)
+            }
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 7)
@@ -908,7 +909,9 @@ private struct VolumeExplorer: View {
                     }.cleanXButtonStyle().help(entry.path)
                     Button { model.revealInFinder(entry.path) } label: { FinderRevealIcon() }
                         .cleanXButtonStyle().foregroundStyle(.secondary).help(L("在 Finder 中显示"))
-                    StorageTrashButton(entry: entry.usageEntry, pending: pending)
+                    if !largest && !components.isEmpty {
+                        StorageTrashButton(entry: entry.usageEntry, pending: pending)
+                    }
                 }
             }
         }
@@ -1056,51 +1059,16 @@ private struct StorageTrashButton: View {
     let entry: UsageEntry
     var pending = false
 
-    private var path: String {
-        let prefix = "/System/Volumes/Data"
-        if entry.path.hasPrefix(prefix + model.analyzer.home + "/") {
-            return String(entry.path.dropFirst(prefix.count))
-        }
-        return entry.path
-    }
-
-    // Hints only. The engine checks scope, ownership and identity again at execution.
-    private var blocked: String? {
-        let protected = L("受保护的项目，无法移入废纸篓")
-        guard let identity = entry.identity, identity.uid == getuid() else { return protected }
-        let home = model.analyzer.home
-        let parts: [String]
-        if path.hasPrefix(home + "/") {
-            parts = path.dropFirst(home.count + 1).lowercased().split(separator: "/").map(String.init)
-            guard let first = parts.first else { return protected }
-            if parts.count == 1 && ["applications", "desktop", "documents", "downloads", "library",
-                                    "movies", "music", "pictures", "public"].contains(first) { return protected }
-            if first == "library" && (parts.count < 3 || !["caches", "logs", "developer"].contains(parts[1])) {
-                return protected
-            }
-        } else if path.hasPrefix("/Volumes/") {
-            let volume = path.split(separator: "/").dropFirst()
-            guard let name = volume.first, !["Macintosh HD", "Recovery", "VM", "Preboot", "Update"].contains(String(name)) else { return protected }
-            parts = volume.dropFirst().map { $0.lowercased() }
-            guard (1...2).contains(parts.count),
-                  !["system", "library", "users", "applications", "private", "usr", "bin", "sbin",
-                    "volumes", "var", "etc"].contains(parts[0]) else { return protected }
-        } else { return protected }
-        let excluded = [".trash", ".trashes", ".spotlight-v100", ".fseventsd", ".documentrevisions-v100",
-                        ".temporaryitems", ".vol", ".timemachine", "backups.backupdb", ".ssh", ".gnupg",
-                        ".cleanx", ".git", ".aws", ".kube"]
-        if parts.contains(where: { excluded.contains($0) || $0.hasSuffix(".app") }) { return protected }
-        if path.hasPrefix("/Volumes/") && !path.hasPrefix(home + "/") && model.settings?.allowRemovableVolumes != true {
-            return L("请先在自动清理中开启「允许清理外置卷」")
-        }
-        return nil
-    }
-
     var body: some View {
-        let target = path
-        let info = pending && entry.directory == true ? L("目录大小仍在统计") : entry.sizeLabel
-        SingleTrashButton(path: target, detail: info, blocked: blocked) {
-            if let identity = entry.identity { await model.moveStorageItem(path: target, identity: identity) }
+        if let identity = entry.identity, identity.uid == getuid(),
+           let target = StorageEntryVisibility.ordinaryPath(
+               entry.path, home: model.analyzer.home,
+               allowVolumes: model.settings?.allowRemovableVolumes == true
+           ) {
+            let info = pending && entry.directory == true ? L("目录大小仍在统计") : entry.sizeLabel
+            SingleTrashButton(path: target, detail: info) {
+                await model.moveStorageItem(path: target, identity: identity)
+            }
         }
     }
 }

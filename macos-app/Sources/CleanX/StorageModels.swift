@@ -739,3 +739,37 @@ struct AppPreview: Identifiable, Sendable {
         return rows.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 }
+
+// Mirror the engine's scope for presentation. Never show a disabled trash icon
+// in an application package or a protected tree.
+enum StorageEntryVisibility {
+    private static let protectedNames: Set<String> = [
+        "applications", "application support", "system", "library", "backups.backupdb"
+    ]
+    private static let packages = [".app", ".appex", ".framework", ".bundle", ".xpc", ".kext", ".plugin"]
+    private static let volumeSystemFolders: Set<String> = [
+        "users", "private", "usr", "bin", "sbin", "volumes", "var", "etc", "cores", "dev", "opt"
+    ]
+
+    static func ordinaryPath(_ raw: String, home: String, allowVolumes: Bool) -> String? {
+        let data = "/System/Volumes/Data"
+        let path = raw.hasPrefix(data + home + "/") ? String(raw.dropFirst(data.count)) : raw
+        let parts: [String]
+        if path.hasPrefix(home + "/") {
+            parts = path.dropFirst(home.count + 1).split(separator: "/").map { $0.lowercased() }
+        } else if allowVolumes && path.hasPrefix("/Volumes/") {
+            let volume = path.split(separator: "/").dropFirst()
+            guard let name = volume.first,
+                  !["macintosh hd", "recovery", "vm", "preboot", "update"].contains(name.lowercased()) else { return nil }
+            parts = volume.dropFirst().map { $0.lowercased() }
+            guard parts.count == 2, !volumeSystemFolders.contains(parts[0]) else { return nil }
+        } else { return nil }
+        guard parts.count >= 2 else { return nil }
+        for part in parts {
+            if part.hasPrefix(".") || protectedNames.contains(part) || packages.contains(where: part.hasSuffix) {
+                return nil
+            }
+        }
+        return path
+    }
+}
