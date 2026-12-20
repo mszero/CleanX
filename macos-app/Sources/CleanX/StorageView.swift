@@ -15,8 +15,7 @@ struct StorageView: View {
             VStack(alignment: .leading, spacing: 18) {
                 FrameHeader(
                     eyebrow: "Visualize",
-                    title: L("存储可视化"),
-                    subtitle: L("按物理磁盘、APFS 容器与分区拆解空间，一眼看清谁在吃硬盘")
+                    title: L("存储可视化")
                 ) {
                     HStack(spacing: 8) {
                         Button {

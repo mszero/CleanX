@@ -92,13 +92,8 @@ struct TopBar: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 14) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(model.route.title)
-                        .font(.system(size: 15, weight: .semibold))
-                    Text(model.route.tagline)
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.secondary)
-                }
+                Text(model.route.title)
+                    .font(.system(size: 16, weight: .semibold))
                 Spacer()
                 ScanScopePicker()
                 if model.canCancelScan {

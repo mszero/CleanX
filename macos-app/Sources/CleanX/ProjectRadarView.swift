@@ -14,8 +14,7 @@ struct ProjectRadarView: View {
             VStack(alignment: .leading, spacing: 22) {
                 FrameHeader(
                     eyebrow: "Project Radar",
-                    title: L("项目雷达"),
-                    subtitle: L("按项目聚合构建产物，闲置越久越适合回收")
+                    title: L("项目雷达")
                 ) {
                     Toggle(L("只看 14 天未动"), isOn: $staleOnly)
                         .toggleStyle(.switch)

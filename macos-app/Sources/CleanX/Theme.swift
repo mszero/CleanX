@@ -50,23 +50,10 @@ struct Surface<Content: View>: View {
     }
 }
 
-struct FrameHeader: View {
+struct FrameHeader<Trailing: View>: View {
     let eyebrow: String
     let title: String
-    let subtitle: String
-    var trailing: AnyView?
-
-    init(
-        eyebrow: String,
-        title: String,
-        subtitle: String,
-        @ViewBuilder trailing: () -> some View = { EmptyView() }
-    ) {
-        self.eyebrow = eyebrow
-        self.title = title
-        self.subtitle = subtitle
-        self.trailing = AnyView(trailing())
-    }
+    @ViewBuilder var trailing: Trailing
 
     var body: some View {
         HStack(alignment: .center, spacing: 14) {
@@ -77,10 +64,6 @@ struct FrameHeader: View {
                     .foregroundStyle(Theme.accent)
                 Text(title)
                     .font(.system(size: 19, weight: .bold, design: .rounded))
-                Text(subtitle)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
             }
             Spacer()
             trailing

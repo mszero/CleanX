@@ -15,8 +15,7 @@ struct OverviewView: View {
             VStack(alignment: .leading, spacing: 22) {
                 FrameHeader(
                     eyebrow: "Smart Scan",
-                    title: L("磁盘体检"),
-                    subtitle: L("扫描开发缓存、AI 残留与陈旧项目，安全清理全部走废纸篓")
+                    title: L("磁盘体检")
                 ) {
                     HStack(spacing: 8) {
                         Toggle(L("仅已选"), isOn: $showOnlySelected)

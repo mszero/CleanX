@@ -18,8 +18,7 @@ struct IntegrationsView: View {
             VStack(alignment: .leading, spacing: 22) {
                 FrameHeader(
                     eyebrow: "AI Integrations",
-                    title: L("AI 集成"),
-                    subtitle: L("把 CleanX 的 MCP Server 接入主流 AI 编程助手，之后用自然语言清理磁盘")
+                    title: L("AI 集成")
                 ) {
                     SegmentedChoice(
                         options: [

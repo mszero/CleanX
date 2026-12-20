@@ -21,8 +21,7 @@ struct AppsView: View {
             VStack(alignment: .leading, spacing: 22) {
                 FrameHeader(
                     eyebrow: "Uninstall",
-                    title: L("软件卸载"),
-                    subtitle: L("卸载应用、清理残留、移除 pkg 收据，并管理登录项与后台服务")
+                    title: L("软件卸载")
                 ) {
                     Button {
                         Task { await model.loadApps() }

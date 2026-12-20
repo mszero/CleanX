@@ -8,8 +8,7 @@ struct AutomationView: View {
             VStack(alignment: .leading, spacing: 22) {
                 FrameHeader(
                     eyebrow: "Automation",
-                    title: L("自动清理"),
-                    subtitle: L("为开发缓存、AI 模型与陈旧项目分别设置闲置阈值，按策略自动回收")
+                    title: L("自动清理")
                 ) {
                     if model.settingsSaving {
                         Label(L("保存中…"), systemImage: "arrow.triangle.2.circlepath")

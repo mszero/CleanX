@@ -603,15 +603,4 @@ enum AppRoute: String, CaseIterable, Identifiable {
         case .integrations: return "link.badge.plus"
         }
     }
-
-    var tagline: String {
-        switch self {
-        case .overview: return L("开发缓存、AI 残留与陈旧项目一览")
-        case .storage: return L("磁盘、容器与分区拆解")
-        case .apps: return L("卸载应用与清理启动项")
-        case .projects: return L("找出吃硬盘的僵尸项目")
-        case .automation: return L("按闲置阈值自动治理")
-        case .integrations: return L("接入各家 AI 编程助手")
-        }
-    }
 }
