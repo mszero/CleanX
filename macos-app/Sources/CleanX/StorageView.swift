@@ -4,6 +4,7 @@ struct StorageView: View {
     @Environment(CleanXViewModel.self) private var model
 
     @State private var selected: StorageTarget?
+    @State private var reader = VolumeReader()
 
     private var overview: StorageOverview? { model.storage }
 
@@ -27,7 +28,7 @@ struct StorageView: View {
                 if let overview {
                     DiskOverviewCard(selected: $selected, overview: overview)
                     if let selected {
-                        VolumeExplorer(target: selected)
+                        VolumeExplorer(target: selected, reader: reader)
                             .id(selected)
                     } else {
                         CategoryUsageSection(overview: overview)
@@ -726,6 +727,12 @@ struct UsagePathRow: View {
 private struct VolumeExplorer: View {
     @Environment(CleanXViewModel.self) private var model
     let target: StorageTarget
+    let reader: VolumeReader
+    @State private var visited = 0
+    @State private var measured: UInt64 = 0
+    @State private var request: UUID?
+    @State private var stopped = false
+    @State private var force = false
     @State private var components: [String] = []
     @State private var result: VolumeScan?
     @State private var failure: String?
@@ -748,7 +755,7 @@ private struct VolumeExplorer: View {
                     let free = result?.free ?? target.free
                     metric(L("已用"), target.used ?? free.map { target.capacity.saturatingSubtract($0) })
                     metric(L("可用"), free)
-                    Button { refresh = UUID() } label: {
+                    Button { reload() } label: {
                         Image(systemName: "arrow.clockwise").frame(width: 26, height: 26)
                     }.cleanXButtonStyle().help(L("重新读取"))
                 }
@@ -789,7 +796,18 @@ private struct VolumeExplorer: View {
                     }
                     listing(result)
                 } else {
-                    ProgressView(L("正在统计目录大小…")).controlSize(.small)
+                    HStack {
+                        ProgressView().controlSize(.small)
+                        Text(L("正在统计目录大小…"))
+                        if visited > 0 {
+                            Text(L("%ld 项 · %@", visited, ByteFormat.string(measured))).monospacedDigit()
+                        }
+                        Spacer()
+                        Button(L("取消扫描")) {
+                            stopped = true
+                            refresh = UUID()
+                        }.cleanXButtonStyle(GhostButtonStyle())
+                    }
                 }
             }
         }
@@ -797,10 +815,18 @@ private struct VolumeExplorer: View {
         .onChange(of: components) {
             result = nil
             query = ""
+            stopped = false
+            force = false
             largest = false
             refresh = UUID()
         }
-        .onChange(of: model.storage?.generatedAt) { refresh = UUID() }
+        .onChange(of: model.storage?.generatedAt) { reload() }
+    }
+
+    private func reload() {
+        stopped = false
+        force = true
+        refresh = UUID()
     }
 
     private func metric(_ title: String, _ bytes: UInt64?) -> some View {
@@ -847,21 +873,33 @@ private struct VolumeExplorer: View {
         }
     }
 
-    private func load() async {
+    @MainActor private func load() async {
+        guard !Task.isCancelled else { return }
+        let token = UUID()
+        request = token
+        defer { if request == token { request = nil } }
         result = nil
         failure = nil
         limit = 60
-        let root = target.root
-        let parts = components
-        let scan = Task.detached(priority: .utility) { try VolumeScan.read(root: root, components: parts) }
+        visited = 0
+        measured = 0
+        guard !stopped else { failure = L("扫描已取消"); return }
         do {
-            let value = try await withTaskCancellationHandler {
-                try await scan.value
-            } onCancel: { scan.cancel() }
+            // Let rapid volume changes settle before opening a directory.
+            try await Task.sleep(for: .milliseconds(180))
+            let bypass = force
+            force = false
+            let value = try await reader.read(target: target, components: components, force: bypass) { count, size in
+                Task { @MainActor in
+                    guard request == token else { return }
+                    visited = count
+                    measured = size
+                }
+            }
             try Task.checkCancellation()
-            result = value
+            if request == token { result = value }
         } catch {
-            if !Task.isCancelled { failure = error.localizedDescription }
+            if !Task.isCancelled && request == token { failure = error.localizedDescription }
         }
     }
 }

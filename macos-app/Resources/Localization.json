@@ -7,6 +7,10 @@
     "en": "%.1f h",
     "zh-Hans": "%.1f 小时"
   },
+  "%ld 项 · %@": {
+    "en": "%ld items · %@",
+    "zh-Hans": "%ld 项 · %@"
+  },
   "AI 模型与残留": {
     "en": "AI Models & Leftovers",
     "zh-Hans": "AI 模型与残留"

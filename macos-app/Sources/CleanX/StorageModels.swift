@@ -393,6 +393,37 @@ extension StorageOverview {
     }
 }
 
+// One worker per storage page. The synchronous traversal inherits the calling
+// task's cancellation, including while a later request waits for the worker.
+actor VolumeReader {
+    private struct Snapshot {
+        let target: StorageTarget
+        let components: [String]
+        let time: ContinuousClock.Instant
+        let scan: VolumeScan
+    }
+
+    private var recent: [Snapshot] = []
+
+    func read(target: StorageTarget, components: [String], force: Bool,
+              progress: @Sendable (Int, UInt64) -> Void) throws -> VolumeScan {
+        try Task.checkCancellation()
+        recent.removeAll { $0.time.duration(to: .now) >= .seconds(15) }
+        if force {
+            recent.removeAll { $0.target.id == target.id }
+        } else if let hit = recent.first(where: { $0.target == target && $0.components == components }) {
+            return hit.scan
+        }
+        let scan = try VolumeScan.read(root: target.root, components: components, progress: progress)
+        try Task.checkCancellation()
+        if scan.entries.count <= 2000 && scan.fileTypes.count <= 1000 {
+            recent.insert(Snapshot(target: target, components: components, time: .now, scan: scan), at: 0)
+            recent = Array(recent.prefix(4))
+        }
+        return scan
+    }
+}
+
 struct VolumeScan: Sendable {
     struct Entry: Identifiable, Sendable {
         let path: String
@@ -405,12 +436,16 @@ struct VolumeScan: Sendable {
     var entries: [Entry] = []
     var largest: [Entry] = []
     var fileTypes: [String: UInt64] = [:]
+    private var visited = 0
+    private var lastUpdate = ContinuousClock.now
     var skipped = 0
     var bytes: UInt64 = 0
     var free: UInt64?
 
     // Keep traversal relative to open directories. Never follow links or descend into other volumes.
-    static func read(root: String, components: [String]) throws -> Self {
+    static func read(root: String, components: [String],
+                     progress: @Sendable (Int, UInt64) -> Void = { _, _ in }) throws -> Self {
+        try Task.checkCancellation()
         var fd = open(root, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
         guard fd >= 0 else { throw POSIXError(.EACCES) }
         defer { close(fd) }
@@ -432,12 +467,14 @@ struct VolumeScan: Sendable {
         if fstatfs(fd, &fs) == 0 {
             result.free = UInt64(fs.f_bavail) * UInt64(fs.f_bsize)
         }
-        result.bytes = try result.walk(fd, device: device, path: path, depth: 0)
+        _ = try result.walk(fd, device: device, path: path, depth: 0, progress: progress)
+        try Task.checkCancellation()
         result.entries.sort { $0.bytes > $1.bytes }
         return result
     }
 
-    private mutating func walk(_ fd: Int32, device: dev_t, path: String, depth: Int) throws -> UInt64 {
+    private mutating func walk(_ fd: Int32, device: dev_t, path: String, depth: Int,
+                               progress: @Sendable (Int, UInt64) -> Void) throws -> UInt64 {
         try Task.checkCancellation()
         let copy = dup(fd)
         guard copy >= 0 else { throw POSIXError(.EMFILE) }
@@ -456,6 +493,11 @@ struct VolumeScan: Sendable {
             }
             guard let name else { skipped += 1; continue }
             if name == "." || name == ".." { continue }
+            visited += 1
+            if visited.isMultiple(of: 256), lastUpdate.duration(to: .now) >= .milliseconds(250) {
+                lastUpdate = .now
+                progress(visited, bytes)
+            }
             var meta = stat()
             guard fstatat(fd, name, &meta, AT_SYMLINK_NOFOLLOW) == 0 else { skipped += 1; continue }
             guard meta.st_dev == device else { continue }
@@ -469,10 +511,16 @@ struct VolumeScan: Sendable {
                 var actual = stat()
                 guard fstat(child, &actual) == 0, actual.st_dev == device,
                       actual.st_ino == meta.st_ino else { skipped += 1; continue }
-                size = try walk(child, device: device, path: (path as NSString).appendingPathComponent(name), depth: depth + 1)
+                size = try walk(child, device: device, path: (path as NSString).appendingPathComponent(name), depth: depth + 1, progress: progress)
             } else if (meta.st_mode & S_IFMT) == S_IFREG {
                 size = UInt64(max(0, meta.st_blocks)) * 512
-                let ext = (name as NSString).pathExtension.lowercased()
+                bytes += size
+                let ext: String
+                if let dot = name.lastIndex(of: "."), dot != name.startIndex {
+                    ext = name[name.index(after: dot)...].lowercased()
+                } else {
+                    ext = ""
+                }
                 fileTypes[ext.count <= 12 ? ext : "", default: 0] += size
             } else {
                 continue
