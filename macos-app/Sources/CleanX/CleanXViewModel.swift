@@ -596,6 +596,11 @@ final class CleanXViewModel {
             hiddenFileCount: nil, rootKind: "directory")
     }
 
+    func openUsageEntry(_ entry: UsageEntry) {
+        if entry.directory == true { selectDetail(entry.path) }
+        else { DisplayPath.reveal(entry.path) }
+    }
+
     func selectDetail(_ path: String?) {
         // SwiftUI does not restart .task(id:) when an already open category is clicked.
         if let path, path == detailPath, usageDetailLoading || usagePath != nil { return }

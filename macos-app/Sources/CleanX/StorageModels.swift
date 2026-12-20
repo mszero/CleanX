@@ -629,8 +629,12 @@ struct VolumeScan: Sendable {
 extension VolumeScan {
     func detail(path: String) -> UsageReport {
         let rows = entries.prefix(400).map(\.usageEntry)
+        var notes = skipped == 0 ? [] : [L("部分条目无法读取，统计不完整。")]
+        if entries.count > rows.count {
+            notes.append(L("共 %ld 项，仅列出前 %ld 项（含隐藏项）。", entries.count, rows.count))
+        }
         return UsageReport(sessionId: "", scannedAt: "", totalBytes: bytes, categories: [],
-            largestFiles: [], notes: skipped == 0 ? [] : [L("部分条目无法读取，统计不完整。")],
+            largestFiles: [], notes: notes,
             entries: rows, path: path, mountPoint: nil, fileCount: files,
             dirCount: directories, hiddenFileCount: hidden, rootKind: "directory")
     }

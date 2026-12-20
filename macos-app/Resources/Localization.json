@@ -235,6 +235,10 @@
     "en": "%@ total",
     "zh-Hans": "共 %@"
   },
+  "共 %ld 项，仅列出前 %ld 项（含隐藏项）。": {
+    "en": "%ld entries. Showing the first %ld including hidden items.",
+    "zh-Hans": "共 %ld 项，仅列出前 %ld 项（含隐藏项）。"
+  },
   "共 \\(monitor.totalLabel)": {
     "en": "\\(monitor.totalLabel) total",
     "zh-Hans": "共 \\(monitor.totalLabel)"

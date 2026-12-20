@@ -15,6 +15,12 @@ struct StorageView: View {
     }
 
     var body: some View {
+        ScrollViewReader { proxy in
+            content(proxy)
+        }
+    }
+
+    private func content(_ proxy: ScrollViewProxy) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 FrameHeader(
@@ -48,8 +54,10 @@ struct StorageView: View {
                     } else {
                         CategoryUsageSection(analyze: { analysis = UUID() }, overview: overview)
                             .task(id: analysis) { await model.loadUsage(request: analysis) }
-                        UsageDetailSection()
-                        UsageRankSection()
+                        UsageDetailSection().id("usage-detail")
+                        UsageRankSection {
+                            proxy.scrollTo("usage-detail", anchor: .top)
+                        }
                     }
                     ContainerSection(overview: overview)
                 } else {
@@ -499,6 +507,7 @@ struct UsageCategoryRow: View {
 }
 
 struct UsageRankSection: View {
+    let showDetail: () -> Void
     @Environment(CleanXViewModel.self) private var model
 
     var body: some View {
@@ -522,15 +531,24 @@ struct UsageRankSection: View {
                                 .font(.system(size: 9.5, weight: .semibold, design: .rounded))
                                 .foregroundStyle(.tertiary)
                                 .frame(width: 16, alignment: .trailing)
-                            Text(entry.name)
-                                .font(.system(size: 11, weight: .medium))
-                                .lineLimit(1)
-                            Text(DisplayPath.short(entry.path))
-                                .font(.system(size: 9.5, design: .monospaced))
-                                .foregroundStyle(.tertiary)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                            Spacer()
+                            Button {
+                                model.openUsageEntry(entry)
+                                if entry.directory == true { showDetail() }
+                            } label: {
+                                HStack(spacing: 10) {
+                                    Text(entry.name)
+                                        .font(.system(size: 11, weight: .medium))
+                                        .lineLimit(1)
+                                    Text(DisplayPath.short(entry.path))
+                                        .font(.system(size: 9.5, design: .monospaced))
+                                        .foregroundStyle(.tertiary)
+                                        .lineLimit(1)
+                                        .truncationMode(.middle)
+                                    Spacer()
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .cleanXButtonStyle()
                             Button {
                                 DisplayPath.reveal(entry.path)
                             } label: {
@@ -678,10 +696,12 @@ struct UsageDetailSection: View {
             .foregroundStyle(.secondary)
             .padding(.horizontal, 6)
             .padding(.vertical, 4)
-            ForEach(entries.prefix(60)) { entry in
-                UsagePathRow(entry: entry)
-                if entry.id != entries.prefix(60).last?.id {
-                    Divider().padding(.leading, 28)
+            LazyVStack(spacing: 0) {
+                ForEach(entries) { entry in
+                    UsagePathRow(entry: entry)
+                    if entry.id != entries.last?.id {
+                        Divider().padding(.leading, 28)
+                    }
                 }
             }
             if entries.isEmpty {
@@ -706,8 +726,7 @@ struct UsagePathRow: View {
     var body: some View {
         HStack(spacing: 7) {
             Button {
-                if isDirectory { model.selectDetail(entry.path) }
-                else { DisplayPath.reveal(entry.path) }
+                model.openUsageEntry(entry)
             } label: {
                 HStack(spacing: 7) {
                     Image(systemName: isDirectory ? "folder.fill" : "doc.fill")
