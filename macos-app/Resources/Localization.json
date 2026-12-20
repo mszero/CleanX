@@ -547,6 +547,10 @@
     "en": "Uninstalled \\(app.name), reclaimed \\(report.reclaimedLabel)",
     "zh-Hans": "已卸载 \\(app.name)，释放 \\(report.reclaimedLabel)"
   },
+  "已发现 %ld 项": {
+    "en": "%ld items found",
+    "zh-Hans": "已发现 %ld 项"
+  },
   "已合并": {
     "en": "Merged",
     "zh-Hans": "已合并"
@@ -1003,9 +1007,25 @@
     "en": "Scanning applications",
     "zh-Hans": "正在扫描应用"
   },
+  "正在扫描开发缓存与 AI 残留…": {
+    "en": "Scanning developer caches and AI data…",
+    "zh-Hans": "正在扫描开发缓存与 AI 残留…"
+  },
   "正在扫描磁盘": {
     "en": "Scanning disk",
     "zh-Hans": "正在扫描磁盘"
+  },
+  "正在扫描项目目录…": {
+    "en": "Scanning project folders…",
+    "zh-Hans": "正在扫描项目目录…"
+  },
+  "正在显示上次结果": {
+    "en": "Showing previous results",
+    "zh-Hans": "正在显示上次结果"
+  },
+  "正在核对扫描结果…": {
+    "en": "Checking scan results…",
+    "zh-Hans": "正在核对扫描结果…"
   },
   "正在移至废纸篓…": {
     "en": "Moving to Trash…",

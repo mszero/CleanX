@@ -86,13 +86,8 @@ struct MenuBarPanel: View {
                 Label(L("打开 CleanX"), systemImage: "macwindow")
             }
             .cleanXButtonStyle(MenuRowStyle())
-            Button {
-                Task { await model.scanNow() }
-            } label: {
-                TimedButtonLabel(L("快速扫描"), systemImage: "wand.and.stars", time: model.smartTime)
-            }
-            .cleanXButtonStyle(MenuRowStyle(prominent: true))
-            .disabled(!model.canStartScan)
+            ScanButton(compact: true)
+                .cleanXButtonStyle(MenuRowStyle(prominent: true))
             Divider()
             Button {
                 NSApplication.shared.terminate(nil)

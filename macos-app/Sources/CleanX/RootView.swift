@@ -90,7 +90,10 @@ struct DetailContent: View {
                     IntegrationsView()
                 }
             }
+            .id(model.route)
+            .transition(.opacity)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .smoothChange(model.route)
             StatusBar()
         }
     }
@@ -100,7 +103,14 @@ struct ProjectsContainer: View {
     @Environment(CleanXViewModel.self) private var model
 
     var body: some View {
-        if model.report == nil && !model.isScanning {
+        if model.report == nil && (model.isPreparing || model.isScanning) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    ScanActivity()
+                    SkeletonView(rows: 4)
+                }.padding(22)
+            }
+        } else if model.report == nil {
             ScrollView {
                 PlaceholderCard(
                     symbol: "dot.radiowaves.left.and.right",
@@ -129,16 +139,9 @@ struct TopBar: View {
                     Button(L("取消扫描")) { model.cancelScan() }
                         .cleanXButtonStyle(GhostButtonStyle(tint: Theme.accent))
                 }
-                Button {
-                    Task { await model.scanNow() }
-                } label: {
-                    TimedButtonLabel(L("智能扫描"), systemImage: "wand.and.stars", time: model.smartTime)
-                        .font(.system(size: 12.5, weight: .semibold))
-                        .frame(minWidth: 92)
-                }
-                .cleanXButtonStyle(PrimaryButtonStyle(tint: Theme.accent))
-                .keyboardShortcut("r", modifiers: .command)
-                .disabled(!model.canStartScan)
+                ScanButton()
+                    .cleanXButtonStyle(PrimaryButtonStyle(tint: Theme.accent))
+                    .keyboardShortcut("r", modifiers: .command)
             }
             .padding(.horizontal, 22)
             .frame(height: 54)
@@ -320,6 +323,7 @@ struct DiskGauge: View {
                 Text((total > 0 ? ByteFormat.string(free) : "—") + L(" 可用"))
                     .font(.system(size: 12, weight: .medium, design: .rounded))
                     .foregroundStyle(low ? Theme.warn : .primary)
+                    .animatedMetric(free)
             }
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {
@@ -327,6 +331,7 @@ struct DiskGauge: View {
                     Capsule()
                         .fill(low ? Theme.warn.gradient : Theme.accent.gradient)
                         .frame(width: proxy.size.width * usedFraction)
+                        .smoothChange(usedFraction, duration: 0.25)
                 }
             }
             .frame(height: 6)
@@ -576,15 +581,15 @@ struct StartupSection: View {
                     .disabled(model.startupLoading)
                 }
                 let startupItems = model.filteredStartupItems
-                if model.startupLoading {
-                    ProgressView(L("读取中…")).controlSize(.small)
+                if model.startupLoading && model.startupReport == nil {
+                    SkeletonView(rows: 2)
                 } else if startupItems.isEmpty {
                     Text(L("暂无匹配项。"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(startupItems) { item in
-                        StartupRow(item: item)
+                        StartupRow(item: item).disabled(model.startupLoading)
                         if item.id != startupItems.last?.id {
                             Divider().padding(.leading, 32)
                         }

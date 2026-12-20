@@ -22,14 +22,21 @@ struct OverviewView: View {
                     }
                 }
 
-                metrics(totals: totals, count: grouped.values.reduce(0) { $0 + $1.count }, total: total)
+                let initial = model.report == nil && (model.isPreparing || model.isScanning)
+                let preview = initial ? model.scanProgress : nil
+                let amounts = preview?.totals ?? totals
+                metrics(totals: amounts, count: preview?.count ?? grouped.values.reduce(0) { $0 + $1.count },
+                        total: preview == nil ? total : amounts.values.reduce(0, +))
+                if model.isPreparing || model.isScanning { ScanActivity() }
 
                 if model.report == nil {
-                    PlaceholderCard(
-                        symbol: "externaldrive.badge.questionmark",
-                        title: model.isScanning ? L("正在扫描磁盘") : L("还没有扫描结果"),
-                        message: L("点击右上角「扫描」或按 ⌘R，找出可以安全回收的空间。")
-                    )
+                    LoadableContent(loading: initial, rows: 6) {
+                        PlaceholderCard(
+                            symbol: "externaldrive.badge.questionmark",
+                            title: L("还没有扫描结果"),
+                            message: L("点击右上角「扫描」或按 ⌘R，找出可以安全回收的空间。")
+                        )
+                    }
                 } else if model.items.isEmpty {
                     VStack(alignment: .leading, spacing: 18) {
                         PlaceholderCard(
@@ -59,20 +66,23 @@ struct OverviewView: View {
                 }
             }
             .padding(22)
+            .smoothChange(model.report?.sessionId)
         }
     }
 
     private func metrics(totals: [ItemCategory: UInt64], count: Int, total: UInt64) -> some View {
         let selected = model.selectedItems
+        let complete = model.report != nil
+        let known = complete || model.scanProgress?.count ?? 0 > 0
         return HStack(spacing: 10) {
-            MetricCard(label: L("扫描项目合计"), value: ByteFormat.string(total),
-                detail: L("%ld 项", count), symbol: "externaldrive.fill", tint: Theme.accent)
+            MetricCard(label: L("扫描项目合计"), value: known ? ByteFormat.string(total) : "—",
+                detail: known ? L("%ld 项", count) : nil, symbol: "externaldrive.fill", tint: Theme.accent)
             ForEach(ItemCategory.allCases) { category in
-                MetricCard(label: category.title, value: ByteFormat.string(totals[category] ?? 0),
+                MetricCard(label: category.title, value: complete || totals[category, default: 0] > 0 ? ByteFormat.string(totals[category] ?? 0) : "—",
                     detail: nil, symbol: category.symbol, tint: category.tint)
             }
-            MetricCard(label: L("已勾选"), value: ByteFormat.string(selected.byteTotal),
-                detail: L("%ld 项", selected.count), symbol: "checkmark.circle.fill", tint: Theme.safe)
+            MetricCard(label: L("已勾选"), value: complete ? ByteFormat.string(selected.byteTotal) : "—",
+                detail: complete ? L("%ld 项", selected.count) : nil, symbol: "checkmark.circle.fill", tint: Theme.safe)
         }
     }
 }
@@ -102,6 +112,34 @@ struct SearchField: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+}
+
+struct ScanActivity: View {
+    @Environment(CleanXViewModel.self) private var model
+    private var title: String {
+        if model.isPreparing { return L("准备中…") }
+        switch model.scanProgress?.phase {
+        case .global: return L("正在扫描开发缓存与 AI 残留…")
+        case .projects: return L("正在扫描项目目录…")
+        case .finalizing: return L("正在核对扫描结果…")
+        case nil: return L("正在扫描…")
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 9) {
+            ProgressView().controlSize(.small)
+            Text(title)
+            if let progress = model.scanProgress, progress.count > 0 {
+                Text(L("已发现 %ld 项", progress.count)).animatedMetric(progress.count)
+            }
+            Spacer()
+            if model.report != nil { Text(L("正在显示上次结果")) }
+        }
+        .font(.callout)
+        .foregroundStyle(.secondary)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -165,6 +203,7 @@ struct CategorySection: View {
                         Capsule()
                             .fill(category.tint.gradient)
                             .frame(width: max(4, proxy.size.width * share))
+                            .smoothChange(share, duration: 0.25)
                     }
                 }
                 .frame(height: 4)
@@ -233,13 +272,14 @@ private struct AIResidueFolder: View {
     let depth: Int
     private var items: [CleanableItem] { folder.items }
     private var path: String { folder.path }
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var expanded = false
 
     var body: some View {
         let selected = items.lazy.filter(model.isSelected).count
         HStack {
             Button {
-                expanded.toggle()
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) { expanded.toggle() }
             } label: {
                 HStack(spacing: 9) {
                     Image(systemName: expanded ? "chevron.down" : "chevron.right")
@@ -251,7 +291,7 @@ private struct AIResidueFolder: View {
                     Spacer()
                     Text("\(selected)/\(items.count)")
                         .foregroundStyle(.secondary).help(L("已选数量"))
-                    Text(ByteFormat.string(items.reduce(0) { $0 + $1.sizeBytes }))
+                    Text(ByteFormat.string(items.byteTotal))
                         .fontWeight(.semibold)
                 }
                 .monospacedDigit()
@@ -464,6 +504,7 @@ struct PlaceholderCard: View {
 
 struct ScanDiffCard: View {
     let diff: ScanDiff
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var expanded = true
 
     private var totalTone: Color {
@@ -473,7 +514,7 @@ struct ScanDiffCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Button {
-                withAnimation(.easeInOut(duration: 0.18)) { expanded.toggle() }
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) { expanded.toggle() }
             } label: {
                 HStack(spacing: 8) {
                     Image(systemName: expanded ? "chevron.down" : "chevron.right")

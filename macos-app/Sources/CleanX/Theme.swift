@@ -98,8 +98,7 @@ struct MetricCard: View {
                 .font(.system(size: 24, weight: .semibold, design: .rounded))
                 .lineLimit(1)
                 .minimumScaleFactor(0.65)
-                .monospacedDigit()
-                .contentTransition(.numericText())
+                .animatedMetric(value)
             Text(label)
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -375,11 +374,13 @@ struct TimedButtonLabel: View {
     let title: String
     let symbol: String
     let time: ScanTime?
+    let runningTitle: String?
 
-    init(_ title: String, systemImage: String, time: ScanTime?) {
+    init(_ title: String, systemImage: String, time: ScanTime?, runningTitle: String? = nil) {
         self.title = title
         self.symbol = systemImage
         self.time = time
+        self.runningTitle = runningTitle
     }
 
     var body: some View {
@@ -391,14 +392,14 @@ struct TimedButtonLabel: View {
             case .cached: Image(systemName: "clock.arrow.circlepath").accessibilityLabel(L("已读取缓存"))
             default: Image(systemName: symbol)
             }
-            Text(title)
+            Text(time?.state == .running ? (runningTitle ?? title) : title)
             if let time {
                 if time.state == .running {
                     TimelineView(.periodic(from: .now, by: 0.1)) { _ in
-                        Text(time.label).monospacedDigit()
+                        Text(time.label).monospacedDigit().frame(minWidth: 46, alignment: .leading)
                     }
                 } else {
-                    Text(time.label).monospacedDigit()
+                    Text(time.label).monospacedDigit().frame(minWidth: 46, alignment: .leading)
                 }
             }
         }
@@ -442,5 +443,111 @@ struct SingleTrashButton: View {
                       Task { await item.move() }
                   })
         }
+    }
+}
+
+/// Animate only local presentation changes. Respect the system motion preference.
+private struct CleanXMotion<Value: Equatable>: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let value: Value
+    let duration: Double
+
+    func body(content: Content) -> some View {
+        content.animation(reduceMotion ? nil : .easeInOut(duration: duration), value: value)
+    }
+}
+
+extension View {
+    func smoothChange<Value: Equatable>(_ value: Value, duration: Double = 0.15) -> some View {
+        modifier(CleanXMotion(value: value, duration: duration))
+    }
+
+    func animatedMetric<Value: Equatable>(_ value: Value) -> some View {
+        monospacedDigit().contentTransition(.numericText()).smoothChange(value, duration: 0.25)
+    }
+}
+
+struct SkeletonView: View {
+    let rows: Int
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var visible = false
+
+    var body: some View {
+        Group {
+            if visible {
+                if reduceMotion {
+                    placeholders
+                } else {
+                    placeholders.phaseAnimator([false, true]) { view, pulse in
+                        view.opacity(pulse ? 1 : 0.48)
+                    } animation: { _ in .easeInOut(duration: 0.9) }
+                }
+            } else {
+                Color.clear.frame(height: CGFloat(rows * 52 + 32))
+            }
+        }
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
+        .task {
+            do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
+            visible = true
+        }
+        .smoothChange(visible)
+    }
+
+    private var placeholders: some View {
+        Surface {
+            VStack(spacing: 0) {
+                ForEach(0..<rows, id: \.self) { index in
+                    HStack(spacing: 12) {
+                        RoundedRectangle(cornerRadius: 6).frame(width: 22, height: 22)
+                        VStack(alignment: .leading, spacing: 7) {
+                            Capsule().frame(width: [202, 148, 236, 172][index % 4], height: 10)
+                            Capsule().frame(width: [262, 205, 180, 235][index % 4], height: 7).opacity(0.6)
+                        }
+                        Spacer()
+                        Capsule().frame(width: 70, height: 10)
+                    }
+                    .frame(height: 52)
+                }
+            }
+            .foregroundStyle(Color.primary.opacity(0.115))
+        }
+    }
+}
+
+struct LoadableContent<Content: View>: View {
+    let loading: Bool
+    var rows = 4
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        Group {
+            if loading {
+                SkeletonView(rows: rows)
+            } else {
+                content()
+            }
+        }
+        .transition(.opacity)
+        .smoothChange(loading)
+    }
+}
+
+struct ScanButton: View {
+    @Environment(CleanXViewModel.self) private var model
+    var compact = false
+
+    var body: some View {
+        Button {
+            Task { await model.scanNow() }
+        } label: {
+            TimedButtonLabel(compact ? L("快速扫描") : L("智能扫描"),
+                             systemImage: "wand.and.stars", time: model.smartTime,
+                             runningTitle: L("扫描中"))
+                .font(.system(size: 12.5, weight: .semibold))
+                .frame(minWidth: compact ? nil : 126)
+        }
+        .disabled(!model.canStartScan)
     }
 }
