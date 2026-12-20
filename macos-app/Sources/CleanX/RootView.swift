@@ -141,7 +141,9 @@ struct TopBar: View {
                 Text(model.route.title)
                     .font(.system(size: 16, weight: .semibold))
                 Spacer()
-                ScanScopePicker().disabled(model.isScanning || model.isCleaning)
+                if model.engineReady != nil {
+                    ScanScopePicker().disabled(model.isScanning || model.isCleaning)
+                }
                 if model.canCancelScan {
                     Button(L("取消扫描")) { model.cancelScan() }
                         .cleanXButtonStyle(GhostButtonStyle(tint: Theme.accent))
@@ -237,7 +239,7 @@ struct Sidebar: View {
 
             VStack(spacing: 2) {
                 ForEach(AppRoute.allCases) { route in
-                    SidebarRow(route: route, selected: model.route == route) {
+                    SidebarRow(route: route, selected: model.route == route, ready: model.engineReady != nil) {
                         model.route = route
                     }
                 }
@@ -245,12 +247,14 @@ struct Sidebar: View {
             .padding(.horizontal, 10)
 
             Spacer(minLength: 12)
-            DiskGauge(free: monitor.freeBytes, total: monitor.totalBytes)
-                .padding(.horizontal, 12)
-                .padding(.bottom, 10)
-            engineFooter
-                .padding(.horizontal, 12)
-                .padding(.bottom, 14)
+            if model.engineReady != nil {
+                DiskGauge(free: monitor.freeBytes, total: monitor.totalBytes)
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 10)
+                engineFooter
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 14)
+            }
         }
         .background(Color(nsColor: .underPageBackgroundColor).opacity(0.55))
     }
@@ -279,16 +283,22 @@ struct Sidebar: View {
 struct SidebarRow: View {
     let route: AppRoute
     let selected: Bool
+    let ready: Bool
     let action: () -> Void
     @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 9) {
-                Image(systemName: route.symbol)
-                    .font(.system(size: 12, weight: .semibold))
-                    .frame(width: 18, height: 18)
-                    .foregroundStyle(selected ? Theme.accent : .secondary)
+                Group {
+                    if ready {
+                        Image(systemName: route.symbol)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(selected ? Theme.accent : .secondary)
+                    } else {
+                        Color.clear
+                    }
+                }.frame(width: 18, height: 18)
                 Text(route.title)
                     .font(.system(size: 12.5, weight: selected ? .semibold : .regular))
                     .foregroundStyle(selected ? Color.primary : .secondary)
