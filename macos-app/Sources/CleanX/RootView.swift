@@ -306,7 +306,7 @@ struct DiskGauge: View {
                 }
             }
             .frame(height: 6)
-            Text(total > 0 ? L("已使用 %ld%% · 共 %@", Int(usedFraction * 100), ByteFormat.string(total)) : "—")
+            Text(total > 0 ? L("已使用 %ld%% · 共 %@", 100 - Int((Double(free) / Double(total) * 100).rounded()), ByteFormat.string(total)) : "—")
                 .font(.system(size: 12, weight: .medium, design: .rounded))
                 .foregroundStyle(.secondary)
         }

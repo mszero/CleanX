@@ -105,7 +105,7 @@ struct DiskOverviewCard: View {
                             .font(.system(size: 24, weight: .bold, design: .rounded))
                             .monospacedDigit()
                             .foregroundStyle(freeFraction < 0.1 ? Theme.warn : Theme.safe)
-                        Text(L("可用 (\(Int(freeFraction * 100))%)"))
+                        Text(L("可用 (\(Int((freeFraction * 100).rounded()))%)"))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
