@@ -398,8 +398,7 @@ extension StorageOverview {
     }
 }
 
-// One worker per storage page. The synchronous traversal inherits the calling
-// task's cancellation, including while a later request waits for the worker.
+// Page-local snapshots. Child tasks inherit cancellation from the active view.
 actor VolumeReader {
     private struct Snapshot {
         let target: StorageTarget
@@ -420,14 +419,14 @@ actor VolumeReader {
     }
 
     func read(target: StorageTarget, components: [String], force: Bool,
-              progress: @Sendable (Int, UInt64) -> Void) throws -> VolumeScan {
+              progress: @escaping @Sendable (Int, UInt64) -> Void) async throws -> VolumeScan {
         try Task.checkCancellation()
         if force {
             recent.removeAll { $0.target.id == target.id }
         } else if let hit = cached(target: target, components: components) {
             return hit
         }
-        let scan = try VolumeScan.read(root: target.root, components: components, progress: progress)
+        let scan = try await VolumeScan.readParallel(root: target.root, components: components, progress: progress)
         try Task.checkCancellation()
         if scan.entries.count <= 2000 && scan.fileTypes.count <= 1000 {
             recent.insert(Snapshot(target: target, components: components, time: .now, scan: scan), at: 0)
@@ -458,6 +457,35 @@ struct StorageIdentity: Codable, Hashable, Sendable {
     }
 }
 
+// Only periodic snapshots and completed directories take this lock.
+private final class ScanUpdates: @unchecked Sendable {
+    private let lock = NSLock()
+    private var slots: [(Int, UInt64)]
+    private var visited: Int
+    private var bytes: UInt64
+    private var last = ContinuousClock.now
+    private let report: @Sendable (Int, UInt64) -> Void
+
+    init(workers: Int, visited: Int, bytes: UInt64, report: @escaping @Sendable (Int, UInt64) -> Void) {
+        slots = Array(repeating: (0, 0), count: workers)
+        self.visited = visited
+        self.bytes = bytes
+        self.report = report
+    }
+
+    func record(_ worker: Int, _ entries: Int, _ size: UInt64, done: Bool = false) {
+        lock.withLock {
+            visited += entries - slots[worker].0
+            bytes += size - slots[worker].1
+            slots[worker] = done ? (0, 0) : (entries, size)
+            if last.duration(to: .now) >= .milliseconds(250) {
+                last = .now
+                report(visited, bytes)
+            }
+        }
+    }
+}
+
 struct VolumeScan: Sendable {
     struct Entry: Identifiable, Sendable {
         let path: String
@@ -483,8 +511,8 @@ struct VolumeScan: Sendable {
     // Keep traversal relative to open directories. Never follow links or descend into other volumes.
     enum Mode { case full, summary, preview }
 
-    static func read(root: String, components: [String], mode: Mode = .full,
-                     progress: @Sendable (Int, UInt64) -> Void = { _, _ in }) throws -> Self {
+    private static func withRoot<T>(root: String, components: [String],
+                                    body: (Int32, dev_t, String) throws -> T) throws -> T {
         try Task.checkCancellation()
         var fd = open(root, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
         guard fd >= 0 else { throw POSIXError(.EACCES) }
@@ -502,18 +530,119 @@ struct VolumeScan: Sendable {
             guard fstat(fd, &info) == 0, info.st_dev == device else { throw POSIXError(.EXDEV) }
             path = (path as NSString).appendingPathComponent(name)
         }
+        return try body(fd, device, path)
+    }
+
+    static func read(root: String, components: [String], mode: Mode = .full,
+                     progress: @Sendable (Int, UInt64) -> Void = { _, _ in }) throws -> Self {
+        try withRoot(root: root, components: components) { fd, device, path in
+            try enumerate(fd, device: device, path: path, mode: mode, progress: progress)
+        }
+    }
+
+    private static func enumerate(_ fd: Int32, device: dev_t, path: String, mode: Mode,
+                                  shallow: Bool = false, progress: @Sendable (Int, UInt64) -> Void) throws -> Self {
         var result = Self()
         var fs = statfs()
         if fstatfs(fd, &fs) == 0 {
             result.free = UInt64(fs.f_bavail) * UInt64(fs.f_bsize)
         }
-        _ = try result.walk(fd, device: device, path: path, depth: 0, mode: mode, progress: progress)
+        _ = try result.walk(fd, device: device, path: path, depth: 0, mode: mode, shallow: shallow, progress: progress)
         try Task.checkCancellation()
+        if !shallow { result.entries.sort { $0.bytes > $1.bytes } }
+        return result
+    }
+
+    // The parent stays pinned until all workers have exited. Each child
+    // rechecks the enumerated inode/device before reading any descendants.
+    static func readParallel(root: String, components: [String], mode: Mode = .full, workers: Int = 5,
+                             progress: @escaping @Sendable (Int, UInt64) -> Void = { _, _ in }) async throws -> Self {
+        guard mode != .preview, workers > 1 else {
+            return try read(root: root, components: components, mode: mode, progress: progress)
+        }
+        let (parent, device, initial) = try withRoot(root: root, components: components) { fd, device, path in
+            let initial = try enumerate(fd, device: device, path: path, mode: mode, shallow: true, progress: progress)
+            let held = fcntl(fd, F_DUPFD_CLOEXEC, 0)
+            guard held >= 0 else { throw POSIXError(.EMFILE) }
+            return (held, device, initial)
+        }
+        defer { close(parent) }
+        var result = initial
+        let directories = initial.entries.indices.filter { initial.entries[$0].directory }
+        let count = min(workers, directories.count)
+        // Equal-sized files keep the serial walk's order even when earlier
+        // folders take longer. Each subtree contributes at most 30 candidates.
+        var ranked: [(index: Int, entry: Entry)] = []
+        if !initial.largest.isEmpty {
+            let paths = Set(initial.largest.map(\.path))
+            for (index, entry) in initial.entries.enumerated() where paths.contains(entry.path) {
+                ranked.append((index, entry))
+            }
+            ranked.sort { $0.entry.bytes > $1.entry.bytes }
+        }
+        let updates = ScanUpdates(workers: count, visited: initial.visited, bytes: initial.bytes, report: progress)
+        try await withThrowingTaskGroup(of: (Int, Int, Self).self) { group in
+            var next = 0
+            func enqueue(_ worker: Int) {
+                let index = directories[next]
+                next += 1
+                let entry = initial.entries[index]
+                group.addTask {
+                    try Task.checkCancellation()
+                    var part = Self()
+                    guard let child = verifiedChild(parent, name: entry.name, device: device, inode: entry.identity?.inode) else {
+                        part.skipped = 1
+                        return (worker, index, part)
+                    }
+                    defer { close(child) }
+                    _ = try part.walk(child, device: device, path: entry.path, depth: 1, mode: mode) {
+                        updates.record(worker, $0, $1)
+                    }
+                    return (worker, index, part)
+                }
+            }
+            for worker in 0..<count { enqueue(worker) }
+            while let (worker, index, part) = try await group.next() {
+                try Task.checkCancellation()
+                updates.record(worker, part.visited, part.bytes, done: true)
+                if next < directories.count { enqueue(worker) }
+                let entry = initial.entries[index]
+                result.entries[index] = Entry(path: entry.path, directory: true, identity: entry.identity, bytes: part.bytes)
+                result.bytes += part.bytes
+                result.visited += part.visited
+                result.files += part.files
+                result.directories += part.directories
+                result.hidden += part.hidden
+                result.skipped += part.skipped
+                result.fileTypes.merge(part.fileTypes, uniquingKeysWith: +)
+                if !part.largest.isEmpty {
+                    ranked.append(contentsOf: part.largest.map { (index, $0) })
+                    ranked.sort {
+                        if $0.entry.bytes == $1.entry.bytes { return $0.index < $1.index }
+                        return $0.entry.bytes > $1.entry.bytes
+                    }
+                    if ranked.count > 30 { ranked.removeLast(ranked.count - 30) }
+                }
+            }
+        }
+        try Task.checkCancellation()
+        result.largest = ranked.map(\.entry)
         result.entries.sort { $0.bytes > $1.bytes }
         return result
     }
 
-    private mutating func walk(_ fd: Int32, device: dev_t, path: String, depth: Int, mode: Mode,
+    private static func verifiedChild(_ fd: Int32, name: String, device: dev_t, inode: UInt64?) -> Int32? {
+        let child = openat(fd, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard child >= 0 else { return nil }
+        var actual = stat()
+        guard fstat(child, &actual) == 0, actual.st_dev == device, actual.st_ino == inode else {
+            close(child)
+            return nil
+        }
+        return child
+    }
+
+    private mutating func walk(_ fd: Int32, device: dev_t, path: String, depth: Int, mode: Mode, shallow: Bool = false,
                                progress: @Sendable (Int, UInt64) -> Void) throws -> UInt64 {
         try Task.checkCancellation()
         let copy = dup(fd)
@@ -578,17 +707,14 @@ struct VolumeScan: Sendable {
             let size: UInt64
             if directory {
                 directories += 1
-                if mode == .preview {
+                if mode == .preview || shallow {
                     entries.append(Entry(path: (path as NSString).appendingPathComponent(name), directory: true, identity: StorageIdentity(meta), bytes: 0))
                     continue
                 }
                 guard depth < 256 else { skipped += 1; continue }
-                let child = openat(fd, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-                guard child >= 0 else { skipped += 1; continue }
+                guard let child = Self.verifiedChild(fd, name: name, device: device, inode: meta.st_ino)
+                else { skipped += 1; continue }
                 defer { close(child) }
-                var actual = stat()
-                guard fstat(child, &actual) == 0, actual.st_dev == device,
-                      actual.st_ino == meta.st_ino else { skipped += 1; continue }
                 size = try walk(child, device: device, path: (path as NSString).appendingPathComponent(name), depth: depth + 1, mode: mode, progress: progress)
             } else if (meta.st_mode & S_IFMT) == S_IFREG {
                 size = UInt64(max(0, meta.st_blocks)) * 512
@@ -671,13 +797,13 @@ actor StorageAnalyzer {
         throw POSIXError(.EACCES)
     }
 
-    func detail(_ path: String, preview: Bool) throws -> UsageReport {
+    func detail(_ path: String, preview: Bool) async throws -> UsageReport {
         try Task.checkCancellation()
         if let finished, finished.duration(to: .now) < .seconds(15), let cached = details[path] {
             return cached
         }
         let (root, parts) = try location(path)
-        return try VolumeScan.read(root: root, components: parts, mode: preview ? .preview : .summary).detail(path: path)
+        return try await VolumeScan.readParallel(root: root, components: parts, mode: preview ? .preview : .summary).detail(path: path)
     }
 
     func analyze(update: @MainActor (UsageReport) -> Void) async throws {
@@ -696,7 +822,13 @@ actor StorageAnalyzer {
             func enqueue(_ path: String) throws {
                 let (root, parts) = try location(path)
                 group.addTask(priority: .utility) {
-                    do { return (path, try VolumeScan.read(root: root, components: parts, mode: .summary)) }
+                    do {
+                        // At most three roots are in flight. Share a bounded
+                        // budget across the two usually dominant trees.
+                        let workers = path == library || path == roots[0] ? 3 : 1
+                        return (path, try await VolumeScan.readParallel(
+                            root: root, components: parts, mode: .summary, workers: workers))
+                    }
                     catch is CancellationError { throw CancellationError() }
                     catch { return (path, nil) }
                 }
@@ -775,7 +907,7 @@ struct StorageTrash: Identifiable, Sendable {
 
     func read(preview: Bool) async throws -> VolumeScan {
         do {
-            return try VolumeScan.read(root: root, components: parts, mode: preview ? .preview : .summary)
+            return try await VolumeScan.readParallel(root: root, components: parts, mode: preview ? .preview : .summary)
         } catch let error as POSIXError where error.code == .ENOENT {
             return VolumeScan()
         }
