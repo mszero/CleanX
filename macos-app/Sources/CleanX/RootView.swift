@@ -403,7 +403,7 @@ struct StatusBar: View {
                     .lineLimit(1)
             }
             Spacer()
-            if model.hasSession && (model.route == .overview || model.route == .projects) {
+            if model.hasSession && !selected.isEmpty {
                 Button {
                     model.copySession()
                 } label: {
@@ -412,6 +412,7 @@ struct StatusBar: View {
                         .foregroundStyle(.secondary)
                 }
                 .cleanXButtonStyle()
+                .disabled(model.isScanning || model.isCleaning)
             }
             if !selected.isEmpty {
                 Text(L("已选 %ld 项 · %@", selected.count, ByteFormat.string(selected.byteTotal)))

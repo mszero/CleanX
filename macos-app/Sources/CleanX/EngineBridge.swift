@@ -273,8 +273,12 @@ struct EngineBridge {
         return try decode(TrashResult.self, from: data)
     }
 
+    static func trashArguments(sessionId: String, ids: [String]) -> [String] {
+        ["trash", "--session", sessionId, "--ids", ids.joined(separator: ",")]
+    }
+
     static func trash(sessionId: String, ids: [String]) async throws -> TrashResult {
-        let arguments = ["trash", "--session", sessionId, "--ids", ids.joined(separator: ","), "--json"]
+        let arguments = trashArguments(sessionId: sessionId, ids: ids) + ["--json"]
         let data = try await run(arguments)
         return try decode(TrashResult.self, from: data)
     }

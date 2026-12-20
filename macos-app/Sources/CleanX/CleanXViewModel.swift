@@ -725,9 +725,12 @@ final class CleanXViewModel {
 
 
     func copySession() {
-        guard let report else { return }
+        let ids = selectedItems.map(\.id)
+        guard let report, !report.sessionId.isEmpty, !ids.isEmpty, !isScanning, !isCleaning else { return }
+        let arguments = EngineBridge.trashArguments(sessionId: report.sessionId, ids: ids)
+        let quoted = arguments.map { "'" + $0.replacingOccurrences(of: "'", with: "'\\''") + "'" }
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString("cleanx trash --session \(report.sessionId)", forType: .string)
+        NSPasteboard.general.setString("cleanx " + quoted.joined(separator: " "), forType: .string)
         statusLine = L("已复制清理命令")
     }
 }
