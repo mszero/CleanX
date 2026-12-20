@@ -76,11 +76,7 @@ struct IntegrationsView: View {
             }
             .padding(22)
         }
-        .task {
-            await model.refreshAgentStatuses()
-            await model.refreshAudit()
-            await model.refreshDoctor()
-        }
+        .task { await model.loadIntegrations() }
     }
 
     private var skillCard: some View {

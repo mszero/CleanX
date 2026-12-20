@@ -1,6 +1,29 @@
 import AppKit
 import SwiftUI
 
+/// Wait for an actual window paint, then leave the display pass before
+/// starting work. Recreating the SwiftUI hierarchy does not restart the model.
+struct FirstWindowFrame: NSViewRepresentable {
+    let ready: @MainActor () -> Void
+
+    final class Probe: NSView {
+        var ready: (@MainActor () -> Void)?
+        override func draw(_ dirtyRect: NSRect) {
+            guard window != nil, let ready else { return }
+            self.ready = nil
+            DispatchQueue.main.async { ready() }
+        }
+    }
+
+    func makeNSView(context: Context) -> Probe {
+        let view = Probe()
+        view.ready = ready
+        return view
+    }
+
+    func updateNSView(_ view: Probe, context: Context) {}
+}
+
 struct RootView: View {
     @Environment(CleanXViewModel.self) private var model
     let permissions: PermissionManager
@@ -45,7 +68,7 @@ struct DetailContent: View {
                     model.errorMessage = nil
                 }
             }
-            if !EngineBridge.isEngineAvailable {
+            if model.engineReady == false {
                 EngineWarning()
             }
             FDABannerView(manager: permissions)
@@ -101,7 +124,7 @@ struct TopBar: View {
                 Text(model.route.title)
                     .font(.system(size: 16, weight: .semibold))
                 Spacer()
-                ScanScopePicker()
+                ScanScopePicker().disabled(model.isScanning || model.isCleaning)
                 if model.canCancelScan {
                     Button(L("取消扫描")) { model.cancelScan() }
                         .cleanXButtonStyle(GhostButtonStyle(tint: Theme.accent))
@@ -114,7 +137,8 @@ struct TopBar: View {
                         .frame(minWidth: 92)
                 }
                 .cleanXButtonStyle(PrimaryButtonStyle(tint: Theme.accent))
-                .disabled(model.isScanning || model.isCleaning)
+                .keyboardShortcut("r", modifiers: .command)
+                .disabled(!model.canStartScan)
             }
             .padding(.horizontal, 22)
             .frame(height: 54)
@@ -222,12 +246,12 @@ struct Sidebar: View {
     }
 
     private var engineFooter: some View {
-        let ready = EngineBridge.isEngineAvailable
+        let ready = model.engineReady
         return HStack(spacing: 6) {
             Circle()
-                .fill(ready ? Theme.safe : Theme.danger)
+                .fill(ready == nil ? Color.secondary : (ready == true ? Theme.safe : Theme.danger))
                 .frame(width: 6, height: 6)
-            Text(ready ? L("引擎就绪") : L("引擎不可用"))
+            Text(ready == nil ? L("准备中…") : (ready == true ? L("引擎就绪") : L("引擎不可用")))
                 .layoutPriority(1)
             Spacer(minLength: 2)
             ViewThatFits(in: .horizontal) {
@@ -568,6 +592,6 @@ struct StartupSection: View {
                 }
             }
         }
-        .onAppear { Task { await model.loadStartups() } }
+        .task { await model.loadStartups(force: false) }
     }
 }

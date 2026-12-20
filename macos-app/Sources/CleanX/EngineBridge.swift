@@ -225,6 +225,13 @@ struct EngineBridge {
             try cancellation.check()
             guard ContinuousClock.now < deadline else { throw EngineError.timedOut }
             let running = process.isRunning
+            // Once both pipes reach EOF, a poll on two ignored descriptors
+            // would add a full timeout even when the child is already exiting.
+            if channels.allSatisfy({ $0.fd < 0 }) {
+                if !running { break }
+                usleep(2_000)
+                continue
+            }
             let ready = poll(&channels, nfds_t(channels.count), running ? 100 : 0)
             if ready < 0 {
                 if errno == EINTR { continue }

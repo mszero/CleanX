@@ -15,16 +15,15 @@ struct CleanXApp: App {
                 .environment(model)
                 .environment(monitor)
                 .frame(minWidth: 1080, minHeight: 700)
-                .onAppear {
-                    permissions.check()
-                    monitor.start()
-                }
-                .task {
-                    #if DEBUG
-                    TestBridge.start(model: model)
-                    #endif
-                    await model.loadSettings()
-                    await model.scanNow()
+                .background {
+                    FirstWindowFrame {
+                        model.startOnce {
+                            #if DEBUG
+                            TestBridge.start(model: model)
+                            #endif
+                            permissions.check()
+                        }
+                    }
                 }
         }
         .windowStyle(.hiddenTitleBar)
@@ -93,7 +92,7 @@ struct MenuBarPanel: View {
                 TimedButtonLabel(L("快速扫描"), systemImage: "wand.and.stars", time: model.smartTime)
             }
             .cleanXButtonStyle(MenuRowStyle(prominent: true))
-            .disabled(model.isScanning)
+            .disabled(!model.canStartScan)
             Divider()
             Button {
                 NSApplication.shared.terminate(nil)

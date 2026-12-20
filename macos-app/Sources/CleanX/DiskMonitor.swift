@@ -8,6 +8,8 @@ final class DiskMonitor {
     private(set) var snapshot: StorageOverview?
     private(set) var timing: ScanTime?
     private(set) var error: String?
+    private var updated: ContinuousClock.Instant?
+    var isFresh: Bool { updated.map { $0.duration(to: .now) < .seconds(15) } == true && error == nil }
     private var timer: Timer?
     private var refreshTask: Task<Void, Never>?
     var loading: Bool { refreshTask != nil }
@@ -44,6 +46,7 @@ final class DiskMonitor {
                 let value = try await EngineBridge.storage()
                 try Task.checkCancellation()
                 snapshot = value
+                updated = .now
                 error = nil
                 run.finish()
             } catch is CancellationError {

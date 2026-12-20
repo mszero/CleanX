@@ -80,7 +80,7 @@ struct StorageView: View {
             analysis = UUID()
             Task { await model.loadStorage() }
         }
-        .task { await model.loadStorage() }
+        .task { await model.loadStorage(force: false) }
         .sheet(item: $trash) { location in
             StorageTrashPanel(location: location)
         }

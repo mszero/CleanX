@@ -267,6 +267,10 @@
     "en": "Internal Disk",
     "zh-Hans": "内置磁盘"
   },
+  "准备中…": {
+    "en": "Preparing…",
+    "zh-Hans": "准备中…"
+  },
   "分析": {
     "en": "Analyze",
     "zh-Hans": "分析"

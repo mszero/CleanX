@@ -2,9 +2,58 @@ import AppKit
 import Foundation
 import Observation
 
+/// Page tasks share work across transient view lifetimes. Explicit replacement
+/// cancels the previous generation without letting it remove the new task.
+@MainActor
+final class TaskCoordinator {
+    enum Job { case usage, integrations, settings, diff }
+    private var active: [Job: (UUID, Task<Void, Never>)] = [:]
+
+    func cancel(_ job: Job) {
+        active.removeValue(forKey: job)?.1.cancel()
+    }
+
+    func run(_ job: Job, replace: Bool = false, operation: @escaping @MainActor () async -> Void) async {
+        guard !Task.isCancelled else { return }
+        if replace { cancel(job) }
+        if let current = active[job] {
+            await current.1.value
+            return
+        }
+        let id = UUID()
+        let task = Task { @MainActor in
+            guard !Task.isCancelled else { return }
+            await operation()
+        }
+        active[job] = (id, task)
+        await task.value
+        if active[job]?.0 == id { active[job] = nil }
+    }
+}
+
 @MainActor
 @Observable
 final class CleanXViewModel {
+    private let tasks = TaskCoordinator()
+    private var didStart = false
+    private(set) var isPreparing = true
+    private(set) var engineReady: Bool?
+    private(set) var scanProgress: ScanProgress?
+    var canStartScan: Bool { !isPreparing && !isScanning && !isCleaning && !autoRunning && !dedupRunning }
+
+    func startOnce(checkPermissions: () -> Void) {
+        guard !didStart else { return }
+        didStart = true
+        checkPermissions()
+        diskMonitor.start()
+        Task {
+            engineReady = await Task.detached { EngineBridge.isEngineAvailable }.value
+            await loadSettings()
+            isPreparing = false
+            await scanNow()
+        }
+    }
+
     var smartTime: ScanTime?
     var appsTime: ScanTime?
     var startupTime: ScanTime?
@@ -145,7 +194,6 @@ final class CleanXViewModel {
 
     var hasSession: Bool { report.map { !$0.sessionId.isEmpty } ?? false }
     var engineVersion: String { EngineBridge.version }
-    var engineReady: Bool { EngineBridge.isEngineAvailable }
 
     var autoCandidateBytes: UInt64 {
         guard let preview = autoPreview else { return 0 }
@@ -160,63 +208,74 @@ final class CleanXViewModel {
         selectedIds.contains(item.id)
     }
 
-    private var pendingScan = false
     private var scanTask: Task<ScanReport, Error>?
 
     var canCancelScan: Bool { scanTask != nil }
 
     func cancelScan() {
-        pendingScan = false
         scanTask?.cancel()
     }
 
     func scanNow() async {
-        guard !isCleaning else { return }
-        if isScanning {
-            pendingScan = true
-            return
-        }
+        guard !isScanning, !isCleaning, !Task.isCancelled else { return }
+        tasks.cancel(.diff)
         let timing = ScanTime()
         smartTime = timing
-        defer { timing.finish() }
         isScanning = true
+        scanProgress = nil
         errorMessage = nil
         statusLine = L("正在扫描…")
+        let roots = settings?.scanRoots ?? []
+        let scanScope = scope
+        let task = Task { [weak self] in
+            try await EngineBridge.scan(scope: scanScope, roots: roots) { [weak self] update in
+                Task { @MainActor in
+                    guard let self, self.smartTime === timing, self.isScanning,
+                          self.scanTask?.isCancelled == false else { return }
+                    self.scanProgress = update
+                }
+            }
+        }
+        scanTask = task
+        defer {
+            scanTask = nil
+            scanProgress = nil
+            isScanning = false
+            timing.finish()
+        }
         do {
-            let roots = settings?.scanRoots ?? []
-            let scanScope = scope
-            let task = Task { try await EngineBridge.scan(scope: scanScope, roots: roots) }
-            scanTask = task
             let result = try await withTaskCancellationHandler {
                 try await task.value
             } onCancel: {
                 task.cancel()
             }
-            scanTask = nil
+            try Task.checkCancellation()
+            guard !task.isCancelled else { throw CancellationError() }
             report = result
+            scanDiff = nil
             selectedIds = Set(result.items.lazy.filter(\.defaultSelected).map(\.id))
             lastScanDate = Date()
             statusLine = L("智能扫描发现 %ld 项，合计 %@", result.items.count, result.totalLabel)
-            // A first scan has nothing to compare against, so a failure here is
-            // expected and must not surface as a scan error.
-            scanDiff = try? await EngineBridge.diff()
+            // Comparison is optional and must not delay the completed scan.
+            Task {
+                guard self.smartTime === timing else { return }
+                await tasks.run(.diff, replace: true) { [self] in
+                    if let diff = try? await EngineBridge.diff(), !Task.isCancelled,
+                       smartTime === timing, report?.sessionId == diff.currentSession {
+                        scanDiff = diff
+                    }
+                }
+            }
         } catch is CancellationError {
             timing.finish(.cancelled)
             statusLine = L("扫描已取消")
         } catch {
-            timing.finish(error is CancellationError ? .cancelled : .failed)
+            timing.finish(.failed)
             report = nil
             scanDiff = nil
             selectedIds = []
             errorMessage = error.localizedDescription
             statusLine = L("扫描失败")
-        }
-        scanTask = nil
-        isScanning = false
-        timing.finish()
-        if pendingScan {
-            pendingScan = false
-            await scanNow()
         }
     }
 
@@ -291,6 +350,7 @@ final class CleanXViewModel {
     }
 
     private func invalidateStorage() async {
+        tasks.cancel(.usage)
         analysisID = nil
         usageLoading = false
         usageFinished = nil
@@ -367,6 +427,10 @@ final class CleanXViewModel {
     }
 
     func loadSettings() async {
+        await tasks.run(.settings) { [self] in await readSettings() }
+    }
+
+    private func readSettings() async {
         settingsError = nil
         await pendingSettings?.value
         let revision = settingsRevision
@@ -449,7 +513,10 @@ final class CleanXViewModel {
     var startupReport: EngineBridge.StartupReport?
     var startupLoading = false
 
-    func loadStartups() async {
+    private var startupsLoadedAt: ContinuousClock.Instant?
+
+    func loadStartups(force: Bool = true) async {
+        if !force, let startupsLoadedAt, startupsLoadedAt.duration(to: .now) < .seconds(15) { return }
         guard !startupLoading else { return }
         let timing = ScanTime()
         startupTime = timing
@@ -458,6 +525,7 @@ final class CleanXViewModel {
         defer { startupLoading = false }
         do {
             startupReport = try await EngineBridge.startups()
+            startupsLoadedAt = .now
         } catch is CancellationError {
             timing.finish(.cancelled)
             return
@@ -478,12 +546,24 @@ final class CleanXViewModel {
         }
     }
 
-    func loadStorage() async {
+    func loadStorage(force: Bool = true) async {
+        if !force, diskMonitor.isFresh { return }
         await diskMonitor.refresh().value
         if !Task.isCancelled, let error = diskMonitor.error { errorMessage = error }
     }
 
+    private var requestedAnalysis: UUID?
+
     func loadUsage(request: UUID? = nil) async {
+        guard !Task.isCancelled else { return }
+        let replace = request != nil && request != requestedAnalysis
+        if let request { requestedAnalysis = request }
+        await tasks.run(.usage, replace: replace) { [self] in
+            await analyzeUsage(request: request)
+        }
+    }
+
+    private func analyzeUsage(request: UUID?) async {
         guard !Task.isCancelled else { return }
         // Re-entering the same page can reuse a complete, recent snapshot.
         // The Analyze and Reload buttons always send a new request.
@@ -537,7 +617,9 @@ final class CleanXViewModel {
                 let apps = analyzer.applications
                 appPreview = try await AppPreview.list(roots: [apps, apps + "/Utilities", analyzer.home + "/Applications"])
             }
-            appsReport = try await full
+            let value = try await full
+            try Task.checkCancellation()
+            appsReport = value
             appsLoadedAt = .now
         } catch is CancellationError {
             timing.finish(.cancelled)
@@ -671,6 +753,19 @@ final class CleanXViewModel {
         integrations.skillInstalled = SkillInstaller.isInstalled
     }
 
+    private var integrationsLoadedAt: ContinuousClock.Instant?
+
+    func loadIntegrations() async {
+        if let integrationsLoadedAt, integrationsLoadedAt.duration(to: .now) < .seconds(15) { return }
+        await tasks.run(.integrations) { [self] in
+            async let audit: Void = refreshAudit()
+            async let doctor: Void = refreshDoctor()
+            await refreshAgentStatuses()
+            _ = await (audit, doctor)
+            if auditError == nil, doctorTime?.state == .complete { integrationsLoadedAt = .now }
+        }
+    }
+
     func refreshAgentStatuses() async {
         integrationRevision += 1
         let revision = integrationRevision
@@ -738,11 +833,14 @@ final class CleanXViewModel {
     }
 
     func refreshDoctor() async {
+        guard doctorTime?.state != .running else { return }
         let timing = ScanTime()
         doctorTime = timing
         defer { timing.finish() }
         do {
-            doctorReport = try await EngineBridge.doctor()
+            let value = try await EngineBridge.doctor()
+            try Task.checkCancellation()
+            doctorReport = value
         } catch is CancellationError {
             timing.finish(.cancelled)
             return
