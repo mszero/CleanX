@@ -815,6 +815,7 @@ actor StorageAnalyzer {
         var categories: [CategoryUsage] = []
         var folders: [UsageEntry] = []
         var incomplete = false
+        var lastUpdate: ContinuousClock.Instant?
         // Bound concurrency to avoid flooding the filesystem. Each worker keeps
         // the same no-follow and same-device checks as directory browsing.
         try await withThrowingTaskGroup(of: (String, VolumeScan?).self) { group in
@@ -866,6 +867,12 @@ actor StorageAnalyzer {
                 } else {
                     incomplete = true
                 }
+                // A burst of small roots should not rebuild the rankings and
+                // relayout the full page once per completion. Never skip the
+                // first snapshot or the final, complete report.
+                if !group.isEmpty, let lastUpdate,
+                   lastUpdate.duration(to: .now) < .milliseconds(100) { continue }
+                lastUpdate = .now
                 var visible = categories
                 if !folders.isEmpty {
                     let bytes = folders.reduce(UInt64(0)) { $0 + $1.bytes }
