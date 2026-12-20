@@ -1,0 +1,4 @@
+module CleanXMetadata {
+    header "metadata.h"
+    export *
+}

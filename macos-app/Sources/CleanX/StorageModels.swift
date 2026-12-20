@@ -1,5 +1,8 @@
 import Foundation
 import SwiftUI
+#if canImport(CleanXMetadata)
+import CleanXMetadata
+#endif
 
 struct VolumeInfo: Codable, Identifiable, Hashable {
     let diskId: String
@@ -476,7 +479,8 @@ private final class ScanUpdates: @unchecked Sendable {
     func record(_ worker: Int, _ entries: Int, _ size: UInt64, done: Bool = false) {
         lock.withLock {
             visited += entries - slots[worker].0
-            bytes += size - slots[worker].1
+            // A conventional retry may restart this worker at zero.
+            bytes = bytes - slots[worker].1 + size
             slots[worker] = done ? (0, 0) : (entries, size)
             if last.duration(to: .now) >= .milliseconds(250) {
                 last = .now
@@ -557,7 +561,7 @@ struct VolumeScan: Sendable {
     // rechecks the enumerated inode/device before reading any descendants.
     static func readParallel(root: String, components: [String], mode: Mode = .full, workers: Int = 5,
                              progress: @escaping @Sendable (Int, UInt64) -> Void = { _, _ in }) async throws -> Self {
-        guard mode != .preview, workers > 1 else {
+        guard mode != .preview, workers > 0 else {
             return try read(root: root, components: components, mode: mode, progress: progress)
         }
         let (parent, device, initial) = try withRoot(root: root, components: components) { fd, device, path in
@@ -595,9 +599,16 @@ struct VolumeScan: Sendable {
                         return (worker, index, part)
                     }
                     defer { close(child) }
-                    _ = try part.walk(child, device: device, path: entry.path, depth: 1, mode: mode) {
-                        updates.record(worker, $0, $1)
+                    let report: @Sendable (Int, UInt64) -> Void = { updates.record(worker, $0, $1) }
+                    #if canImport(CleanXMetadata)
+                    // A separate open (unlike dup) leaves the original cursor
+                    // untouched for a complete retry on unsupported filesystems.
+                    if try part.readBatches(child, device: device, path: entry.path, mode: mode, progress: report) {
+                        return (worker, index, part)
                     }
+                    part = Self()
+                    #endif
+                    _ = try part.walk(child, device: device, path: entry.path, depth: 1, mode: mode, progress: report)
                     return (worker, index, part)
                 }
             }
@@ -641,6 +652,97 @@ struct VolumeScan: Sendable {
         }
         return child
     }
+
+    private mutating func visit(_ progress: @Sendable (Int, UInt64) -> Void) {
+        visited += 1
+        if visited.isMultiple(of: 256), lastUpdate.duration(to: .now) >= .milliseconds(250) {
+            lastUpdate = .now
+            progress(visited, bytes)
+        }
+    }
+
+    private mutating func recordType(_ name: String, _ size: UInt64) {
+        let ext: String
+        if let dot = name.lastIndex(of: "."), dot != name.startIndex {
+            ext = name[name.index(after: dot)...].lowercased()
+        } else {
+            ext = ""
+        }
+        fileTypes[ext.count <= 12 ? ext : "", default: 0] += size
+    }
+
+    private func ranks(_ size: UInt64) -> Bool {
+        largest.count < 30 || size > (largest.last?.bytes ?? 0)
+    }
+
+    private mutating func insertRanked(_ entry: Entry) {
+        // Insert after ties, preserving enumeration order.
+        let index = largest.firstIndex { $0.bytes < entry.bytes } ?? largest.endIndex
+        largest.insert(entry, at: index)
+        if largest.count > 30 { largest.removeLast() }
+    }
+
+    #if canImport(CleanXMetadata)
+    private mutating func readBatches(_ child: Int32, device: dev_t, path: String, mode: Mode,
+                                      progress: @Sendable (Int, UInt64) -> Void) throws -> Bool {
+        let fd = openat(child, ".", O_RDONLY | O_CLOEXEC | O_DIRECTORY | O_NOFOLLOW)
+        guard fd >= 0 else { return false }
+        defer { close(fd) }
+        return try walkBulk(fd, device: device, path: path, depth: 1, mode: mode, progress: progress)
+    }
+
+    // Only descendants use batches. Keep full stat identities for all
+    // visible rows (including ranked files) and verify each directory.
+    private mutating func walkBulk(_ fd: Int32, device: dev_t, path: String, depth: Int, mode: Mode,
+                                   progress: @Sendable (Int, UInt64) -> Void) throws -> Bool {
+        guard let batch = cx_alloc() else { return false }
+        defer { Darwin.free(batch) }
+        while true {
+            try Task.checkCancellation()
+            let n = cx_read(fd, batch, mode == .full ? 1 : 0, 0, device)
+            guard n > 0 else { return n == 0 }
+            bytes += batch.pointee.bytes
+            files += UInt64(batch.pointee.files)
+            hidden += UInt64(batch.pointee.hidden)
+            for i in 0..<batch.pointee.count {
+                let item = cx_entry(batch, i)!.pointee
+                guard let name = String(validatingCString: item.name) else { return false }
+                if mode == .full { visit(progress) }
+                if item.directory != 0 {
+                    guard depth < 256,
+                          let child = Self.verifiedChild(fd, name: name, device: device, inode: item.inode) else {
+                        // An inaccessible folder must not force a second walk
+                        // of its readable siblings. Match the serial skip count.
+                        var meta = stat()
+                        guard fstatat(fd, item.name, &meta, AT_SYMLINK_NOFOLLOW) == 0 else {
+                            skipped += 1
+                            continue
+                        }
+                        guard meta.st_dev == device else { continue }
+                        guard meta.st_mode & S_IFMT == S_IFDIR, meta.st_ino == item.inode else { return false }
+                        directories += 1
+                        skipped += 1
+                        continue
+                    }
+                    defer { close(child) }
+                    directories += 1
+                    let next = mode == .summary ? path : (path as NSString).appendingPathComponent(name)
+                    guard try walkBulk(child, device: device, path: next, depth: depth + 1,
+                                       mode: mode, progress: progress) else { return false }
+                } else {
+                    recordType(name, item.bytes)
+                    guard ranks(item.bytes) else { continue }
+                    var meta = stat()
+                    guard fstatat(fd, item.name, &meta, AT_SYMLINK_NOFOLLOW) == 0,
+                          meta.st_dev == device, meta.st_ino == item.inode, meta.st_mode & S_IFMT == S_IFREG,
+                          UInt64(max(0, meta.st_blocks)) * 512 == item.bytes else { return false }
+                    insertRanked(Entry(path: (path as NSString).appendingPathComponent(name), directory: false,
+                                       identity: StorageIdentity(meta), bytes: item.bytes))
+                }
+            }
+        }
+    }
+    #endif
 
     private mutating func walk(_ fd: Int32, device: dev_t, path: String, depth: Int, mode: Mode, shallow: Bool = false,
                                progress: @Sendable (Int, UInt64) -> Void) throws -> UInt64 {
@@ -695,11 +797,7 @@ struct VolumeScan: Sendable {
             }
             guard let name else { skipped += 1; continue }
             if name == "." || name == ".." { continue }
-            visited += 1
-            if visited.isMultiple(of: 256), lastUpdate.duration(to: .now) >= .milliseconds(250) {
-                lastUpdate = .now
-                progress(visited, bytes)
-            }
+            visit(progress)
             var meta = stat()
             guard fstatat(fd, name, &meta, AT_SYMLINK_NOFOLLOW) == 0 else { skipped += 1; continue }
             guard meta.st_dev == device else { continue }
@@ -726,26 +824,16 @@ struct VolumeScan: Sendable {
                     total += size
                     continue
                 }
-                let ext: String
-                if let dot = name.lastIndex(of: "."), dot != name.startIndex {
-                    ext = name[name.index(after: dot)...].lowercased()
-                } else {
-                    ext = ""
-                }
-                fileTypes[ext.count <= 12 ? ext : "", default: 0] += size
+                recordType(name, size)
             } else {
                 continue
             }
             total += size
-            let rank = mode == .full && !directory && (largest.count < 30 || size > (largest.last?.bytes ?? 0))
+            let rank = mode == .full && !directory && ranks(size)
             if depth == 0 || rank {
                 let entry = Entry(path: (path as NSString).appendingPathComponent(name), directory: directory, identity: StorageIdentity(meta), bytes: size)
                 if depth == 0 { entries.append(entry) }
-                if rank {
-                    largest.append(entry)
-                    largest.sort { $0.bytes > $1.bytes }
-                    if largest.count > 30 { largest.removeLast() }
-                }
+                if rank { insertRanked(entry) }
             }
         }
         return total
