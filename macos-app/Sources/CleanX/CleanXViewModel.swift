@@ -44,6 +44,8 @@ final class CleanXViewModel {
     var storageLoading = false
     var usageLoading = false
     var appsLoading = false
+    var appPreview: [AppPreview] = []
+    private var appsLoadedAt: ContinuousClock.Instant?
     var appQuery = ""
     var startupFilter: StartupFilter = .all
     var removalReport: RemovalReport?
@@ -372,12 +374,19 @@ final class CleanXViewModel {
         }
     }
 
-    func loadApps() async {
+    func loadApps(force: Bool = false) async {
         guard !appsLoading else { return }
+        if !force, appsReport != nil, let appsLoadedAt, appsLoadedAt.duration(to: .now) < .seconds(15) { return }
         appsLoading = true
-        defer { appsLoading = false }
+        defer { appsLoading = false; appPreview = [] }
         do {
-            appsReport = try await EngineBridge.apps()
+            async let full = EngineBridge.apps()
+            if appsReport == nil {
+                let apps = analyzer.applications
+                appPreview = try await AppPreview.list(roots: [apps, apps + "/Utilities", analyzer.home + "/Applications"])
+            }
+            appsReport = try await full
+            appsLoadedAt = .now
         } catch is CancellationError {
             return
         } catch {
@@ -397,7 +406,8 @@ final class CleanXViewModel {
             if !report.removed.isEmpty {
                 statusLine = L("已卸载 %@，移入废纸篓 %@", app.name, report.reclaimedLabel)
             }
-            appsReport = try? await EngineBridge.apps()
+            appsReport = nil
+            await loadApps(force: true)
             await refreshAudit()
         } catch {
             errorMessage = error.localizedDescription
@@ -412,7 +422,8 @@ final class CleanXViewModel {
             statusLine = report.removed.isEmpty
                 ? L("未能移除 pkg 收据")
                 : L("已移除 \(report.removed.count) 个 pkg 收据")
-            appsReport = try? await EngineBridge.apps()
+            appsReport = nil
+            await loadApps(force: true)
             await refreshAudit()
         } catch {
             errorMessage = error.localizedDescription

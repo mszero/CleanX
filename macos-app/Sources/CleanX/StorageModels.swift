@@ -691,3 +691,23 @@ struct StorageTrash: Identifiable, Sendable {
         }
     }
 }
+
+// Fast, read-only names for the first paint. These rows have no removal IDs.
+struct AppPreview: Identifiable, Sendable {
+    let path: String
+    let name: String
+    var id: String { path }
+
+    static func list(roots: [String]) async throws -> [Self] {
+        var rows: [Self] = []
+        for root in Set(roots) {
+            try Task.checkCancellation()
+            let names = (try? FileManager.default.contentsOfDirectory(atPath: root)) ?? []
+            for name in names where name.hasSuffix(".app") {
+                let path = (root as NSString).appendingPathComponent(name)
+                rows.append(Self(path: path, name: String(name.dropLast(4))))
+            }
+        }
+        return rows.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+}

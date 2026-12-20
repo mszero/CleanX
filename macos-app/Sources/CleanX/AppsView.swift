@@ -24,7 +24,7 @@ struct AppsView: View {
                     title: L("软件卸载")
                 ) {
                     Button {
-                        Task { await model.loadApps() }
+                        Task { await model.loadApps(force: true) }
                     } label: {
                         Label(model.appsLoading ? L("扫描中…") : L("重新扫描"), systemImage: "arrow.clockwise")
                     }
@@ -32,9 +32,9 @@ struct AppsView: View {
                     .disabled(model.appsLoading)
                 }
 
-                appStats
+                if model.appsReport != nil { appStats }
 
-                if model.appsLoading && model.appsReport == nil {
+                if model.appsLoading && model.appsReport == nil && model.appPreview.isEmpty {
                     PlaceholderCard(
                         symbol: "shippingbox.fill",
                         title: L("正在扫描应用"),
@@ -166,18 +166,38 @@ struct AppsView: View {
                     .padding(.vertical, 5)
                     .background(Color.primary.opacity(0.05), in: Capsule())
                 }
-                ForEach(model.filteredApps) { app in
-                    AppRow(
-                        app: app,
-                        onInspect: { presentedSheet = .detail(app) },
-                        onRemove: { presentedSheet = .remove(app) },
-                        onForget: { Task { await model.forgetReceipts(app) } }
-                    )
-                    if app.id != model.filteredApps.last?.id {
-                        Divider().padding(.leading, 34)
+                let apps = model.filteredApps
+                LazyVStack(spacing: 10) {
+                    if model.appsReport == nil {
+                        let query = model.appQuery.trimmingCharacters(in: .whitespaces)
+                        ForEach(model.appPreview.filter {
+                            query.isEmpty || $0.name.localizedCaseInsensitiveContains(query)
+                                || $0.path.localizedCaseInsensitiveContains(query)
+                        }) { entry in
+                            HStack(spacing: 10) {
+                                Image(systemName: "app.fill").foregroundStyle(Theme.accent).frame(width: 24)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(entry.name).font(.system(size: 12.5, weight: .medium))
+                                    Text(entry.path).font(.caption.monospaced()).foregroundStyle(.secondary)
+                                }
+                                .lineLimit(1).truncationMode(.middle)
+                                Spacer()
+                                Text("…").foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    ForEach(apps) { app in
+                        AppRow(
+                            app: app,
+                            onInspect: { presentedSheet = .detail(app) },
+                            onRemove: { presentedSheet = .remove(app) },
+                            onForget: { Task { await model.forgetReceipts(app) } }
+                        )
+                        .disabled(model.appsLoading)
+                        if app.id != apps.last?.id { Divider().padding(.leading, 34) }
                     }
                 }
-                if model.filteredApps.isEmpty && !model.appsLoading {
+                if apps.isEmpty && !model.appsLoading {
                     Text(L("没有匹配的应用。"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
