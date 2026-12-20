@@ -80,6 +80,11 @@ impl ScanSession {
         Ok(Some(session))
     }
 
+    fn creation_key(&self) -> u128 {
+        self.created_at_nanos
+            .max(self.created_at.max(0) as u128 * 1_000_000_000)
+    }
+
     /// Loads the most recent valid session, regardless of its identifier.
     pub fn load(home: &std::path::Path) -> Result<Option<Self>> {
         let dir = sessions_dir(home);
@@ -97,7 +102,7 @@ impl ScanSession {
             if let Ok(Some(session)) = Self::read_file(&path) {
                 if newest
                     .as_ref()
-                    .map(|current| session.created_at > current.created_at)
+                    .map(|current| session.creation_key() > current.creation_key())
                     .unwrap_or(true)
                 {
                     newest = Some(session);
@@ -215,18 +220,21 @@ fn prune_sessions(home: &std::path::Path) {
     let Ok(entries) = std::fs::read_dir(&dir) else {
         return;
     };
-    let mut files: Vec<(u128, std::path::PathBuf)> = entries
+    let paths: Vec<_> = entries
         .flatten()
-        .map(|entry| {
-            let path = entry.path();
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "json"))
+        .collect();
+    if paths.len() <= KEEP {
+        return;
+    }
+    let mut files: Vec<_> = paths
+        .into_iter()
+        .map(|path| {
             let key = std::fs::read(&path)
                 .ok()
                 .and_then(|raw| serde_json::from_slice::<ScanSession>(&raw).ok())
-                .map(|session| {
-                    session
-                        .created_at_nanos
-                        .max((session.created_at as u128) * 1_000_000_000)
-                })
+                .map(|session| session.creation_key())
                 .unwrap_or(0);
             (key, path)
         })
