@@ -310,13 +310,30 @@ final class CleanXViewModel {
         }
     }
 
+    var startupReport: EngineBridge.StartupReport?
+    var startupLoading = false
+
+    func loadStartups() async {
+        guard !startupLoading else { return }
+        startupLoading = true
+        defer { startupLoading = false }
+        do {
+            startupReport = try await EngineBridge.startups()
+        } catch is CancellationError {
+            return
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
     var filteredStartupItems: [StartItem] {
-        guard let appsReport else { return [] }
+        guard let startupReport else { return [] }
+        let all = startupReport.startup + startupReport.background
         switch startupFilter {
-        case .all: return appsReport.startupItems
-        case .enabled: return appsReport.startupItems.filter(\.enabled)
-        case .disabled: return appsReport.startupItems.filter { !$0.enabled }
-        case .background: return appsReport.backgroundItems
+        case .all: return all
+        case .enabled: return all.filter(\.enabled)
+        case .disabled: return all.filter { !$0.enabled }
+        case .background: return startupReport.background
         }
     }
 
@@ -397,7 +414,7 @@ final class CleanXViewModel {
         do {
             let message = try await EngineBridge.toggleStartup(id: item.id, enabled: !item.enabled)
             statusLine = message.trimmingCharacters(in: .whitespacesAndNewlines)
-            appsReport = try? await EngineBridge.apps()
+            await loadStartups()
         } catch {
             errorMessage = error.localizedDescription
         }

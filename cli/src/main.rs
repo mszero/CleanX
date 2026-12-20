@@ -235,19 +235,13 @@ fn run(raw: Vec<String>) -> Result<()> {
                 }
             }
             args::AppsAction::Startups { json } => {
-                let report = commands::apps_scan()?;
+                let (startup, background) =
+                    cleanx_core::apps::start_items(&cleanx_core::paths::home_dir()?)?;
                 if *json {
-                    let payload = serde_json::json!({
-                        "startup": report.startup_items,
-                        "background": report.background_items,
-                    });
+                    let payload = serde_json::json!({"startup": startup, "background": background});
                     println!("{}", serde_json::to_string_pretty(&payload)?);
                 } else {
-                    for item in report
-                        .startup_items
-                        .iter()
-                        .chain(report.background_items.iter())
-                    {
+                    for item in startup.iter().chain(&background) {
                         println!(
                             "[{}] {:<10} {}  {}",
                             if item.enabled { "启用" } else { "禁用" },

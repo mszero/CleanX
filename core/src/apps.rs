@@ -388,7 +388,7 @@ fn is_running(name: &str) -> bool {
     output.status.success()
 }
 
-fn start_items(home: &Path) -> Result<(Vec<StartItem>, Vec<StartItem>)> {
+pub fn start_items(home: &Path) -> Result<(Vec<StartItem>, Vec<StartItem>)> {
     let mut startup = Vec::new();
     let mut background = Vec::new();
     let disabled_agents = disabled_labels(&format!("gui/{}", uid()));

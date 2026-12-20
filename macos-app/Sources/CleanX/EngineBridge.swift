@@ -329,6 +329,16 @@ struct EngineBridge {
         return try decode(BrowseReport.self, from: data)
     }
 
+    struct StartupReport: Decodable {
+        let startup: [StartItem]
+        let background: [StartItem]
+    }
+
+    static func startups() async throws -> StartupReport {
+        let data = try await run(["apps", "startups", "--json"])
+        return try decode(StartupReport.self, from: data)
+    }
+
     static func apps() async throws -> AppScanReport {
         let data = try await run(["apps", "--json"])
         return try decode(AppScanReport.self, from: data)

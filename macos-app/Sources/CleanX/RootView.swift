@@ -450,16 +450,17 @@ struct StartupSection: View {
                         ),
                         tint: Theme.warn
                     )
-                }
-                if model.appsReport == nil {
                     Button {
-                        Task { await model.loadApps() }
+                        Task { await model.loadStartups() }
                     } label: {
-                        Label(model.appsLoading ? L("读取中…") : L("读取启动项"), systemImage: "arrow.clockwise")
+                        Image(systemName: "arrow.clockwise").frame(width: 24, height: 24)
                     }
-                    .cleanXButtonStyle(GhostButtonStyle(tint: Theme.warn))
-                    .controlSize(.small)
-                    .disabled(model.appsLoading)
+                    .cleanXButtonStyle()
+                    .help(L("重新读取"))
+                    .disabled(model.startupLoading)
+                }
+                if model.startupLoading {
+                    ProgressView(L("读取中…")).controlSize(.small)
                 } else if model.filteredStartupItems.isEmpty {
                     Text(L("暂无匹配项。"))
                         .font(.caption)
@@ -474,5 +475,6 @@ struct StartupSection: View {
                 }
             }
         }
+        .onAppear { Task { await model.loadStartups() } }
     }
 }
