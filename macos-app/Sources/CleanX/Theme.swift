@@ -197,8 +197,8 @@ private struct CleanXButtonFocus: ViewModifier {
             .overlay {
                 if focused && enabled {
                     RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .stroke(Theme.accent, lineWidth: 2)
-                        .padding(-2)
+                        .stroke(Theme.accent.opacity(0.8), lineWidth: 1)
+                        .padding(-1)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
