@@ -26,9 +26,29 @@ pub fn dir_size(path: &Path) -> u64 {
     pool.install(|| measure_tree(path, 4, pool.current_num_threads()))
 }
 
+#[cfg(target_os = "macos")]
+fn bulk_size(path: &Path) -> Option<u64> {
+    use std::os::unix::ffi::OsStrExt;
+    unsafe extern "C" {
+        fn cx_measure_tree(path: *const libc::c_char, total: *mut u64) -> libc::c_int;
+    }
+    let path = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
+    let mut bytes = 0;
+    // SAFETY: both pointers are valid for the synchronous call. The reader
+    // keeps neither pointer, and partial counts are ignored on error.
+    let status = unsafe { cx_measure_tree(path.as_ptr(), &mut bytes) };
+    (status == 0).then_some(bytes)
+}
+
 fn measure_tree(path: &Path, levels: u8, budget: usize) -> u64 {
     use rayon::prelude::*;
     let split = levels > 0 && budget > 1;
+    #[cfg(target_os = "macos")]
+    if !split {
+        if let Some(bytes) = bulk_size(path) {
+            return bytes;
+        }
+    }
     let mut folders = Vec::new();
     let mut bytes = 0;
     let mut walk = WalkDir::new(path)
