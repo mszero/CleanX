@@ -110,13 +110,7 @@ struct CleanableItem: Codable, Identifiable, Hashable {
         URL(fileURLWithPath: path).lastPathComponent
     }
 
-    var shortPath: String {
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
-        if path.hasPrefix(home) {
-            return "~" + path.dropFirst(home.count)
-        }
-        return path
-    }
+    var shortPath: String { DisplayPath.short(path) }
 }
 
 enum ScanScope: String, Codable, CaseIterable, Identifiable {
@@ -344,14 +338,27 @@ struct AppSettings: Codable {
     }
 }
 
+enum DisplayPath {
+    private static let home = FileManager.default.homeDirectoryForCurrentUser.path
+
+    static func short(_ path: String) -> String {
+        if path == home { return "~" }
+        guard path.hasPrefix(home + "/") else { return path }
+        return "~" + path.dropFirst(home.count)
+    }
+
+    @MainActor static func reveal(_ path: String) {
+        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+    }
+}
+
 enum ByteFormat {
+    private static let style = ByteCountFormatStyle(style: .decimal,
+        allowedUnits: [.bytes, .kb, .mb, .gb, .tb], spellsOutZero: false)
+
     static func string(_ bytes: UInt64) -> String {
-        let formatter = ByteCountFormatter()
-        formatter.allowedUnits = [.useKB, .useMB, .useGB, .useTB]
-        formatter.countStyle = .decimal
-        formatter.includesUnit = true
-        formatter.isAdaptive = true
-        return formatter.string(fromByteCount: Int64(bytes))
+        if bytes < 1000 { return "\(bytes) B" }
+        return Int64(clamping: bytes).formatted(style)
     }
 }
 

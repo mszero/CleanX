@@ -523,14 +523,14 @@ struct UsageRankSection: View {
                             Text(entry.name)
                                 .font(.system(size: 11, weight: .medium))
                                 .lineLimit(1)
-                            Text(shorten(entry.path))
+                            Text(DisplayPath.short(entry.path))
                                 .font(.system(size: 9.5, design: .monospaced))
                                 .foregroundStyle(.tertiary)
                                 .lineLimit(1)
                                 .truncationMode(.middle)
                             Spacer()
                             Button {
-                                model.revealInFinder(entry.path)
+                                DisplayPath.reveal(entry.path)
                             } label: {
                                 FinderRevealIcon()
                             }
@@ -547,10 +547,6 @@ struct UsageRankSection: View {
         }
     }
 
-    private func shorten(_ path: String) -> String {
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
-        return path.hasPrefix(home) ? "~" + path.dropFirst(home.count) : path
-    }
 }
 
 struct UsageDetailSection: View {
@@ -631,7 +627,7 @@ struct UsageDetailSection: View {
     private func header(_ detail: UsageReport) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
-                Text(shorten(detail.path ?? ""))
+                Text(DisplayPath.short(detail.path ?? ""))
                     .font(.system(size: 12, weight: .semibold, design: .monospaced))
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -695,10 +691,6 @@ struct UsageDetailSection: View {
         }
     }
 
-    private func shorten(_ path: String) -> String {
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
-        return path.hasPrefix(home) ? "~" + path.dropFirst(home.count) : path
-    }
 }
 
 struct UsagePathRow: View {
@@ -713,7 +705,7 @@ struct UsagePathRow: View {
         HStack(spacing: 7) {
             Button {
                 if isDirectory { model.selectDetail(entry.path) }
-                else { model.revealInFinder(entry.path) }
+                else { DisplayPath.reveal(entry.path) }
             } label: {
                 HStack(spacing: 7) {
                     Image(systemName: isDirectory ? "folder.fill" : "doc.fill")
@@ -742,7 +734,7 @@ struct UsagePathRow: View {
             }
             .cleanXButtonStyle()
             Button {
-                model.revealInFinder(entry.path)
+                DisplayPath.reveal(entry.path)
             } label: {
                 FinderRevealIcon()
             }
@@ -897,7 +889,7 @@ private struct VolumeExplorer: View {
                 HStack {
                     Button {
                         if entry.directory { components.append(entry.name) }
-                        else { model.revealInFinder(entry.path) }
+                        else { DisplayPath.reveal(entry.path) }
                     } label: {
                         HStack {
                             Image(systemName: entry.directory ? "folder.fill" : "doc.fill")
@@ -913,7 +905,7 @@ private struct VolumeExplorer: View {
                         }
                         .font(.system(size: 13)).contentShape(Rectangle())
                     }.cleanXButtonStyle().help(entry.path)
-                    Button { model.revealInFinder(entry.path) } label: { FinderRevealIcon() }
+                    Button { DisplayPath.reveal(entry.path) } label: { FinderRevealIcon() }
                         .cleanXButtonStyle().foregroundStyle(.secondary).help(L("在 Finder 中显示"))
                     if !largest && !components.isEmpty {
                         StorageTrashButton(entry: entry.usageEntry, pending: pending)
@@ -993,7 +985,7 @@ struct StorageTrashPanel: View {
                 Button(L("关闭")) { dismiss() }
                     .cleanXButtonStyle(GhostButtonStyle()).keyboardShortcut(.cancelAction)
             }
-            Text((location.id as NSString).abbreviatingWithTildeInPath)
+            Text(DisplayPath.short(location.id))
                 .font(.caption.monospaced()).foregroundStyle(.secondary)
                 .lineLimit(1).truncationMode(.middle)
             TextField(L("搜索文件名"), text: $query)
@@ -1017,7 +1009,7 @@ struct StorageTrashPanel: View {
                                 Text(!complete && entry.directory ? "…" : ByteFormat.string(entry.bytes))
                                     .monospacedDigit()
                                 Button {
-                                    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: entry.path)])
+                                    DisplayPath.reveal(entry.path)
                                 } label: { FinderRevealIcon() }
                                 .cleanXButtonStyle().help(L("在 Finder 中显示"))
                             }

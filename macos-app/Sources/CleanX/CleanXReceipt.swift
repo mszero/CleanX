@@ -27,7 +27,7 @@ struct CleanXReceiptView: View {
                             Image(systemName: "arrow.right.circle.fill")
                                 .font(.system(size: 10))
                                 .foregroundStyle(Theme.safe)
-                            Text(shorten(item.path))
+                            Text(DisplayPath.short(item.path))
                                 .font(.system(size: 10.5, design: .monospaced))
                                 .lineLimit(1)
                                 .truncationMode(.middle)
@@ -45,7 +45,7 @@ struct CleanXReceiptView: View {
                                     .font(.system(size: 10))
                                     .foregroundStyle(Theme.warn)
                                 VStack(alignment: .leading, spacing: 1) {
-                                    Text(shorten(item.path.isEmpty ? item.id : item.path))
+                                    Text(DisplayPath.short(item.path.isEmpty ? item.id : item.path))
                                         .font(.system(size: 10.5, design: .monospaced))
                                         .lineLimit(1)
                                     Text(item.reason)
@@ -94,8 +94,4 @@ struct CleanXReceiptView: View {
         .frame(width: 500)
     }
 
-    private func shorten(_ path: String) -> String {
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
-        return path.hasPrefix(home) ? "~" + path.dropFirst(home.count) : path
-    }
 }

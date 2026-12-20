@@ -264,7 +264,7 @@ private struct AIResidueFolder: View {
                     Image(systemName: expanded ? "chevron.down" : "chevron.right")
                         .font(.caption.bold()).frame(width: 12)
                     Image(systemName: "folder.fill").foregroundStyle(Theme.ai)
-                    Text(depth == 0 ? (path as NSString).abbreviatingWithTildeInPath : (path as NSString).lastPathComponent)
+                    Text(depth == 0 ? DisplayPath.short(path) : (path as NSString).lastPathComponent)
                         .font(.system(size: 13, weight: .medium))
                         .lineLimit(1).truncationMode(.middle).help(path)
                     Spacer()
@@ -353,7 +353,7 @@ struct ItemRow: View {
 
             if hovering {
                 Button {
-                    model.revealInFinder(item.path)
+                    DisplayPath.reveal(item.path)
                 } label: {
                     FinderRevealIcon()
                 }
@@ -434,7 +434,7 @@ struct FlowChips: View {
                     Image(systemName: "folder.fill")
                         .font(.system(size: 9))
                         .foregroundStyle(Theme.project)
-                    Text(abbreviate(item))
+                    Text(DisplayPath.short(item))
                         .font(.system(size: 10.5, design: .monospaced))
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -455,10 +455,6 @@ struct FlowChips: View {
         }
     }
 
-    private func abbreviate(_ path: String) -> String {
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
-        return path.hasPrefix(home) ? "~" + path.dropFirst(home.count) : path
-    }
 }
 
 struct PlaceholderCard: View {

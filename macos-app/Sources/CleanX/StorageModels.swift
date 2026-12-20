@@ -249,10 +249,7 @@ struct BrowseReport: Codable {
     let scannedAt: String
 
     var sizeLabel: String { ByteFormat.string(bytes) }
-    var shortPath: String {
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
-        return path.hasPrefix(home) ? "~" + path.dropFirst(home.count) : path
-    }
+    var shortPath: String { DisplayPath.short(path) }
 }
 
 struct AppItem: Codable, Identifiable, Hashable {

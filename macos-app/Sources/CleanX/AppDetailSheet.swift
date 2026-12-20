@@ -105,7 +105,7 @@ struct AppDetailSheet: View {
                                         .font(.system(size: 9))
                                         .foregroundStyle(.secondary)
                                         .frame(width: 12)
-                                    Text(shorten(item.path))
+                                    Text(DisplayPath.short(item.path))
                                         .font(.system(size: 10, design: .monospaced))
                                         .lineLimit(1)
                                         .truncationMode(.middle)
@@ -150,7 +150,7 @@ struct AppDetailSheet: View {
                     Button(L("移除 pkg 收据")) { onForget() }
                         .cleanXButtonStyle(GhostButtonStyle(tint: Theme.ai))
                 }
-                Button(L("在 Finder 显示")) { reveal(app.path) }
+                Button(L("在 Finder 显示")) { DisplayPath.reveal(app.path) }
                     .cleanXButtonStyle(GhostButtonStyle())
                 Button(L("取消"), action: onClose)
                     .cleanXButtonStyle(GhostButtonStyle())
@@ -178,7 +178,7 @@ struct AppDetailSheet: View {
 
     private func revealButton(_ path: String) -> some View {
         Button {
-            reveal(path)
+            DisplayPath.reveal(path)
         } label: {
             FinderRevealIcon()
         }
@@ -187,9 +187,6 @@ struct AppDetailSheet: View {
         .help(L("在 Finder 中显示"))
     }
 
-    private func reveal(_ path: String) {
-        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
-    }
 
     private func folderSymbol(_ path: String) -> String {
         if path.contains("/Caches/") { return "externaldrive.fill" }
@@ -199,8 +196,4 @@ struct AppDetailSheet: View {
         return "folder.fill"
     }
 
-    private func shorten(_ path: String) -> String {
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
-        return path.hasPrefix(home) ? "~" + path.dropFirst(home.count) : path
-    }
 }

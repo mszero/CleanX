@@ -154,7 +154,7 @@ struct IntegrationsView: View {
                             Image(systemName: "arrow.triangle.merge")
                                 .font(.system(size: 9))
                                 .foregroundStyle(Theme.ai)
-                            Text(shorten(action.targetPath))
+                            Text(DisplayPath.short(action.targetPath))
                                 .font(.system(size: 10, design: .monospaced))
                                 .lineLimit(1)
                                 .truncationMode(.middle)
@@ -217,9 +217,7 @@ struct IntegrationsView: View {
                         HStack {
                             if entry.status != .restored {
                                 Button(L("在访达中显示备份")) {
-                                    NSWorkspace.shared.activateFileViewerSelecting([
-                                        URL(fileURLWithPath: entry.backupPath)
-                                    ])
+                                    DisplayPath.reveal(entry.backupPath)
                                 }
                                 .cleanXButtonStyle(GhostButtonStyle())
                             }
@@ -273,7 +271,7 @@ struct IntegrationsView: View {
                                     .font(.system(size: 9.5, weight: .medium))
                                     .foregroundStyle(entry.action == "APFS_DEDUP" ? Theme.ai : Theme.safe)
                                     .frame(width: 52, alignment: .leading)
-                                Text(shorten(entry.targetPath))
+                                Text(DisplayPath.short(entry.targetPath))
                                     .font(.system(size: 10, design: .monospaced))
                                     .lineLimit(1)
                                     .truncationMode(.middle)
@@ -333,10 +331,6 @@ struct IntegrationsView: View {
         }
     }
 
-    private func shorten(_ path: String) -> String {
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
-        return path.hasPrefix(home) ? "~" + path.dropFirst(home.count) : path
-    }
 }
 
 enum AgentFilter {

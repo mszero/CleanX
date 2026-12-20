@@ -195,7 +195,7 @@ final class CleanXViewModel {
             receipt = result
             let movedIds = Set(result.moved.map(\.id))
             if !movedIds.isEmpty {
-                self.report = rebuild(report: report, removing: movedIds)
+                self.report = SelectionLogic.report(report, removing: movedIds)
                 selectedIds.subtract(movedIds)
                 await invalidateStorage()
             }
@@ -222,7 +222,7 @@ final class CleanXViewModel {
                 if let report {
                     let removed = report.items.filter { $0.path == path || $0.path.hasPrefix(path + "/") }
                     let ids = Set(removed.map(\.id))
-                    self.report = rebuild(report: report, removing: ids)
+                    self.report = SelectionLogic.report(report, removing: ids)
                     selectedIds.subtract(ids)
                 }
                 await invalidateStorage()
@@ -246,9 +246,6 @@ final class CleanXViewModel {
         diskMonitor.refresh()
     }
 
-    private func rebuild(report: ScanReport, removing ids: Set<String>) -> ScanReport {
-        SelectionLogic.report(report, removing: ids)
-    }
 
     func addRoot(_ path: String) async {
         guard !path.isEmpty else { return }
@@ -376,7 +373,7 @@ final class CleanXViewModel {
             receipt = trash
             if let report {
                 let moved = Set(trash.moved.map(\.id))
-                self.report = rebuild(report: report, removing: moved)
+                self.report = SelectionLogic.report(report, removing: moved)
                 selectedIds.subtract(moved)
             }
             if !trash.moved.isEmpty { await invalidateStorage() }
@@ -701,9 +698,6 @@ final class CleanXViewModel {
         }
     }
 
-    func revealInFinder(_ path: String) {
-        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
-    }
 
     func copySession() {
         guard let report else { return }

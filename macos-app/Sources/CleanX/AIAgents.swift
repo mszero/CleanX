@@ -126,14 +126,7 @@ enum AgentKind: String, CaseIterable, Identifiable {
         }
     }
 
-    var configLabel: String {
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
-        let path = configURL.path
-        if path.hasPrefix(home) {
-            return "~" + path.dropFirst(home.count)
-        }
-        return path
-    }
+    var configLabel: String { DisplayPath.short(configURL.path) }
 
     var appCandidates: [String] {
         switch self {

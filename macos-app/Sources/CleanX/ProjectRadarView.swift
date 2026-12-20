@@ -87,7 +87,7 @@ struct ProjectCard: View {
                     Text(group.name)
                         .font(.system(size: 15, weight: .semibold))
                         .lineLimit(1)
-                    Text(abbreviate(group.root))
+                    Text(DisplayPath.short(group.root))
                         .font(.system(size: 10, design: .monospaced))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -148,7 +148,7 @@ struct ProjectCard: View {
 
             HStack(spacing: 8) {
                 Button(L("在 Finder 显示")) {
-                    model.revealInFinder(group.root)
+                    DisplayPath.reveal(group.root)
                 }
                 .cleanXButtonStyle()
                 .font(.system(size: 10.5))
@@ -168,8 +168,4 @@ struct ProjectCard: View {
         .onHover { hovering = $0 }
     }
 
-    private func abbreviate(_ path: String) -> String {
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
-        return path.hasPrefix(home) ? "~" + path.dropFirst(home.count) : path
-    }
 }

@@ -245,7 +245,7 @@ struct AppRow: View {
                                 .foregroundStyle(Theme.warn)
                         }
                     }
-                    Text(shorten(app.path))
+                    Text(DisplayPath.short(app.path))
                         .font(.system(size: 9.5, design: .monospaced))
                         .foregroundStyle(.tertiary)
                         .lineLimit(1)
@@ -270,7 +270,7 @@ struct AppRow: View {
                 Menu {
                     Button(L("查看详情")) { onInspect() }
                     Button(L("在 Finder 显示")) {
-                        model.revealInFinder(app.path)
+                        DisplayPath.reveal(app.path)
                     }
                     Button(L("移入废纸篓…"), role: .destructive, action: onRemove)
                     if !app.receiptIds.isEmpty {
@@ -291,7 +291,7 @@ struct AppRow: View {
                             Image(systemName: "arrow.turn.down.right")
                                 .font(.system(size: 8))
                                 .foregroundStyle(.tertiary)
-                            Text(shorten(leftover.path))
+                            Text(DisplayPath.short(leftover.path))
                                 .font(.system(size: 9.5, design: .monospaced))
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
@@ -312,10 +312,6 @@ struct AppRow: View {
         .onTapGesture { onInspect() }
     }
 
-    private func shorten(_ path: String) -> String {
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
-        return path.hasPrefix(home) ? "~" + path.dropFirst(home.count) : path
-    }
 }
 
 struct StartupRow: View {
