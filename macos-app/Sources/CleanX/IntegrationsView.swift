@@ -4,6 +4,7 @@ import SwiftUI
 struct IntegrationsView: View {
     @Environment(CleanXViewModel.self) private var model
     @State private var filter: AgentFilter = .all
+    @State private var manualSetup: AgentKind?
 
     private var agents: [AgentKind] {
         switch filter {
@@ -54,7 +55,7 @@ struct IntegrationsView: View {
                     spacing: 14
                 ) {
                     ForEach(agents) { agent in
-                        AgentCard(agent: agent)
+                        AgentCard(agent: agent) { manualSetup = agent }
                     }
                 }
 
@@ -77,6 +78,12 @@ struct IntegrationsView: View {
             .padding(22)
         }
         .task { await model.loadIntegrations() }
+        .alert(item: $manualSetup) { agent in
+            Alert(title: Text(L("未检测到客户端，仍要写入配置吗？")),
+                  message: Text(agent.configLabel),
+                  primaryButton: .cancel(Text(L("取消"))),
+                  secondaryButton: .default(Text(L("手动接入"))) { model.installAgent(agent) })
+        }
     }
 
     private var skillCard: some View {
@@ -345,7 +352,7 @@ enum AgentFilter {
 struct AgentCard: View {
     @Environment(CleanXViewModel.self) private var model
     let agent: AgentKind
-    @State private var confirmSetup = false
+    let requestSetup: () -> Void
 
     private var status: InstallStatus {
         model.integrations.statuses[agent] ?? .missing
@@ -381,32 +388,29 @@ struct AgentCard: View {
             Text(agent.vendor)
                 .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(.secondary)
-            Text(agent.configLabel)
-                .font(.system(size: 9.5, design: .monospaced))
-                .foregroundStyle(.tertiary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-            Spacer(minLength: 4)
-            HStack(spacing: 8) {
-                Button(status == .installed ? L("重新写入") : (detected ? L("一键接入") : L("手动接入"))) {
-                    if detected { model.installAgent(agent) } else { confirmSetup = true }
-                }
-                .disabled(model.integrations.statuses[agent] == nil)
-                .alert(L("未检测到客户端，仍要写入配置吗？"), isPresented: $confirmSetup) {
-                    Button(L("取消"), role: .cancel) {}
-                    Button(L("手动接入")) { model.installAgent(agent) }
-                } message: {
-                    Text(agent.configLabel)
-                }
-                .cleanXButtonStyle(GhostButtonStyle(tint: agentTint))
-                .controlSize(.small)
-                if status == .installed {
-                    Button(L("移除")) {
-                        model.uninstallAgent(agent)
+            if model.integrations.statuses[agent] == nil {
+                Spacer(minLength: 47)
+            } else {
+                Text(agent.configLabel)
+                    .font(.system(size: 9.5, design: .monospaced))
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Spacer(minLength: 4)
+                HStack(spacing: 8) {
+                    Button(status == .installed ? L("重新写入") : (detected ? L("一键接入") : L("手动接入"))) {
+                        if detected { model.installAgent(agent) } else { requestSetup() }
                     }
-                    .cleanXButtonStyle()
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .cleanXButtonStyle(GhostButtonStyle(tint: agentTint))
+                    .controlSize(.small)
+                    if status == .installed {
+                        Button(L("移除")) {
+                            model.uninstallAgent(agent)
+                        }
+                        .cleanXButtonStyle()
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                    }
                 }
             }
         }

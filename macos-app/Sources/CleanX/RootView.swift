@@ -34,7 +34,14 @@ struct RootView: View {
                 .frame(width: 216)
             VStack(spacing: 0) {
                 TopBar()
-                DetailContent(permissions: permissions)
+                // Paint the actual navigation and controls before constructing
+                // the scroll views, material cards, sheets and status bar.
+                if model.engineReady == nil && model.isPreparing && model.report == nil {
+                    Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    DetailContent(permissions: permissions)
+                        .transition(.opacity)
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
