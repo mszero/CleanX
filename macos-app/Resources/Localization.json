@@ -31,6 +31,10 @@
     "en": "AI Leftovers",
     "zh-Hans": "AI 残留"
   },
+  "AI 自动清理未开启，以下选择仅保存为偏好。": {
+    "en": "AI auto-clean is off. These preferences are saved for later.",
+    "zh-Hans": "AI 自动清理未开启，以下选择仅保存为偏好。"
+  },
   "AI 集成": {
     "en": "AI Integrations",
     "zh-Hans": "AI 集成"
@@ -170,6 +174,10 @@
   "人工确认": {
     "en": "Manual",
     "zh-Hans": "人工确认"
+  },
+  "仅处理达到闲置时间和体积阈值的安全项。执行前校验路径和符号链接，移入废纸篓并记录审计日志。": {
+    "en": "Only safe items meeting both thresholds qualify. Paths and links are checked before moving items to Trash and logging the action.",
+    "zh-Hans": "仅处理达到闲置时间和体积阈值的安全项。执行前校验路径和符号链接，移入废纸篓并记录审计日志。"
   },
   "仅已选": {
     "en": "Selected only",
@@ -446,6 +454,10 @@
   "复制 CLI": {
     "en": "Copy CLI",
     "zh-Hans": "复制 CLI"
+  },
+  "外置卷自动清理已关闭，仍可在存储可视化中浏览。": {
+    "en": "External volume auto-clean is off. Volumes can still be browsed in Storage.",
+    "zh-Hans": "外置卷自动清理已关闭，仍可在存储可视化中浏览。"
   },
   "大小": {
     "en": "Size",
@@ -1358,6 +1370,14 @@
   "重新读取": {
     "en": "Reload",
     "zh-Hans": "重新读取"
+  },
+  "闲置至少 %@ 且不小于 %llu MiB 时提示": {
+    "en": "Notify when idle for at least %@ and at least %llu MiB in size",
+    "zh-Hans": "闲置至少 %@ 且不小于 %llu MiB 时提示"
+  },
+  "闲置至少 %@ 且不小于 %llu MiB 时自动移入废纸篓": {
+    "en": "Move to Trash when idle for at least %@ and at least %llu MiB in size",
+    "zh-Hans": "闲置至少 %@ 且不小于 %llu MiB 时自动移入废纸篓"
   },
   "闲置阈值": {
     "en": "Idle threshold",

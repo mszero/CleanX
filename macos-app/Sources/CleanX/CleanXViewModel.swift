@@ -50,7 +50,7 @@ final class CleanXViewModel {
     var auditEntries: [AuditEntry] = []
     var doctorReport = ""
     var settings: AppSettings?
-    var settingsLoaded = false
+    var settingsError: String?
     var settingsSaving = false
     var autoPreview: AutoCleanPayload?
     var autoRunning = false
@@ -352,6 +352,7 @@ final class CleanXViewModel {
     }
 
     func loadSettings() async {
+        settingsError = nil
         await pendingSettings?.value
         let revision = settingsRevision
         do {
@@ -362,17 +363,10 @@ final class CleanXViewModel {
             return
         } catch {
             guard revision == settingsRevision else { return }
-            settings = AppSettings(
-                version: 1,
-                scanRoots: [],
-                devTools: CategoryPolicy(mode: .off, thresholdValue: 14, thresholdUnit: .days, minSizeMb: 100),
-                ai: CategoryPolicy(mode: .off, thresholdValue: 30, thresholdUnit: .days, minSizeMb: 200),
-                projects: CategoryPolicy(mode: .off, thresholdValue: 14, thresholdUnit: .days, minSizeMb: 100),
-                vendors: [],
-                allowRemovableVolumes: false
-            )
+            settingsError = error.localizedDescription
+            settings = nil
+            autoPreview = nil
         }
-        settingsLoaded = true
     }
 
     func previewAutoClean() async {

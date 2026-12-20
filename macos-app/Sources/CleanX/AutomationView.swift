@@ -25,6 +25,10 @@ struct AutomationView: View {
                     volumeSection(settings)
                     autoPreviewSection
                     safetyNote
+                } else if let error = model.settingsError {
+                    Text(error).foregroundStyle(Theme.warn)
+                    Button(L("重新读取")) { Task { await model.loadSettings() } }
+                        .cleanXButtonStyle(GhostButtonStyle(tint: Theme.accent))
                 } else {
                     ProgressView(L("读取设置…"))
                         .frame(maxWidth: .infinity)
@@ -47,7 +51,9 @@ struct AutomationView: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(L("模型厂商参与自动清理"))
                             .font(.system(size: 13, weight: .semibold))
-                        Text(L("只对勾选的厂商生效，未勾选的模型缓存永远不会被自动清理"))
+                        Text(settings.ai.mode == .auto
+                            ? L("只对勾选的厂商生效，未勾选的模型缓存永远不会被自动清理")
+                            : L("AI 自动清理未开启，以下选择仅保存为偏好。"))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
@@ -178,7 +184,7 @@ struct AutomationView: View {
                     .labelsHidden()
                 }
                 if !settings.allowRemovableVolumes {
-                    Text(L("主目录外的内容不会被清理，扫描时会被跳过。"))
+                    Text(L("外置卷自动清理已关闭，仍可在存储可视化中浏览。"))
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
                 }
@@ -194,7 +200,7 @@ struct AutomationView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(L("自动清理的三条硬性约束"))
                     .font(.caption.weight(.semibold))
-                Text(L("只清理 safe 风险项；只清理超过阈值的闲置内容；执行前校验符号链接与受控路径，全部移入废纸篓且写入审计日志。"))
+                Text(L("仅处理达到闲置时间和体积阈值的安全项。执行前校验路径和符号链接，移入废纸篓并记录审计日志。"))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
@@ -259,9 +265,9 @@ struct PolicyCard: View {
         case .off:
             return L("未启用，不会自动处理任何内容")
         case .notify:
-            return L("超过 \(policy.thresholdLabel) 时在扫描结果中提示")
+            return L("闲置至少 %@ 且不小于 %llu MiB 时提示", policy.thresholdLabel, policy.minSizeMb)
         case .auto:
-            return L("超过 \(policy.thresholdLabel) 且不小于 \(policy.minSizeMb) MB 时自动移入废纸篓")
+            return L("闲置至少 %@ 且不小于 %llu MiB 时自动移入废纸篓", policy.thresholdLabel, policy.minSizeMb)
         }
     }
 
@@ -306,7 +312,7 @@ struct PolicyCard: View {
                     Task { await model.updatePolicy(category, option: "--min-mb", value: String(value)) }
                 }
             ), in: 0...50_000, step: 50) {
-                Text("\(policy.minSizeMb) MB")
+                Text("\(policy.minSizeMb) MiB")
                     .font(.system(size: 13, weight: .semibold, design: .rounded))
                     .monospacedDigit()
                     .frame(width: 76, alignment: .trailing)
