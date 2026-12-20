@@ -5,6 +5,7 @@ struct StorageView: View {
 
     @State private var selected: StorageTarget?
     @State private var reader = VolumeReader()
+    @State private var analysis = UUID()
 
     private var overview: StorageOverview? { model.storage }
 
@@ -17,7 +18,8 @@ struct StorageView: View {
                     subtitle: L("按物理磁盘、APFS 容器与分区拆解空间，一眼看清谁在吃硬盘")
                 ) {
                     Button {
-                        Task { await model.loadStorage(); await model.loadUsage() }
+                        analysis = UUID()
+                        Task { await model.loadStorage() }
                     } label: {
                         Label(L("重新读取"), systemImage: "arrow.clockwise")
                     }
@@ -31,7 +33,8 @@ struct StorageView: View {
                         VolumeExplorer(target: selected, reader: reader)
                             .id(selected)
                     } else {
-                        CategoryUsageSection(overview: overview)
+                        CategoryUsageSection(analyze: { analysis = UUID() }, overview: overview)
+                            .task(id: analysis) { await model.loadUsage() }
                         UsageDetailSection()
                         UsageRankSection()
                     }
@@ -51,12 +54,7 @@ struct StorageView: View {
                 self.selected = overview?.targets.first { $0.id == selected.id && $0.root == selected.root }
             }
         }
-        .onAppear {
-            Task {
-                await model.loadStorage()
-                await model.loadUsage()
-            }
-        }
+        .task { await model.loadStorage() }
     }
 }
 
@@ -208,9 +206,9 @@ struct DiskRow: View {
                     .font(.system(size: 11, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
-                if let target = disk.mountPoint {
+                if let target = overview.targets.first(where: { $0.root == disk.mountPoint }) {
                     Button {
-                        model.selectDetail(target)
+                        selected = target
                     } label: {
                         HStack(spacing: 3) {
                             Text(L("查看"))
@@ -375,6 +373,7 @@ struct ContainerRow: View {
 }
 
 struct CategoryUsageSection: View {
+    let analyze: () -> Void
     @Environment(CleanXViewModel.self) private var model
     let overview: StorageOverview
 
@@ -387,12 +386,12 @@ struct CategoryUsageSection: View {
                         .foregroundStyle(Theme.project)
                     Text(L("空间构成"))
                         .font(.system(size: 13, weight: .semibold))
-                    if model.usageDetailLoading {
+                    if model.usageLoading {
                         ProgressView().controlSize(.mini)
                     }
                     Spacer()
                     Button {
-                        Task { await model.loadUsage() }
+                        analyze()
                     } label: {
                         Label(L("分析"), systemImage: "sparkle.magnifyingglass")
                     }
@@ -431,6 +430,21 @@ struct UsageCategoryRow: View {
     }
 
     var body: some View {
+        Button {
+            switch category.category {
+            case "user_files": model.showPersonalFolders(category)
+            case "apps": model.selectDetail(model.analyzer.applications)
+            case "library": model.selectDetail(model.analyzer.home + "/Library")
+            case "developer": model.selectDetail(model.analyzer.home + "/Library/Developer")
+            default: break
+            }
+        } label: {
+            categoryLabel
+        }
+        .cleanXButtonStyle()
+    }
+
+    private var categoryLabel: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 8) {
                 Image(systemName: category.symbol)
@@ -460,24 +474,8 @@ struct UsageCategoryRow: View {
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .background(hovering ? Color.primary.opacity(0.03) : Color.clear)
-        .onTapGesture {
-            guard let path = category.top.first?.path else { return }
-            let root = rootPath(of: path)
-            model.selectDetail(root)
-        }
     }
 
-    private func rootPath(of path: String) -> String {
-        switch category.category {
-        case "apps": return "/Applications"
-        case "user_files", "library", "developer":
-            let home = FileManager.default.homeDirectoryForCurrentUser.path
-            if category.category == "library" { return home + "/Library" }
-            if category.category == "developer" { return home + "/Library/Developer" }
-            return path
-        default: return path
-        }
-    }
 }
 
 struct UsageRankSection: View {
@@ -580,7 +578,12 @@ struct UsageDetailSection: View {
                 }
 
                 if let detail, detail.isDirectory {
-                    header(detail)
+                    if model.usageDetailLoading {
+                        Text(detail.path ?? "").font(.caption).lineLimit(1).truncationMode(.middle)
+                    } else {
+                        header(detail)
+                        ForEach(detail.notes, id: \.self) { Text($0).font(.caption).foregroundStyle(Theme.warn) }
+                    }
                     Divider()
                     rows(detail)
                 } else if let path = model.detailPath {
@@ -593,7 +596,7 @@ struct UsageDetailSection: View {
             }
         }
         .task(id: model.detailPath) {
-            if let path = model.detailPath { await model.loadUsageDetail(path: path) }
+            if let path = model.detailPath, path != CleanXViewModel.personalFolders { await model.loadUsageDetail(path: path) }
         }
     }
 
@@ -615,9 +618,9 @@ struct UsageDetailSection: View {
                     .monospacedDigit()
             }
             HStack(spacing: 18) {
-                stat(L("文件"), "\(detail.fileCount ?? 0)", Theme.accent)
+                if let count = detail.fileCount { stat(L("文件"), "\(count)", Theme.accent) }
                 stat(L("目录"), "\(detail.dirCount ?? 0)", Theme.project)
-                stat(L("隐藏文件"), "\(detail.hiddenFileCount ?? 0)", Theme.warn)
+                if let count = detail.hiddenFileCount { stat(L("隐藏文件"), "\(count)", Theme.warn) }
             }
         }
     }
@@ -636,7 +639,7 @@ struct UsageDetailSection: View {
 
     private func rows(_ detail: UsageReport) -> some View {
         let entries = (detail.entries ?? []).filter { entry in
-            model.showHiddenFiles || !URL(fileURLWithPath: entry.path).lastPathComponent.hasPrefix(".")
+            model.showHiddenFiles || !entry.name.hasPrefix(".")
         }
         return VStack(spacing: 0) {
             HStack(spacing: 8) {
@@ -675,38 +678,41 @@ struct UsagePathRow: View {
     let entry: UsageEntry
     @State private var hovering = false
 
-    private var isDirectory: Bool {
-        var isDir: ObjCBool = false
-        return FileManager.default.fileExists(atPath: entry.path, isDirectory: &isDir) && isDir.boolValue
-    }
-
-    private var name: String {
-        URL(fileURLWithPath: entry.path).lastPathComponent
-    }
+    private var isDirectory: Bool { entry.directory == true }
+    private var name: String { entry.name }
 
     var body: some View {
         HStack(spacing: 7) {
-            Image(systemName: isDirectory ? "folder.fill" : "doc.fill")
-                .font(.system(size: 9.5))
-                .foregroundStyle(isDirectory ? Theme.project : Color.secondary.opacity(0.6))
-                .frame(width: 14)
-            Text(name)
-                .font(.system(size: 11, design: .monospaced))
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .help(entry.path)
-            Spacer()
-            if isDirectory {
-                Text(L("查看"))
-                    .font(.system(size: 9))
-                    .foregroundStyle(Theme.project)
-                    .opacity(hovering ? 1 : 0.55)
+            Button {
+                if isDirectory { model.selectDetail(entry.path) }
+                else { model.revealInFinder(entry.path) }
+            } label: {
+                HStack(spacing: 7) {
+                    Image(systemName: isDirectory ? "folder.fill" : "doc.fill")
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(isDirectory ? Theme.project : Color.secondary.opacity(0.6))
+                        .frame(width: 14)
+                    Text(name)
+                        .font(.system(size: 11, design: .monospaced))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .help(entry.path)
+                    Spacer()
+                    if isDirectory {
+                        Text(L("查看"))
+                            .font(.system(size: 9))
+                            .foregroundStyle(Theme.project)
+                            .opacity(hovering ? 1 : 0.55)
+                    }
+                    Text(model.usageDetailLoading && isDirectory ? "…" : entry.sizeLabel)
+                        .font(.system(size: 10.5, weight: .medium, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .frame(width: 90, alignment: .trailing)
+                }
+                .contentShape(Rectangle())
             }
-            Text(entry.sizeLabel)
-                .font(.system(size: 10.5, weight: .medium, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
-                .frame(width: 90, alignment: .trailing)
+            .cleanXButtonStyle()
             Button {
                 model.revealInFinder(entry.path)
             } label: {
@@ -721,11 +727,6 @@ struct UsagePathRow: View {
         .background(hovering ? Color.primary.opacity(0.045) : Color.clear)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
-        .onTapGesture {
-            if isDirectory {
-                model.selectDetail(entry.path)
-            }
-        }
     }
 }
 
@@ -740,6 +741,7 @@ private struct VolumeExplorer: View {
     @State private var force = false
     @State private var components: [String] = []
     @State private var result: VolumeScan?
+    @State private var preview: VolumeScan?
     @State private var failure: String?
     @State private var limit = 60
     @State private var largest = false
@@ -813,11 +815,13 @@ private struct VolumeExplorer: View {
                             refresh = UUID()
                         }.cleanXButtonStyle(GhostButtonStyle())
                     }
+                    if let preview { listing(preview, pending: true) }
                 }
             }
         }
         .task(id: refresh) { await load() }
         .onChange(of: components) {
+            preview = nil
             result = nil
             query = ""
             stopped = false
@@ -841,12 +845,13 @@ private struct VolumeExplorer: View {
         }.padding(.leading, 8)
     }
 
-    @ViewBuilder private func listing(_ scan: VolumeScan) -> some View {
+    @ViewBuilder private func listing(_ scan: VolumeScan, pending: Bool = false) -> some View {
         let entries = (largest ? scan.largest : scan.entries).filter {
             query.isEmpty || $0.name.localizedCaseInsensitiveContains(query)
         }
         HStack {
             SegmentedChoice(options: [(L("目录与文件"), false), (L("最大文件"), true)], selection: $largest)
+                .disabled(pending)
             Spacer()
             TextField(L("搜索文件名"), text: $query).frame(width: 150)
         }
@@ -863,9 +868,12 @@ private struct VolumeExplorer: View {
                             .foregroundStyle(entry.directory ? Theme.project : Theme.accent)
                         Text(largest ? entry.path : entry.name).lineLimit(1).truncationMode(.middle)
                         Spacer()
-                        ProgressView(value: min(1, Double(entry.bytes) / Double(max(1, scan.bytes))))
-                            .frame(width: 84).tint(Theme.project)
-                        Text(ByteFormat.string(entry.bytes)).monospacedDigit().frame(width: 94, alignment: .trailing)
+                        if !pending {
+                            ProgressView(value: min(1, Double(entry.bytes) / Double(max(1, scan.bytes))))
+                                .frame(width: 84).tint(Theme.project)
+                        }
+                        Text(pending && entry.directory ? "…" : ByteFormat.string(entry.bytes))
+                            .monospacedDigit().frame(width: 94, alignment: .trailing)
                     }
                     .font(.system(size: 13)).contentShape(Rectangle())
                 }.cleanXButtonStyle().help(entry.path)
@@ -884,14 +892,18 @@ private struct VolumeExplorer: View {
         request = token
         defer { if request == token { request = nil } }
         result = nil
+        preview = nil
         failure = nil
         limit = 60
         visited = 0
         measured = 0
         guard !stopped else { failure = L("扫描已取消"); return }
         do {
-            // Let rapid volume changes settle before opening a directory.
-            try await Task.sleep(for: .milliseconds(180))
+            let initial = try await reader.preview(target: target, components: components)
+            guard !Task.isCancelled, request == token else { return }
+            preview = initial
+            // Delay only the recursive work, never the first screen of names.
+            if components.isEmpty { try await Task.sleep(for: .milliseconds(60)) }
             let bypass = force
             force = false
             let value = try await reader.read(target: target, components: components, force: bypass) { count, size in
@@ -902,7 +914,7 @@ private struct VolumeExplorer: View {
                 }
             }
             try Task.checkCancellation()
-            if request == token { result = value }
+            if request == token { result = value; preview = nil }
         } catch {
             if !Task.isCancelled && request == token { failure = error.localizedDescription }
         }

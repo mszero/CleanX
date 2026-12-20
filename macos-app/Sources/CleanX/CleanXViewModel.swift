@@ -36,6 +36,9 @@ final class CleanXViewModel {
     var searchText = ""
     var storage: StorageOverview?
     var usage: UsageReport?
+    @ObservationIgnored var analyzer = StorageAnalyzer(
+        home: FileManager.default.homeDirectoryForCurrentUser.path, applications: "/Applications")
+    @ObservationIgnored private var analysisID: UUID?
     var appsReport: AppScanReport?
     var storageLoading = false
     var usageLoading = false
@@ -351,15 +354,20 @@ final class CleanXViewModel {
     }
 
     func loadUsage() async {
-        guard !usageLoading else { return }
+        guard !Task.isCancelled else { return }
+        let id = UUID()
+        analysisID = id
         usageLoading = true
-        defer { usageLoading = false }
+        let previous = usage
+        defer { if analysisID == id { usageLoading = false } }
         do {
-            usage = try await EngineBridge.usage()
+            try await analyzer.analyze { partial in
+                if self.analysisID == id && !Task.isCancelled { self.usage = partial }
+            }
         } catch is CancellationError {
-            return
+            if analysisID == id { usage = previous }
         } catch {
-            errorMessage = error.localizedDescription
+            if analysisID == id { errorMessage = error.localizedDescription }
         }
     }
 
@@ -420,6 +428,17 @@ final class CleanXViewModel {
         }
     }
 
+    static let personalFolders = "cleanx:personal-folders"
+
+    func showPersonalFolders(_ category: CategoryUsage) {
+        detailPath = Self.personalFolders
+        usageDetailLoading = false
+        usagePath = UsageReport(sessionId: "", scannedAt: "", totalBytes: category.bytes,
+            categories: [], largestFiles: [], notes: [], entries: category.top,
+            path: category.title, mountPoint: nil, fileCount: nil, dirCount: UInt64(category.top.count),
+            hiddenFileCount: nil, rootKind: "directory")
+    }
+
     func selectDetail(_ path: String?) {
         detailPath = path
         usagePath = nil
@@ -431,8 +450,11 @@ final class CleanXViewModel {
         usageDetailLoading = true
         defer { if !Task.isCancelled && path == detailPath { usageDetailLoading = false } }
         do {
-            let value = try await EngineBridge.usage(path: path)
-            if !Task.isCancelled && path == detailPath { usagePath = value }
+            for preview in [true, false] {
+                let value = try await analyzer.detail(path, preview: preview)
+                guard !Task.isCancelled, path == detailPath else { return }
+                usagePath = value
+            }
         } catch {
             if !Task.isCancelled && path == detailPath { errorMessage = error.localizedDescription }
         }
