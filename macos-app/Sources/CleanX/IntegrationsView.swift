@@ -130,6 +130,7 @@ struct IntegrationsView: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
+                    ScanBadge(time: model.dedupTime)
                     Button {
                         Task { await model.analyzeModels() }
                     } label: {
@@ -297,6 +298,7 @@ struct IntegrationsView: View {
                     Label(L("引擎状态"), systemImage: "gearshape.2.fill")
                         .font(.system(size: 13, weight: .semibold))
                     Spacer()
+                    ScanBadge(time: model.doctorTime)
                     Text("v\(model.engineVersion)")
                         .font(.system(size: 10, weight: .medium, design: .rounded))
                         .padding(.horizontal, 8)

@@ -90,6 +90,7 @@ struct AutomationView: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
+                    ScanBadge(time: model.autoTime)
                     Button {
                         Task { await model.previewAutoClean() }
                     } label: {

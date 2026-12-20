@@ -101,6 +101,7 @@ struct TopBar: View {
                 Text(model.route.title)
                     .font(.system(size: 16, weight: .semibold))
                 Spacer()
+                ScanBadge(time: model.smartTime)
                 ScanScopePicker()
                 if model.canCancelScan {
                     Button(L("取消扫描")) { model.cancelScan() }
@@ -498,6 +499,7 @@ struct StartupSection: View {
                     Text(L("开机启动与后台服务"))
                         .font(.system(size: 13, weight: .semibold))
                     Spacer()
+                    ScanBadge(time: model.startupTime)
                     MenuChoice(
                         title: L("筛选"),
                         options: StartupFilter.allCases.map { ($0.title, $0) },

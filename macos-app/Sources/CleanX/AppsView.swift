@@ -23,6 +23,7 @@ struct AppsView: View {
                     eyebrow: "Uninstall",
                     title: L("软件卸载")
                 ) {
+                    ScanBadge(time: model.appsTime)
                     Button {
                         Task { await model.loadApps(force: true) }
                     } label: {

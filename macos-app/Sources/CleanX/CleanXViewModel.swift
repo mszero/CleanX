@@ -5,6 +5,15 @@ import Observation
 @MainActor
 @Observable
 final class CleanXViewModel {
+    var smartTime: ScanTime?
+    var appsTime: ScanTime?
+    var startupTime: ScanTime?
+    var storageTime: ScanTime?
+    var usageTime: ScanTime?
+    var detailTime: ScanTime?
+    var autoTime: ScanTime?
+    var dedupTime: ScanTime?
+    var doctorTime: ScanTime?
     var route: AppRoute = .overview
     var showingAbout = false
     var scope: ScanScope = .all
@@ -111,6 +120,9 @@ final class CleanXViewModel {
             pendingScan = true
             return
         }
+        let timing = ScanTime()
+        smartTime = timing
+        defer { timing.finish() }
         isScanning = true
         errorMessage = nil
         statusLine = L("正在扫描…")
@@ -133,8 +145,10 @@ final class CleanXViewModel {
             // expected and must not surface as a scan error.
             scanDiff = try? await EngineBridge.diff()
         } catch is CancellationError {
+            timing.finish(.cancelled)
             statusLine = L("扫描已取消")
         } catch {
+            timing.finish(error is CancellationError ? .cancelled : .failed)
             report = nil
             scanDiff = nil
             selectedIds = []
@@ -143,6 +157,7 @@ final class CleanXViewModel {
         }
         scanTask = nil
         isScanning = false
+        timing.finish()
         if pendingScan {
             pendingScan = false
             await scanNow()
@@ -265,6 +280,9 @@ final class CleanXViewModel {
 
     func previewAutoClean() async {
         guard !autoRunning, !settingsSaving else { return }
+        let timing = ScanTime()
+        autoTime = timing
+        defer { timing.finish() }
         autoRunning = true
         defer { autoRunning = false }
         errorMessage = nil
@@ -276,6 +294,7 @@ final class CleanXViewModel {
                 autoPreview = preview
             }
         } catch {
+            timing.finish(error is CancellationError ? .cancelled : .failed)
             errorMessage = error.localizedDescription
         }
     }
@@ -283,6 +302,9 @@ final class CleanXViewModel {
     func runAutoClean() async {
         guard !autoRunning, !settingsSaving, !isCleaning, !isScanning,
               let preview = autoPreview, preview.dryRun, !preview.candidates.isEmpty else { return }
+        let timing = ScanTime()
+        autoTime = timing
+        defer { timing.finish() }
         autoRunning = true
         defer { autoRunning = false }
         errorMessage = nil
@@ -303,6 +325,7 @@ final class CleanXViewModel {
             await refreshAudit()
             await scanNow()
         } catch {
+            timing.finish(error is CancellationError ? .cancelled : .failed)
             errorMessage = error.localizedDescription
         }
     }
@@ -321,13 +344,18 @@ final class CleanXViewModel {
 
     func loadStartups() async {
         guard !startupLoading else { return }
+        let timing = ScanTime()
+        startupTime = timing
+        defer { timing.finish() }
         startupLoading = true
         defer { startupLoading = false }
         do {
             startupReport = try await EngineBridge.startups()
         } catch is CancellationError {
+            timing.finish(.cancelled)
             return
         } catch {
+            timing.finish(error is CancellationError ? .cancelled : .failed)
             errorMessage = error.localizedDescription
         }
     }
@@ -345,13 +373,18 @@ final class CleanXViewModel {
 
     func loadStorage() async {
         guard !storageLoading else { return }
+        let timing = ScanTime()
+        storageTime = timing
+        defer { timing.finish() }
         storageLoading = true
         defer { storageLoading = false }
         do {
             storage = try await EngineBridge.storage()
         } catch is CancellationError {
+            timing.finish(.cancelled)
             return
         } catch {
+            timing.finish(error is CancellationError ? .cancelled : .failed)
             errorMessage = error.localizedDescription
         }
     }
@@ -360,6 +393,9 @@ final class CleanXViewModel {
         guard !Task.isCancelled else { return }
         let id = UUID()
         analysisID = id
+        let timing = ScanTime()
+        usageTime = timing
+        defer { timing.finish() }
         usageLoading = true
         let previous = usage
         defer { if analysisID == id { usageLoading = false } }
@@ -368,8 +404,10 @@ final class CleanXViewModel {
                 if self.analysisID == id && !Task.isCancelled { self.usage = partial }
             }
         } catch is CancellationError {
+            timing.finish(.cancelled)
             if analysisID == id { usage = previous }
         } catch {
+            timing.finish(error is CancellationError ? .cancelled : .failed)
             if analysisID == id { errorMessage = error.localizedDescription }
         }
     }
@@ -377,6 +415,9 @@ final class CleanXViewModel {
     func loadApps(force: Bool = false) async {
         guard !appsLoading else { return }
         if !force, appsReport != nil, let appsLoadedAt, appsLoadedAt.duration(to: .now) < .seconds(15) { return }
+        let timing = ScanTime()
+        appsTime = timing
+        defer { timing.finish() }
         appsLoading = true
         defer { appsLoading = false; appPreview = [] }
         do {
@@ -388,8 +429,10 @@ final class CleanXViewModel {
             appsReport = try await full
             appsLoadedAt = .now
         } catch is CancellationError {
+            timing.finish(.cancelled)
             return
         } catch {
+            timing.finish(error is CancellationError ? .cancelled : .failed)
             errorMessage = error.localizedDescription
         }
     }
@@ -443,6 +486,7 @@ final class CleanXViewModel {
     static let personalFolders = "cleanx:personal-folders"
 
     func showPersonalFolders(_ category: CategoryUsage) {
+        detailTime = nil
         detailPath = Self.personalFolders
         usageDetailLoading = false
         usagePath = UsageReport(sessionId: "", scannedAt: "", totalBytes: category.bytes,
@@ -454,6 +498,7 @@ final class CleanXViewModel {
     func selectDetail(_ path: String?) {
         // SwiftUI does not restart .task(id:) when an already open category is clicked.
         if let path, path == detailPath, usageDetailLoading || usagePath != nil { return }
+        detailTime = nil
         detailPath = path
         usagePath = nil
         usageDetailLoading = path != nil
@@ -461,6 +506,9 @@ final class CleanXViewModel {
 
     func loadUsageDetail(path: String) async {
         guard path == detailPath else { return }
+        let timing = ScanTime()
+        detailTime = timing
+        defer { timing.finish() }
         usageDetailLoading = true
         defer { if !Task.isCancelled && path == detailPath { usageDetailLoading = false } }
         do {
@@ -470,6 +518,7 @@ final class CleanXViewModel {
                 usagePath = value
             }
         } catch {
+            timing.finish(error is CancellationError ? .cancelled : .failed)
             if !Task.isCancelled && path == detailPath {
                 selectDetail(nil)
                 errorMessage = error.localizedDescription
@@ -505,16 +554,21 @@ final class CleanXViewModel {
 
     func analyzeModels() async {
         guard !dedupRunning else { return }
+        let timing = ScanTime()
+        dedupTime = timing
+        defer { timing.finish() }
         dedupRunning = true
         errorMessage = nil
         do {
             guard !modelDirectories().isEmpty else {
                 errorMessage = L("本机没有发现 Ollama、Hugging Face 或 LM Studio 的模型目录")
+                timing.finish(.failed)
                 dedupRunning = false
                 return
             }
             dedupReport = try await EngineBridge.dedup(dirs: modelDirectories(), apply: false)
         } catch {
+            timing.finish(error is CancellationError ? .cancelled : .failed)
             errorMessage = error.localizedDescription
         }
         dedupRunning = false
@@ -522,11 +576,15 @@ final class CleanXViewModel {
 
     func deduplicateModels() async {
         guard !dedupRunning else { return }
+        let timing = ScanTime()
+        dedupTime = timing
+        defer { timing.finish() }
         dedupRunning = true
         errorMessage = nil
         do {
             guard !modelDirectories().isEmpty else {
                 errorMessage = L("本机没有发现 Ollama、Hugging Face 或 LM Studio 的模型目录")
+                timing.finish(.failed)
                 dedupRunning = false
                 return
             }
@@ -536,6 +594,7 @@ final class CleanXViewModel {
             saveDedupRecovery()
             await refreshAudit()
         } catch {
+            timing.finish(error is CancellationError ? .cancelled : .failed)
             errorMessage = error.localizedDescription
         }
         dedupRunning = false
@@ -563,11 +622,16 @@ final class CleanXViewModel {
     }
 
     func refreshDoctor() async {
+        let timing = ScanTime()
+        doctorTime = timing
+        defer { timing.finish() }
         do {
             doctorReport = try await EngineBridge.doctor()
         } catch is CancellationError {
+            timing.finish(.cancelled)
             return
         } catch {
+            timing.finish(error is CancellationError ? .cancelled : .failed)
             doctorReport = error.localizedDescription
         }
     }

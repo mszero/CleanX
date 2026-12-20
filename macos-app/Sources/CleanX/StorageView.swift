@@ -18,6 +18,7 @@ struct StorageView: View {
                     title: L("存储可视化")
                 ) {
                     HStack(spacing: 8) {
+                        ScanBadge(time: model.storageTime)
                         Button {
                             trash = StorageTrash(target: selected)
                         } label: {
@@ -397,6 +398,7 @@ struct CategoryUsageSection: View {
                         .foregroundStyle(Theme.project)
                     Text(L("空间构成"))
                         .font(.system(size: 13, weight: .semibold))
+                    ScanBadge(time: model.usageTime)
                     if model.usageLoading {
                         ProgressView().controlSize(.mini)
                     }
@@ -568,6 +570,7 @@ struct UsageDetailSection: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
+                    ScanBadge(time: model.detailTime)
                     if model.usageDetailLoading {
                         ProgressView().controlSize(.mini)
                     }
@@ -756,6 +759,7 @@ private struct VolumeExplorer: View {
     @State private var failure: String?
     @State private var limit = 60
     @State private var largest = false
+    @State private var timing: ScanTime?
     @State private var refresh = UUID()
     @State private var query = ""
 
@@ -769,6 +773,7 @@ private struct VolumeExplorer: View {
                 HStack {
                     Label(target.label, systemImage: "internaldrive.fill").font(.headline)
                     Spacer()
+                    ScanBadge(time: timing)
                     metric(L("容量"), target.capacity)
                     let free = result?.free ?? target.free
                     metric(L("已用"), target.used ?? free.map { target.capacity.saturatingSubtract($0) })
@@ -790,7 +795,9 @@ private struct VolumeExplorer: View {
                 }
                 Text(L("按文件占用统计，含隐藏项。APFS 卷共享容器空间，快照和共享块可能导致差异。"))
                     .font(.caption).foregroundStyle(.secondary)
-                if let failure {
+                if stopped {
+                    EmptyView()
+                } else if let failure {
                     Text(failure).foregroundStyle(Theme.warn)
                 } else if let result {
                     if result.skipped > 0 {
@@ -910,12 +917,16 @@ private struct VolumeExplorer: View {
         limit = 60
         visited = 0
         measured = 0
-        guard !stopped else { failure = L("扫描已取消"); return }
+        guard !stopped else { timing?.finish(.cancelled); return }
+        let run = ScanTime()
+        timing = run
+        defer { run.finish() }
         do {
             let bypass = force
             force = false
             if !bypass, let value = await reader.cached(target: target, components: components) {
                 guard !Task.isCancelled, request == token else { return }
+                run.finish(.cached)
                 result = value; preview = nil
                 return
             }
@@ -932,6 +943,7 @@ private struct VolumeExplorer: View {
             try Task.checkCancellation()
             if request == token { result = value; preview = nil }
         } catch {
+            run.finish(.failed)
             if !Task.isCancelled && request == token { failure = error.localizedDescription }
         }
     }
@@ -944,12 +956,14 @@ struct StorageTrashPanel: View {
     @State private var complete = false
     @State private var errorText: String?
     @State private var query = ""
+    @State private var timing: ScanTime?
     @State private var refresh = UUID()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 Label(L("废纸篓"), systemImage: "trash").font(.headline)
+                ScanBadge(time: timing)
                 if !complete { ProgressView().controlSize(.small) }
                 Spacer()
                 if complete, let scan {
@@ -1009,6 +1023,9 @@ struct StorageTrashPanel: View {
             errorText = nil
             scan = nil
             complete = false
+            let run = ScanTime()
+            timing = run
+            defer { run.finish() }
             do {
                 for preview in [true, false] {
                     let value = try await location.read(preview: preview)
@@ -1016,6 +1033,7 @@ struct StorageTrashPanel: View {
                     scan = value
                 }
             } catch {
+                run.finish(.failed)
                 if Task.isCancelled { return }
                 errorText = error.localizedDescription
             }

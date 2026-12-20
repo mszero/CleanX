@@ -559,6 +559,10 @@
     "en": "Forgot \\(report.removed.count) pkg receipt(s)",
     "zh-Hans": "已移除 \\(report.removed.count) 个 pkg 收据"
   },
+  "已读取缓存": {
+    "en": "Cached",
+    "zh-Hans": "已读取缓存"
+  },
   "已选 \\(ByteFormat.string(selectedBytes))": {
     "en": "\\(ByteFormat.string(selectedBytes)) selected",
     "zh-Hans": "已选 \\(ByteFormat.string(selectedBytes))"
@@ -678,6 +682,10 @@
   "扫描失败": {
     "en": "Scan failed",
     "zh-Hans": "扫描失败"
+  },
+  "扫描完成": {
+    "en": "Scan complete",
+    "zh-Hans": "扫描完成"
   },
   "扫描已取消": {
     "en": "Scan canceled",

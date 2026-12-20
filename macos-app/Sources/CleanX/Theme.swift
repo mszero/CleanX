@@ -348,3 +348,56 @@ struct FinderRevealIcon: View {
             .accessibilityLabel(L("在 Finder 中显示"))
     }
 }
+
+@MainActor @Observable
+final class ScanTime {
+    enum State { case running, complete, cancelled, failed, cached }
+    private let start = ContinuousClock.now
+    private(set) var state = State.running
+    private var elapsed: Duration?
+
+    func finish(_ outcome: State = .complete) {
+        guard elapsed == nil else { return }
+        elapsed = start.duration(to: .now)
+        state = Task.isCancelled ? .cancelled : outcome
+    }
+
+    var label: String {
+        let parts = (elapsed ?? start.duration(to: .now)).components
+        let seconds = Double(parts.seconds) + Double(parts.attoseconds) / 1e18
+        return seconds < 1 ? String(format: "%.0f ms", seconds * 1000) : String(format: "%.1f s", seconds)
+    }
+}
+
+struct ScanBadge: View {
+    let time: ScanTime?
+
+    var body: some View {
+        if let time {
+            Group {
+                switch time.state {
+                case .running:
+                    TimelineView(.periodic(from: .now, by: 0.25)) { _ in
+                        badge(L("扫描中"), "clock", time.label, Theme.accent)
+                    }
+                case .complete: badge(L("扫描完成"), "checkmark.circle.fill", time.label, Theme.safe)
+                case .failed: badge(L("扫描失败"), "exclamationmark.circle", time.label, Theme.danger)
+                case .cancelled: badge(L("扫描已取消"), "stop.circle", time.label, .secondary)
+                case .cached: badge(L("已读取缓存"), "clock.arrow.circlepath", time.label, .secondary)
+                }
+            }
+            .font(.system(size: 11.5, weight: .medium))
+            .foregroundStyle(.secondary)
+        }
+    }
+
+    private func badge(_ text: String, _ symbol: String, _ duration: String, _ color: Color) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: symbol).foregroundStyle(color)
+            Text(text)
+            Text(duration).monospacedDigit()
+        }
+        .lineLimit(1)
+        .accessibilityElement(children: .combine)
+    }
+}
