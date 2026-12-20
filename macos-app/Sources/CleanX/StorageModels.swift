@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import os
 #if canImport(CleanXMetadata)
 import CleanXMetadata
 #endif
@@ -566,6 +567,7 @@ struct VolumeScan: Sendable {
     // The parent stays pinned until all workers have exited. Each child
     // rechecks the enumerated inode/device before reading any descendants.
     static func readParallel(root: String, components: [String], mode: Mode = .full, workers: Int = 5,
+                             summarySlots: OSAllocatedUnfairLock<Int>? = nil,
                              progress: @escaping @Sendable (Int, UInt64) -> Void = { _, _ in }) async throws -> Self {
         guard mode != .preview, workers > 0 else {
             return try read(root: root, components: components, mode: mode, progress: progress)
@@ -607,6 +609,10 @@ struct VolumeScan: Sendable {
                     defer { close(child) }
                     let report: @Sendable (Int, UInt64) -> Void = { updates.record(worker, $0, $1) }
                     #if canImport(CleanXMetadata)
+                    if mode == .summary, let summarySlots {
+                        part = try await summarize(child, device: device, depth: 1, slots: summarySlots)
+                        return (worker, index, part)
+                    }
                     // A separate open (unlike dup) leaves the original cursor
                     // untouched for a complete retry on unsupported filesystems.
                     if try part.readBatches(child, device: device, path: entry.path, mode: mode, progress: report) {
@@ -625,12 +631,8 @@ struct VolumeScan: Sendable {
                 if next < directories.count { enqueue(worker) }
                 let entry = initial.entries[index]
                 result.entries[index] = Entry(path: entry.path, directory: true, identity: entry.identity, bytes: part.bytes)
-                result.bytes += part.bytes
+                result.mergeCounts(part)
                 result.visited += part.visited
-                result.files += part.files
-                result.directories += part.directories
-                result.hidden += part.hidden
-                result.skipped += part.skipped
                 result.fileTypes.merge(part.fileTypes, uniquingKeysWith: +)
                 if !part.largest.isEmpty {
                     ranked.append(contentsOf: part.largest.map { (index, $0) })
@@ -646,6 +648,14 @@ struct VolumeScan: Sendable {
         result.largest = ranked.map(\.entry)
         result.entries.sort { $0.bytes > $1.bytes }
         return result
+    }
+
+    private mutating func mergeCounts(_ other: Self) {
+        bytes += other.bytes
+        files += other.files
+        directories += other.directories
+        hidden += other.hidden
+        skipped += other.skipped
     }
 
     private static func verifiedChild(_ fd: Int32, name: String, device: dev_t, inode: UInt64?) -> Int32? {
@@ -689,6 +699,92 @@ struct VolumeScan: Sendable {
     }
 
     #if canImport(CleanXMetadata)
+    private enum Descent {
+        case opened(Int32), skipped, changed
+    }
+
+    private mutating func openDescendant(_ fd: Int32, name: String, device: dev_t,
+                                         inode: UInt64, depth: Int) -> Descent {
+        guard depth < 256, let child = Self.verifiedChild(fd, name: name, device: device, inode: inode) else {
+            // Count inaccessible directories without retrying readable siblings.
+            var meta = stat()
+            if fstatat(fd, name, &meta, AT_SYMLINK_NOFOLLOW) == 0 {
+                guard meta.st_dev == device else { return .skipped }
+                guard meta.st_mode & S_IFMT == S_IFDIR, meta.st_ino == inode else {
+                    skipped += 1
+                    return .changed
+                }
+                directories += 1
+            }
+            skipped += 1
+            return .skipped
+        }
+        directories += 1
+        return .opened(child)
+    }
+
+    // A single app or cache can dominate the whole disk analysis. Allow
+    // spare workers to take branches below it without queuing every file.
+    private static func summarize(_ fd: Int32, device: dev_t, depth: Int,
+                                  slots: OSAllocatedUnfairLock<Int>) async throws -> Self {
+        try Task.checkCancellation()
+        var part = Self()
+        var children: [(String, UInt64)] = []
+        // Record only a bounded set of branches. Walk overflow inline.
+        // Publish no totals or jobs until this level was read successfully.
+        let collect: (String, UInt64) -> Bool = { name, inode in
+            guard children.count < 256 else { return false }
+            children.append((name, inode))
+            return true
+        }
+        let complete = try part.walkBulk(fd, device: device, path: "", depth: depth,
+                                         mode: .summary, progress: { _, _ in },
+                                         deferChild: depth < 6 ? collect : nil)
+        guard complete else {
+            // No child jobs started. Retry only the affected branch.
+            part = Self()
+            let fresh = openat(fd, ".", O_RDONLY | O_CLOEXEC | O_DIRECTORY | O_NOFOLLOW)
+            guard fresh >= 0 else { part.skipped = 1; return part }
+            defer { close(fresh) }
+            _ = try part.walk(fresh, device: device, path: "", depth: depth, mode: .summary) { _, _ in }
+            return part
+        }
+        guard !children.isEmpty else { return part }
+        try await withThrowingTaskGroup(of: Self.self) { group in
+            var pending = 0
+            for (i, child) in children.enumerated() {
+                try Task.checkCancellation()
+                let (name, inode) = child
+                guard case let .opened(next) = part.openDescendant(fd, name: name, device: device,
+                                                                  inode: inode, depth: depth) else { continue }
+                // Never block on a permit. The last child stays on this task.
+                if i + 1 < children.count, slots.withLock({ available in
+                    guard available > 0 else { return false }
+                    available -= 1
+                    return true
+                }) {
+                    group.addTask {
+                        defer {
+                            close(next)
+                            slots.withLock { $0 += 1 }
+                        }
+                        return try await summarize(next, device: device, depth: depth + 1, slots: slots)
+                    }
+                    pending += 1
+                    if pending >= 8, let result = try await group.next() {
+                        part.mergeCounts(result)
+                        pending -= 1
+                    }
+                } else {
+                    defer { close(next) }
+                    part.mergeCounts(try await summarize(next, device: device, depth: depth + 1, slots: slots))
+                }
+            }
+            for try await result in group { part.mergeCounts(result) }
+        }
+        return part
+    }
+
     private mutating func readBatches(_ child: Int32, device: dev_t, path: String, mode: Mode,
                                       progress: @Sendable (Int, UInt64) -> Void) throws -> Bool {
         let fd = openat(child, ".", O_RDONLY | O_CLOEXEC | O_DIRECTORY | O_NOFOLLOW)
@@ -700,7 +796,8 @@ struct VolumeScan: Sendable {
     // Only descendants use batches. Keep full stat identities for all
     // visible rows (including ranked files) and verify each directory.
     private mutating func walkBulk(_ fd: Int32, device: dev_t, path: String, depth: Int, mode: Mode,
-                                   progress: @Sendable (Int, UInt64) -> Void) throws -> Bool {
+                                   progress: @Sendable (Int, UInt64) -> Void,
+                                   deferChild: ((String, UInt64) -> Bool)? = nil) throws -> Bool {
         guard let batch = cx_alloc() else { return false }
         defer { Darwin.free(batch) }
         while true {
@@ -715,23 +812,14 @@ struct VolumeScan: Sendable {
                 guard let name = String(validatingCString: item.name) else { return false }
                 if mode == .full { visit(progress) }
                 if item.directory != 0 {
-                    guard depth < 256,
-                          let child = Self.verifiedChild(fd, name: name, device: device, inode: item.inode) else {
-                        // An inaccessible folder must not force a second walk
-                        // of its readable siblings. Match the serial skip count.
-                        var meta = stat()
-                        guard fstatat(fd, item.name, &meta, AT_SYMLINK_NOFOLLOW) == 0 else {
-                            skipped += 1
-                            continue
-                        }
-                        guard meta.st_dev == device else { continue }
-                        guard meta.st_mode & S_IFMT == S_IFDIR, meta.st_ino == item.inode else { return false }
-                        directories += 1
-                        skipped += 1
-                        continue
+                    if deferChild?(name, item.inode) == true { continue }
+                    let child: Int32
+                    switch openDescendant(fd, name: name, device: device, inode: item.inode, depth: depth) {
+                    case .opened(let next): child = next
+                    case .skipped: continue
+                    case .changed: return false
                     }
                     defer { close(child) }
-                    directories += 1
                     let next = mode == .summary ? path : Self.childPath(path, name)
                     guard try walkBulk(child, device: device, path: next, depth: depth + 1,
                                        mode: mode, progress: progress) else { return false }
@@ -910,6 +998,8 @@ actor StorageAnalyzer {
         var folders: [UsageEntry] = []
         var incomplete = false
         var lastUpdate: ContinuousClock.Instant?
+        // One non-blocking allowance shared by all seven category roots.
+        let extra = OSAllocatedUnfairLock(initialState: 4)
         // Bound concurrency to avoid flooding the filesystem. Each worker keeps
         // the same no-follow and same-device checks as directory browsing.
         try await withThrowingTaskGroup(of: (String, VolumeScan?).self) { group in
@@ -922,7 +1012,7 @@ actor StorageAnalyzer {
                         // budget across the two usually dominant trees.
                         let workers = path == library || path == roots[0] ? 3 : 1
                         return (path, try await VolumeScan.readParallel(
-                            root: root, components: parts, mode: .summary, workers: workers))
+                            root: root, components: parts, mode: .summary, workers: workers, summarySlots: extra))
                     }
                     catch is CancellationError { throw CancellationError() }
                     catch { return (path, nil) }
