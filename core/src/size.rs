@@ -20,14 +20,51 @@ pub fn dir_size(path: &Path) -> u64 {
         };
     }
 
-    WalkDir::new(path)
+    // Split near the root of a large cache or bundle. The same bounded
+    // pool is used when an inventory is already walking several apps.
+    let pool = crate::pool::rayon_pool();
+    pool.install(|| measure_tree(path, 4, pool.current_num_threads()))
+}
+
+fn measure_tree(path: &Path, levels: u8, budget: usize) -> u64 {
+    use rayon::prelude::*;
+    let split = levels > 0 && budget > 1;
+    let mut folders = Vec::new();
+    let mut bytes = 0;
+    let mut walk = WalkDir::new(path)
         .follow_links(false)
-        .into_iter()
-        .filter_map(|entry| entry.ok())
-        .filter(|entry| entry.file_type().is_file())
-        .filter_map(|entry| entry.metadata().ok())
-        .map(|meta| allocated_bytes(&meta))
-        .sum()
+        .follow_root_links(false)
+        .min_depth(1);
+    if split {
+        walk = walk.max_depth(1);
+    }
+    for entry in walk.into_iter().flatten() {
+        if entry.file_type().is_file() {
+            if let Ok(meta) = entry.metadata() {
+                bytes += allocated_bytes(&meta);
+            }
+        } else if split && entry.file_type().is_dir() {
+            folders.push(entry.into_path());
+            // Keep the staging list bounded even in package stores with
+            // hundreds of thousands of children.
+            if folders.len() == 256 {
+                bytes += folders
+                    .par_iter()
+                    .map(|p| measure_tree(p, 0, 1))
+                    .sum::<u64>();
+                folders.clear();
+            }
+        }
+    }
+    if folders.is_empty() {
+        return bytes;
+    }
+    let per_folder = budget.div_ceil(folders.len());
+    bytes
+        + folders
+            .par_iter()
+            .map(|p| measure_tree(p, levels - 1, per_folder))
+            .sum::<u64>()
 }
 
 /// Size using the persistent index when the stamp still matches.
@@ -56,7 +93,7 @@ pub fn dir_size_indexed(index: &crate::size_cache::SizeIndex, path: &Path) -> (u
 fn allocated_bytes(meta: &fs::Metadata) -> u64 {
     let blocks = meta.blocks().saturating_mul(512);
     if blocks > 0 {
-        blocks.min(meta.len().max(blocks))
+        blocks
     } else {
         meta.len()
     }
