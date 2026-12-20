@@ -17,14 +17,14 @@ final class CleanXViewModel {
     var mergeTime: ScanTime?
     var dedupTime: ScanTime?
     var doctorTime: ScanTime?
-    var route: AppRoute = .overview
+    var route: AppRoute = .overview { didSet { cachedSelection = nil } }
     var showingAbout = false
     var scope: ScanScope = .all
     var report: ScanReport? {
-        didSet { cachedProjects = nil; cachedGroups = nil }
+        didSet { cachedProjects = nil; invalidateGroups() }
     }
     @ObservationIgnored private var cachedProjects: [ProjectGroup]?
-    var staleProjectsOnly = false
+    var staleProjectsOnly = false { didSet { cachedSelection = nil } }
 
     var displayedProjects: [ProjectGroup] {
         guard let report else { return [] }
@@ -33,7 +33,7 @@ final class CleanXViewModel {
         return staleProjectsOnly ? projects.filter(\.isStale) : projects
     }
     var scanDiff: ScanDiff?
-    var selectedIds: Set<String> = []
+    var selectedIds: Set<String> = [] { didSet { cachedSelection = nil } }
     var isScanning = false
     var isCleaning = false
     var receipt: TrashResult?
@@ -60,7 +60,7 @@ final class CleanXViewModel {
     var auditTime: ScanTime?
     var lastMessage: String?
     var languageEpoch = 0
-    var searchText = "" { didSet { cachedGroups = nil } }
+    var searchText = "" { didSet { invalidateGroups() } }
     var showOnlySelected = false
     var storage: StorageOverview? { diskMonitor.snapshot }
     var storageRevision = UUID()
@@ -89,7 +89,14 @@ final class CleanXViewModel {
 
     @ObservationIgnored private var cachedGroups: [ItemCategory: [CleanableItem]]?
 
-    var visibleGroups: [ItemCategory: [CleanableItem]] {
+    @ObservationIgnored private var cachedSelection: [CleanableItem]?
+
+    private func invalidateGroups() {
+        cachedGroups = nil
+        cachedSelection = nil
+    }
+
+    private var matchingGroups: [ItemCategory: [CleanableItem]] {
         // Read both observable inputs even when the grouping is already cached.
         let current = items
         let query = searchText
@@ -98,22 +105,44 @@ final class CleanXViewModel {
             cachedGroups = Dictionary(grouping: matches, by: \.category)
                 .mapValues { $0.sorted { $0.sizeBytes > $1.sizeBytes } }
         }
-        let groups = cachedGroups ?? [:]
+        return cachedGroups ?? [:]
+    }
+
+    var visibleGroups: [ItemCategory: [CleanableItem]] {
+        let groups = matchingGroups
         guard showOnlySelected else { return groups }
-        return groups.mapValues { $0.filter(isSelected) }.filter { !$0.value.isEmpty }
+        let ids = selectedIds
+        return groups.mapValues { group in group.filter { ids.contains($0.id) } }
+            .filter { !$0.value.isEmpty }
     }
 
     // Keep off-screen selections, but scope the action to the current page and filter.
     var selectedItems: [CleanableItem] {
-        guard !selectedIds.isEmpty else { return [] }
+        let ids = selectedIds
+        guard !ids.isEmpty else { return [] }
+        // Read the observable inputs even on a cache hit. “Only selected” does
+        // not affect this intersection, so never filter those rows twice.
+        let groups: [[CleanableItem]]
         switch route {
         case .overview:
-            let groups = visibleGroups
-            return ItemCategory.allCases.flatMap { groups[$0]?.filter(isSelected) ?? [] }
-        case .projects: return displayedProjects.flatMap { $0.items.filter(isSelected) }
+            let matches = matchingGroups
+            if let cachedSelection { return cachedSelection }
+            groups = ItemCategory.allCases.compactMap { matches[$0] }
+        case .projects:
+            let projects = displayedProjects
+            if let cachedSelection { return cachedSelection }
+            groups = projects.map(\.items)
         default: return []
         }
+        var result = [CleanableItem]()
+        result.reserveCapacity(min(ids.count, groups.reduce(0) { $0 + $1.count }))
+        for group in groups {
+            for item in group where ids.contains(item.id) { result.append(item) }
+        }
+        cachedSelection = result
+        return result
     }
+
     var hasSession: Bool { report.map { !$0.sessionId.isEmpty } ?? false }
     var engineVersion: String { EngineBridge.version }
     var engineReady: Bool { EngineBridge.isEngineAvailable }
@@ -165,7 +194,7 @@ final class CleanXViewModel {
             }
             scanTask = nil
             report = result
-            selectedIds = Set(result.items.filter(\.defaultSelected).map(\.id))
+            selectedIds = Set(result.items.lazy.filter(\.defaultSelected).map(\.id))
             lastScanDate = Date()
             statusLine = L("智能扫描发现 %ld 项，合计 %@", result.items.count, result.totalLabel)
             // A first scan has nothing to compare against, so a failure here is
