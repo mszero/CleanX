@@ -8,8 +8,8 @@ struct IntegrationsView: View {
     private var agents: [AgentKind] {
         switch filter {
         case .all: return AgentKind.allCases
-        case .installed: return AgentKind.allCases.filter { AgentInstaller.status($0) == .installed }
-        case .detected: return AgentKind.allCases.filter(\.isInstalled)
+        case .installed: return AgentKind.allCases.filter { model.integrations.statuses[$0] == .installed }
+        case .detected: return AgentKind.allCases.filter { model.integrations.detected.contains($0) }
         }
     }
 
@@ -23,7 +23,7 @@ struct IntegrationsView: View {
                     SegmentedChoice(
                         options: [
                             (L("全部"), AgentFilter.all),
-                            (L("已安装"), AgentFilter.detected),
+                            (L("已检测"), AgentFilter.detected),
                             (L("已接入"), AgentFilter.installed)
                         ],
                         selection: $filter
@@ -77,7 +77,7 @@ struct IntegrationsView: View {
             .padding(22)
         }
         .task {
-            model.refreshAgentStatuses()
+            await model.refreshAgentStatuses()
             await model.refreshAudit()
             await model.refreshDoctor()
         }
@@ -100,12 +100,12 @@ struct IntegrationsView: View {
                         .lineLimit(1)
                 }
                 Spacer()
-                if SkillInstaller.isInstalled {
-                    Label(L("已安装"), systemImage: "checkmark.circle.fill")
+                if model.integrations.skillInstalled {
+                    Label(L("已检测"), systemImage: "checkmark.circle.fill")
                         .font(.caption2)
                         .foregroundStyle(Theme.safe)
                 }
-                Button(SkillInstaller.isInstalled ? L("重新安装") : L("安装")) {
+                Button(model.integrations.skillInstalled ? L("重新安装") : L("安装")) {
                     model.installSkill()
                 }
                 .cleanXButtonStyle(GhostButtonStyle(tint: Theme.ai))
@@ -131,7 +131,7 @@ struct IntegrationsView: View {
                     }
                     Spacer()
                     Button {
-                        Task { await model.analyzeModels() }
+                        Task { await model.processModels(apply: false) }
                     } label: {
                         TimedButtonLabel(L("扫描重复"), systemImage: "magnifyingglass", time: model.dedupTime)
                     }
@@ -173,7 +173,7 @@ struct IntegrationsView: View {
                     }
                     if report.dryRun && !report.actions.isEmpty {
                         Button {
-                            Task { await model.deduplicateModels() }
+                            Task { await model.processModels(apply: true) }
                         } label: {
                             TimedButtonLabel(L("执行无损合并"), systemImage: "arrow.triangle.merge", time: model.mergeTime)
                         }
@@ -253,13 +253,15 @@ struct IntegrationsView: View {
                     Button {
                         Task { await model.refreshAudit() }
                     } label: {
-                        Label(L("刷新"), systemImage: "arrow.clockwise")
+                        TimedButtonLabel(L("刷新"), systemImage: "arrow.clockwise", time: model.auditTime)
                     }
                     .cleanXButtonStyle()
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 }
-                if model.auditEntries.isEmpty {
+                if let error = model.auditError {
+                    Text(error).font(.caption).foregroundStyle(Theme.warn)
+                } else if model.auditEntries.isEmpty {
                     Text(L("暂无审计记录。"))
                         .font(.caption)
                         .foregroundStyle(.tertiary)
@@ -342,12 +344,13 @@ enum AgentFilter {
 struct AgentCard: View {
     @Environment(CleanXViewModel.self) private var model
     let agent: AgentKind
+    @State private var confirmSetup = false
 
     private var status: InstallStatus {
-        model.agentStatuses[agent] ?? AgentInstaller.status(agent)
+        model.integrations.statuses[agent] ?? .missing
     }
 
-    private var detected: Bool { agent.isInstalled }
+    private var detected: Bool { model.integrations.detected.contains(agent) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -361,7 +364,7 @@ struct AgentCard: View {
                         .font(.system(size: 9.5, weight: .medium))
                         .foregroundStyle(Theme.safe)
                 } else if detected {
-                    Text(L("已安装"))
+                    Text(L("已检测"))
                         .font(.system(size: 9.5))
                         .foregroundStyle(.secondary)
                 } else {
@@ -382,8 +385,15 @@ struct AgentCard: View {
                 .truncationMode(.middle)
             Spacer(minLength: 4)
             HStack(spacing: 8) {
-                Button(status == .installed ? L("重新写入") : L("一键接入")) {
-                    model.installAgent(agent)
+                Button(status == .installed ? L("重新写入") : (detected ? L("一键接入") : L("手动接入"))) {
+                    if detected { model.installAgent(agent) } else { confirmSetup = true }
+                }
+                .disabled(model.integrations.statuses[agent] == nil)
+                .alert(L("未检测到客户端，仍要写入配置吗？"), isPresented: $confirmSetup) {
+                    Button(L("取消"), role: .cancel) {}
+                    Button(L("手动接入")) { model.installAgent(agent) }
+                } message: {
+                    Text(agent.configLabel)
                 }
                 .cleanXButtonStyle(GhostButtonStyle(tint: agentTint))
                 .controlSize(.small)

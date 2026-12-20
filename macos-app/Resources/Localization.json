@@ -555,6 +555,10 @@
     "en": "Connected",
     "zh-Hans": "已接入"
   },
+  "已检测": {
+    "en": "Detected",
+    "zh-Hans": "已检测"
+  },
   "已用": {
     "en": "Used",
     "zh-Hans": "已用"
@@ -686,6 +690,10 @@
   "所有项目已移至废纸篓。": {
     "en": "Everything was moved to the Trash.",
     "zh-Hans": "所有项目已移至废纸篓。"
+  },
+  "手动接入": {
+    "en": "Configure manually",
+    "zh-Hans": "手动接入"
   },
   "打开 CleanX": {
     "en": "Open CleanX",
@@ -898,6 +906,10 @@
   "未检测": {
     "en": "Not detected",
     "zh-Hans": "未检测"
+  },
+  "未检测到客户端，仍要写入配置吗？": {
+    "en": "Client not detected. Write the configuration anyway?",
+    "zh-Hans": "未检测到客户端，仍要写入配置吗？"
   },
   "未能移除 pkg 收据": {
     "en": "Could not forget the pkg receipt",

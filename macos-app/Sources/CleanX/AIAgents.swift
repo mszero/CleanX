@@ -140,8 +140,11 @@ enum AgentKind: String, CaseIterable, Identifiable {
         }
     }
 
-    var isInstalled: Bool {
-        if FileManager.default.fileExists(atPath: configURL.deletingLastPathComponent().path) {
+    var isDetected: Bool {
+        let directory = self == .claude
+            ? configURL.deletingLastPathComponent().appendingPathComponent(".claude")
+            : configURL.deletingLastPathComponent()
+        if FileManager.default.fileExists(atPath: directory.path) {
             return true
         }
         return appCandidates.contains { FileManager.default.fileExists(atPath: $0) }
@@ -353,6 +356,28 @@ enum AgentInstaller {
             }
             throw error
         }
+    }
+}
+
+struct IntegrationSnapshot {
+    var statuses: [AgentKind: InstallStatus] = [:]
+    var detected = Set<AgentKind>()
+    var skillInstalled = false
+
+    mutating func refresh(_ kind: AgentKind) {
+        statuses[kind] = AgentInstaller.status(kind)
+        if statuses[kind] == .installed || kind.isDetected {
+            detected.insert(kind)
+        } else {
+            detected.remove(kind)
+        }
+    }
+
+    static func read() -> Self {
+        var snapshot = Self()
+        for kind in AgentKind.allCases { snapshot.refresh(kind) }
+        snapshot.skillInstalled = SkillInstaller.isInstalled
+        return snapshot
     }
 }
 

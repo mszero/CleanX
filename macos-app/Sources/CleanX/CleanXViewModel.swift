@@ -54,7 +54,10 @@ final class CleanXViewModel {
     var settingsSaving = false
     var autoPreview: AutoCleanPayload?
     var autoRunning = false
-    var agentStatuses: [AgentKind: InstallStatus] = [:]
+    var integrations = IntegrationSnapshot()
+    @ObservationIgnored private var integrationRevision = 0
+    var auditError: String?
+    var auditTime: ScanTime?
     var lastMessage: String?
     var languageEpoch = 0
     var searchText = "" { didSet { cachedGroups = nil } }
@@ -637,72 +640,58 @@ final class CleanXViewModel {
         }
         let result = AgentInstaller.install(kind, binary: binary)
         lastMessage = result.message
-        refreshAgentStatuses()
+        integrationRevision += 1
+        integrations.refresh(kind)
     }
 
     func uninstallAgent(_ kind: AgentKind) {
         let result = AgentInstaller.uninstall(kind)
         lastMessage = result.message
-        refreshAgentStatuses()
+        integrationRevision += 1
+        integrations.refresh(kind)
     }
 
     func installSkill() {
         lastMessage = SkillInstaller.install()
+        integrationRevision += 1
+        integrations.skillInstalled = SkillInstaller.isInstalled
     }
 
-    func refreshAgentStatuses() {
-        for kind in AgentKind.allCases {
-            agentStatuses[kind] = AgentInstaller.status(kind)
-        }
+    func refreshAgentStatuses() async {
+        integrationRevision += 1
+        let revision = integrationRevision
+        let snapshot = await Task.detached(priority: .userInitiated) { IntegrationSnapshot.read() }.value
+        guard revision == integrationRevision, !Task.isCancelled else { return }
+        integrations = snapshot
     }
 
-    func analyzeModels() async {
+    func processModels(apply: Bool) async {
         guard !dedupRunning else { return }
         let timing = ScanTime()
-        dedupTime = timing
-        defer { timing.finish() }
+        if apply { mergeTime = timing } else { dedupTime = timing }
+        defer { timing.finish(); dedupRunning = false }
         dedupRunning = true
         errorMessage = nil
         do {
-            guard !modelDirectories().isEmpty else {
+            let directories = modelDirectories()
+            guard !directories.isEmpty else {
                 errorMessage = L("本机没有发现 Ollama、Hugging Face 或 LM Studio 的模型目录")
                 timing.finish(.failed)
-                dedupRunning = false
                 return
             }
-            dedupReport = try await EngineBridge.dedup(dirs: modelDirectories(), apply: false)
-        } catch {
-            timing.finish(error is CancellationError ? .cancelled : .failed)
-            errorMessage = error.localizedDescription
-        }
-        dedupRunning = false
-    }
-
-    func deduplicateModels() async {
-        guard !dedupRunning else { return }
-        let timing = ScanTime()
-        mergeTime = timing
-        defer { timing.finish() }
-        dedupRunning = true
-        errorMessage = nil
-        do {
-            guard !modelDirectories().isEmpty else {
-                errorMessage = L("本机没有发现 Ollama、Hugging Face 或 LM Studio 的模型目录")
-                timing.finish(.failed)
-                dedupRunning = false
-                return
-            }
-            let result = try await EngineBridge.dedup(dirs: modelDirectories(), apply: true)
+            let result = try await EngineBridge.dedup(dirs: directories, apply: apply)
             dedupReport = result
+            guard apply else { return }
             dedupRecovery.insert(contentsOf: result.recovery ?? [], at: 0)
             saveDedupRecovery()
             await invalidateStorage()
             await refreshAudit()
+        } catch is CancellationError {
+            timing.finish(.cancelled)
         } catch {
-            timing.finish(error is CancellationError ? .cancelled : .failed)
+            timing.finish(.failed)
             errorMessage = error.localizedDescription
         }
-        dedupRunning = false
     }
 
     func dismissDedupRecovery(_ id: String) {
@@ -717,12 +706,20 @@ final class CleanXViewModel {
     }
 
     func refreshAudit() async {
+        let timing = ScanTime()
+        auditTime = timing
+        defer { timing.finish() }
         do {
-            auditEntries = try await EngineBridge.audit(limit: 40)
+            let entries = try await EngineBridge.audit(limit: 40)
+            guard auditTime === timing else { return }
+            auditEntries = entries
+            auditError = nil
         } catch is CancellationError {
-            return
+            timing.finish(.cancelled)
         } catch {
-            auditEntries = []
+            timing.finish(.failed)
+            guard auditTime === timing else { return }
+            auditError = error.localizedDescription
         }
     }
 
