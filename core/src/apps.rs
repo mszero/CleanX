@@ -76,43 +76,60 @@ pub struct RemovalFailure {
 }
 
 pub fn scan_home(home: &Path) -> Result<AppScanReport> {
-    let mut apps = Vec::new();
-    for root in app_roots(home) {
-        if let Ok(read_dir) = fs::read_dir(&root) {
-            for entry in read_dir.flatten() {
-                let path = entry.path();
-                if path.extension().and_then(|ext| ext.to_str()) != Some("app") {
-                    continue;
-                }
-                if let Some(app) = app_from_bundle(&path) {
-                    apps.push(app);
-                }
-            }
-        }
-    }
-    let receipts = receipt_index();
+    use rayon::prelude::*;
+
+    let (mut apps, receipts, (startup_items, background_items)) =
+        std::thread::scope(|scope| -> Result<_> {
+            // These queries are independent of bundle sizing. Keep the filesystem
+            // traversal bounded by the same worker pool as other CleanX scans.
+            let packages = scope.spawn(receipt_index);
+            let services = scope.spawn(|| start_items(home));
+            let bundles = app_roots(home)
+                .into_iter()
+                .filter_map(|root| fs::read_dir(root).ok())
+                .flatten()
+                .flatten()
+                .map(|entry| entry.path())
+                .filter(|path| path.extension().and_then(|ext| ext.to_str()) == Some("app"))
+                .collect::<Vec<_>>();
+            let apps = crate::pool::rayon_pool().install(|| {
+                bundles
+                    .par_iter()
+                    .filter_map(|path| app_from_bundle(path))
+                    .map(|mut app| -> Result<_> {
+                        app.leftovers = leftover_paths(home, &app)
+                            .into_iter()
+                            .filter_map(|path| probe_leftover(home, &path))
+                            .filter(|item| item.bytes > 0)
+                            .collect();
+                        app.leftovers.sort_unstable_by(|a, b| a.path.cmp(&b.path));
+                        app.id = removal_id(&app)?;
+                        Ok(app)
+                    })
+                    .collect::<Result<Vec<_>>>()
+            })?;
+            let receipts = packages
+                .join()
+                .map_err(|_| anyhow::anyhow!("读取安装收据失败"))?;
+            let services = services
+                .join()
+                .map_err(|_| anyhow::anyhow!("读取启动项失败"))??;
+            Ok((apps, receipts, services))
+        })?;
     let mut notes = Vec::new();
-    for app in &mut apps {
-        if let Some(bundle_id) = &app.bundle_id {
-            if let Some(ids) = receipts.get(bundle_id) {
+    crate::pool::rayon_pool().install(|| {
+        apps.par_iter_mut().for_each(|app| {
+            app.running = is_running(&app.name);
+            if let Some(ids) = app.bundle_id.as_ref().and_then(|id| receipts.get(id)) {
                 app.receipt_ids = ids.clone();
                 app.kind = "pkg".to_string();
             }
-        }
-        app.leftovers = leftover_paths(home, app)
-            .into_iter()
-            .filter_map(|path| probe_leftover(home, &path))
-            .filter(|item| item.bytes > 0)
-            .collect();
-        app.leftovers.sort_unstable_by(|a, b| a.path.cmp(&b.path));
-        app.id = removal_id(app)?;
-        app.running = app.path.ends_with(".app") && is_running(&app.name);
-    }
+        })
+    });
     if receipts.is_empty() {
         notes.push("未读取到 pkg 收据，安装包识别可能不完整".to_string());
     }
     apps.sort_by_key(|app| std::cmp::Reverse(app.bytes));
-    let (startup_items, background_items) = start_items(home)?;
     Ok(AppScanReport {
         session_id: uuid::Uuid::new_v4().to_string(),
         scanned_at: crate::session::now_rfc3339(),
