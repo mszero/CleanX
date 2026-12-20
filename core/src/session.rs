@@ -155,12 +155,19 @@ impl ScanSession {
         items.sort_unstable_by(|a, b| a.id.cmp(&b.id));
         // Keep the exact sorted JSON byte stream without allocating a second
         // copy of the entire selection (including all paths and identities).
-        let mut hash = blake3::Hasher::new();
-        let mut writer = BufWriter::new(&mut hash);
-        serde_json::to_writer(&mut writer, &items)?;
-        writer.flush()?;
-        drop(writer);
-        Ok(format!("selection={}", hash.finalize()))
+        let digest = if items.len() <= 16 {
+            // Tiny payloads are faster to hash directly than via an I/O buffer.
+            blake3::hash(&serde_json::to_vec(&items)?)
+        } else {
+            let mut hash = blake3::Hasher::new();
+            {
+                let mut writer = BufWriter::new(&mut hash);
+                serde_json::to_writer(&mut writer, &items)?;
+                writer.flush()?;
+            }
+            hash.finalize()
+        };
+        Ok(format!("selection={digest}"))
     }
 
     /// Index borrowed IDs once for batches. Small requests avoid the allocation.
