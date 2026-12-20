@@ -465,17 +465,22 @@ struct StorageIdentity: Codable, Hashable, Sendable {
 private final class ScanUpdates: @unchecked Sendable {
     private let lock = NSLock()
     private var slots: [(Int, UInt64)]
+    private var spare: [Int]
     private var visited: Int
     private var bytes: UInt64
     private var last = ContinuousClock.now
     private let report: @Sendable (Int, UInt64) -> Void
 
     init(workers: Int, visited: Int, bytes: UInt64, report: @escaping @Sendable (Int, UInt64) -> Void) {
-        slots = Array(repeating: (0, 0), count: workers)
+        spare = Array(workers..<(workers + 4))
+        slots = Array(repeating: (0, 0), count: workers + spare.count)
         self.visited = visited
         self.bytes = bytes
         self.report = report
     }
+
+    func borrow() -> Int? { lock.withLock { spare.popLast() } }
+    func release(_ worker: Int) { lock.withLock { spare.append(worker) } }
 
     func record(_ worker: Int, _ entries: Int, _ size: UInt64, done: Bool = false) {
         lock.withLock {
@@ -497,6 +502,9 @@ struct VolumeScan: Sendable {
         let directory: Bool
         var identity: StorageIdentity? = nil
         let bytes: UInt64
+        // Only used on ranked copies to restore depth-first order after parallel work.
+        fileprivate var rankOrder = 0
+        fileprivate var scannedInode: UInt64?
         var id: String { path }
         var name: String { (path as NSString).lastPathComponent }
     }
@@ -504,6 +512,7 @@ struct VolumeScan: Sendable {
     var entries: [Entry] = []
     var largest: [Entry] = []
     var fileTypes: [String: UInt64] = [:]
+    private var shortTypes: [UInt64: UInt64] = [:]
     var files: UInt64 = 0
     var directories: UInt64 = 0
     var hidden: UInt64 = 0
@@ -582,16 +591,6 @@ struct VolumeScan: Sendable {
         var result = initial
         let directories = initial.entries.indices.filter { initial.entries[$0].directory }
         let count = min(workers, directories.count)
-        // Equal-sized files keep the serial walk's order even when earlier
-        // folders take longer. Each subtree contributes at most 30 candidates.
-        var ranked: [(index: Int, entry: Entry)] = []
-        if !initial.largest.isEmpty {
-            let paths = Set(initial.largest.map(\.path))
-            for (index, entry) in initial.entries.enumerated() where paths.contains(entry.path) {
-                ranked.append((index, entry))
-            }
-            ranked.sort { $0.entry.bytes > $1.entry.bytes }
-        }
         let updates = ScanUpdates(workers: count, visited: initial.visited, bytes: initial.bytes, report: progress)
         try await withThrowingTaskGroup(of: (Int, Int, Self).self) { group in
             var next = 0
@@ -599,6 +598,9 @@ struct VolumeScan: Sendable {
                 let index = directories[next]
                 next += 1
                 let entry = initial.entries[index]
+                // When the outer queue is full, keep independent folders together.
+                // Single-child wrappers (such as .app/Contents) can still split below.
+                let saturated = mode == .full && directories.count - next >= count
                 group.addTask {
                     try Task.checkCancellation()
                     var part = Self()
@@ -607,55 +609,65 @@ struct VolumeScan: Sendable {
                         return (worker, index, part)
                     }
                     defer { close(child) }
-                    let report: @Sendable (Int, UInt64) -> Void = { updates.record(worker, $0, $1) }
                     #if canImport(CleanXMetadata)
-                    if mode == .summary, let summarySlots {
-                        part = try await summarize(child, device: device, depth: 1, slots: summarySlots)
-                        return (worker, index, part)
+                    part = try await scanBranch(child, device: device, path: entry.path, depth: 1,
+                                                mode: mode, slots: summarySlots, updates: updates,
+                                                worker: worker, saturated: saturated)
+                    #else
+                    _ = try part.walk(child, device: device, path: entry.path, depth: 1, mode: mode) {
+                        updates.record(worker, $0, $1)
                     }
-                    // A separate open (unlike dup) leaves the original cursor
-                    // untouched for a complete retry on unsupported filesystems.
-                    if try part.readBatches(child, device: device, path: entry.path, mode: mode, progress: report) {
-                        return (worker, index, part)
-                    }
-                    part = Self()
+                    updates.record(worker, part.visited, part.bytes, done: true)
                     #endif
-                    _ = try part.walk(child, device: device, path: entry.path, depth: 1, mode: mode, progress: report)
                     return (worker, index, part)
                 }
             }
             for worker in 0..<count { enqueue(worker) }
             while let (worker, index, part) = try await group.next() {
                 try Task.checkCancellation()
-                updates.record(worker, part.visited, part.bytes, done: true)
                 if next < directories.count { enqueue(worker) }
                 let entry = initial.entries[index]
                 result.entries[index] = Entry(path: entry.path, directory: true, identity: entry.identity, bytes: part.bytes)
-                result.mergeCounts(part)
-                result.visited += part.visited
-                result.fileTypes.merge(part.fileTypes, uniquingKeysWith: +)
-                if !part.largest.isEmpty {
-                    ranked.append(contentsOf: part.largest.map { (index, $0) })
-                    ranked.sort {
-                        if $0.entry.bytes == $1.entry.bytes { return $0.index < $1.index }
-                        return $0.entry.bytes > $1.entry.bytes
-                    }
-                    if ranked.count > 30 { ranked.removeLast(ranked.count - 30) }
-                }
+                result.mergeBranch(part, at: index)
             }
         }
         try Task.checkCancellation()
-        result.largest = ranked.map(\.entry)
+        for (key, size) in result.shortTypes {
+            var raw = key.littleEndian
+            let ext = withUnsafeBytes(of: &raw) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+            result.fileTypes[ext, default: 0] += size
+        }
+        result.shortTypes.removeAll()
+        result.resolveRankedFiles(device: device)
         result.entries.sort { $0.bytes > $1.bytes }
         return result
     }
 
-    private mutating func mergeCounts(_ other: Self) {
-        bytes += other.bytes
-        files += other.files
-        directories += other.directories
-        hidden += other.hidden
-        skipped += other.skipped
+    // Descendants only need identities when they make the final top 30.
+    // Recheck the captured inode and allocation without following links.
+    private mutating func resolveRankedFiles(device: dev_t) {
+        var verified: [Entry] = []
+        var folder = ""
+        var fd: Int32 = -1
+        defer { if fd >= 0 { close(fd) } }
+        for var entry in largest {
+            if let inode = entry.scannedInode {
+                let parent = (entry.path as NSString).deletingLastPathComponent
+                if fd < 0 || !parent.utf8.elementsEqual(folder.utf8) {
+                    if fd >= 0 { close(fd) }
+                    fd = open(parent, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC)
+                    folder = parent
+                }
+                guard fd >= 0 else { skipped += 1; continue }
+                var meta = stat()
+                guard fstatat(fd, entry.name, &meta, AT_SYMLINK_NOFOLLOW) == 0,
+                      meta.st_dev == device, meta.st_ino == inode, meta.st_mode & S_IFMT == S_IFREG,
+                      UInt64(max(0, meta.st_blocks)) * 512 == entry.bytes else { skipped += 1; continue }
+                entry.identity = StorageIdentity(meta)
+            }
+            verified.append(entry)
+        }
+        largest = verified
     }
 
     private static func verifiedChild(_ fd: Int32, name: String, device: dev_t, inode: UInt64?) -> Int32? {
@@ -691,11 +703,47 @@ struct VolumeScan: Sendable {
         largest.count < 30 || size > (largest.last?.bytes ?? 0)
     }
 
-    private mutating func insertRanked(_ entry: Entry) {
+    private mutating func insertRanked(_ entry: Entry, order: Int? = nil) {
         // Insert after ties, preserving enumeration order.
         let index = largest.firstIndex { $0.bytes < entry.bytes } ?? largest.endIndex
-        largest.insert(entry, at: index)
+        var ranked = entry
+        ranked.rankOrder = order ?? visited
+        largest.insert(ranked, at: index)
         if largest.count > 30 { largest.removeLast() }
+    }
+
+    // A completed branch contributes at most 30 candidates. Files of equal
+    // size keep the original directory order, even when tasks finish out of order.
+    private mutating func mergeBranch(_ branch: Self, at order: Int) {
+        bytes += branch.bytes
+        files += branch.files
+        directories += branch.directories
+        hidden += branch.hidden
+        skipped += branch.skipped
+        visited += branch.visited
+        fileTypes.merge(branch.fileTypes, uniquingKeysWith: +)
+        shortTypes.merge(branch.shortTypes, uniquingKeysWith: +)
+        guard !branch.largest.isEmpty else { return }
+        if largest.count == 30, let last = largest.last, let first = branch.largest.first,
+           last.bytes > first.bytes || (last.bytes == first.bytes && last.rankOrder < order) { return }
+        // Both inputs are already sorted. Merge just the visible prefix.
+        var combined: [Entry] = []
+        combined.reserveCapacity(30)
+        var i = 0
+        for var candidate in branch.largest {
+            while i < largest.count && combined.count < 30 {
+                let existing = largest[i]
+                guard existing.bytes > candidate.bytes ||
+                    (existing.bytes == candidate.bytes && existing.rankOrder < order) else { break }
+                combined.append(existing)
+                i += 1
+            }
+            if combined.count == 30 { break }
+            candidate.rankOrder = order
+            combined.append(candidate)
+        }
+        combined.append(contentsOf: largest.dropFirst(i).prefix(30 - combined.count))
+        largest = combined
     }
 
     #if canImport(CleanXMetadata)
@@ -723,81 +771,84 @@ struct VolumeScan: Sendable {
         return .opened(child)
     }
 
-    // A single app or cache can dominate the whole disk analysis. Allow
-    // spare workers to take branches below it without queuing every file.
-    private static func summarize(_ fd: Int32, device: dev_t, depth: Int,
-                                  slots: OSAllocatedUnfairLock<Int>) async throws -> Self {
+    // Split large, uneven subtrees in both the category and volume browsers.
+    // Local progress is finalized before delegating children, never on merge.
+    private static func scanBranch(_ fd: Int32, device: dev_t, path: String, depth: Int, mode: Mode,
+                                   slots: OSAllocatedUnfairLock<Int>?, updates: ScanUpdates,
+                                   worker: Int, saturated: Bool = false) async throws -> Self {
         try Task.checkCancellation()
         var part = Self()
-        var children: [(String, UInt64)] = []
-        // Record only a bounded set of branches. Walk overflow inline.
-        // Publish no totals or jobs until this level was read successfully.
-        let collect: (String, UInt64) -> Bool = { name, inode in
-            guard children.count < 256 else { return false }
-            children.append((name, inode))
+        var children: [(String, UInt64, Int)] = []
+        let collect: (String, UInt64, Int) -> Bool = { name, inode, order in
+            guard children.count < (saturated ? 1 : 256) else { return false }
+            children.append((name, inode, order))
             return true
         }
-        let complete = try part.walkBulk(fd, device: device, path: "", depth: depth,
-                                         mode: .summary, progress: { _, _ in },
-                                         deferChild: depth < 6 ? collect : nil)
-        guard complete else {
-            // No child jobs started. Retry only the affected branch.
+        let progress: @Sendable (Int, UInt64) -> Void = { updates.record(worker, $0, $1) }
+        let split = depth < 6 && (mode == .full || slots != nil)
+        let complete = try part.walkBulk(fd, device: device, path: path, depth: depth,
+                                         mode: mode, progress: progress, deferChild: split ? collect : nil)
+        if !complete {
+            // Discard staged children and partial totals before a local retry.
+            children.removeAll()
             part = Self()
             let fresh = openat(fd, ".", O_RDONLY | O_CLOEXEC | O_DIRECTORY | O_NOFOLLOW)
-            guard fresh >= 0 else { part.skipped = 1; return part }
-            defer { close(fresh) }
-            _ = try part.walk(fresh, device: device, path: "", depth: depth, mode: .summary) { _, _ in }
-            return part
+            if fresh >= 0 {
+                defer { close(fresh) }
+                _ = try part.walk(fresh, device: device, path: path, depth: depth, mode: mode, progress: progress)
+            } else {
+                part.skipped = 1
+            }
         }
+        updates.record(worker, part.visited, part.bytes, done: true)
         guard !children.isEmpty else { return part }
-        try await withThrowingTaskGroup(of: Self.self) { group in
+        try await withThrowingTaskGroup(of: (Int, Self).self) { group in
             var pending = 0
             for (i, child) in children.enumerated() {
                 try Task.checkCancellation()
-                let (name, inode) = child
+                let (name, inode, order) = child
                 guard case let .opened(next) = part.openDescendant(fd, name: name, device: device,
                                                                   inode: inode, depth: depth) else { continue }
-                // Never block on a permit. The last child stays on this task.
-                if i + 1 < children.count, slots.withLock({ available in
+                let childPath = mode == .full ? Self.childPath(path, name) : path
+                // Category roots share a budget. Full scans have one root.
+                let parallel = i + 1 < children.count && (slots?.withLock { available in
                     guard available > 0 else { return false }
                     available -= 1
                     return true
-                }) {
+                } ?? true)
+                if parallel, let spare = updates.borrow() {
                     group.addTask {
                         defer {
                             close(next)
-                            slots.withLock { $0 += 1 }
+                            updates.release(spare)
+                            slots?.withLock { $0 += 1 }
                         }
-                        return try await summarize(next, device: device, depth: depth + 1, slots: slots)
+                        return (order, try await scanBranch(next, device: device, path: childPath,
+                            depth: depth + 1, mode: mode, slots: slots, updates: updates, worker: spare))
                     }
                     pending += 1
-                    if pending >= 8, let result = try await group.next() {
-                        part.mergeCounts(result)
+                    if pending >= 8, let (position, result) = try await group.next() {
+                        part.mergeBranch(result, at: position)
                         pending -= 1
                     }
                 } else {
+                    if parallel { slots?.withLock { $0 += 1 } }
                     defer { close(next) }
-                    part.mergeCounts(try await summarize(next, device: device, depth: depth + 1, slots: slots))
+                    let result = try await scanBranch(next, device: device, path: childPath,
+                        depth: depth + 1, mode: mode, slots: slots, updates: updates, worker: worker)
+                    part.mergeBranch(result, at: order)
                 }
             }
-            for try await result in group { part.mergeCounts(result) }
+            for try await (position, result) in group { part.mergeBranch(result, at: position) }
         }
         return part
-    }
-
-    private mutating func readBatches(_ child: Int32, device: dev_t, path: String, mode: Mode,
-                                      progress: @Sendable (Int, UInt64) -> Void) throws -> Bool {
-        let fd = openat(child, ".", O_RDONLY | O_CLOEXEC | O_DIRECTORY | O_NOFOLLOW)
-        guard fd >= 0 else { return false }
-        defer { close(fd) }
-        return try walkBulk(fd, device: device, path: path, depth: 1, mode: mode, progress: progress)
     }
 
     // Only descendants use batches. Keep full stat identities for all
     // visible rows (including ranked files) and verify each directory.
     private mutating func walkBulk(_ fd: Int32, device: dev_t, path: String, depth: Int, mode: Mode,
                                    progress: @Sendable (Int, UInt64) -> Void,
-                                   deferChild: ((String, UInt64) -> Bool)? = nil) throws -> Bool {
+                                   deferChild: ((String, UInt64, Int) -> Bool)? = nil) throws -> Bool {
         guard let batch = cx_alloc() else { return false }
         defer { Darwin.free(batch) }
         while true {
@@ -808,11 +859,12 @@ struct VolumeScan: Sendable {
             files += UInt64(batch.pointee.files)
             hidden += UInt64(batch.pointee.hidden)
             for i in 0..<batch.pointee.count {
-                let item = cx_entry(batch, i)!.pointee
-                guard let name = String(validatingCString: item.name) else { return false }
+                let raw = cx_entry(batch, i)!
+                let item = raw.pointee
                 if mode == .full { visit(progress) }
                 if item.directory != 0 {
-                    if deferChild?(name, item.inode) == true { continue }
+                    guard let name = String(validatingCString: item.name) else { return false }
+                    if deferChild?(name, item.inode, visited) == true { continue }
                     let child: Int32
                     switch openDescendant(fd, name: name, device: device, inode: item.inode, depth: depth) {
                     case .opened(let next): child = next
@@ -824,14 +876,18 @@ struct VolumeScan: Sendable {
                     guard try walkBulk(child, device: device, path: next, depth: depth + 1,
                                        mode: mode, progress: progress) else { return false }
                 } else {
-                    recordType(name, item.bytes)
-                    guard ranks(item.bytes) else { continue }
-                    var meta = stat()
-                    guard fstatat(fd, item.name, &meta, AT_SYMLINK_NOFOLLOW) == 0,
-                          meta.st_dev == device, meta.st_ino == item.inode, meta.st_mode & S_IFMT == S_IFREG,
-                          UInt64(max(0, meta.st_blocks)) * 512 == item.bytes else { return false }
+                    let key = cx_extension(raw)
+                    if key != UInt64.max {
+                        shortTypes[key, default: 0] += item.bytes
+                        guard ranks(item.bytes) else { continue }
+                    }
+                    guard let name = String(validatingCString: item.name) else { return false }
+                    if key == UInt64.max {
+                        recordType(name, item.bytes)
+                        guard ranks(item.bytes) else { continue }
+                    }
                     insertRanked(Entry(path: Self.childPath(path, name), directory: false,
-                                       identity: StorageIdentity(meta), bytes: item.bytes))
+                                       bytes: item.bytes, scannedInode: item.inode))
                 }
             }
         }
@@ -927,7 +983,7 @@ struct VolumeScan: Sendable {
             if depth == 0 || rank {
                 let entry = Entry(path: Self.childPath(path, name), directory: directory, identity: StorageIdentity(meta), bytes: size)
                 if depth == 0 { entries.append(entry) }
-                if rank { insertRanked(entry) }
+                if rank { insertRanked(entry, order: depth == 0 ? entries.count - 1 : visited) }
             }
         }
         return total

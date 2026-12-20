@@ -49,6 +49,26 @@ static inline const CXEntry *cx_entry(const CXBatch *batch, uint32_t index) {
     return &batch->entries[index];
 }
 
+// Pack short ASCII extensions so the browser does not need to allocate
+// a String for every file. Fall back to Swift for Unicode and long suffixes.
+static inline uint64_t cx_extension(const CXEntry *item) {
+    const unsigned char *name = (const unsigned char *)item->name;
+    uint64_t key = 0;
+    for (size_t i = item->length; i > 0; --i) {
+        unsigned char c = name[i - 1];
+        if (c == '.') {
+            // Non-ASCII basenames still require Swift UTF-8 validation.
+            for (size_t j = 0; j + 1 < i; ++j)
+                if (name[j] >= 128) return UINT64_MAX;
+            return i == 1 ? 0 : key;
+        }
+        if (c >= 128 || item->length - i >= 8) return UINT64_MAX;
+        if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+        key = (key << 8) | c;
+    }
+    return 0;
+}
+
 // Positive for another batch, zero at EOF, negative to request a fallback.
 // Rust sizes zero-block files by logical length. Storage UI uses blocks only.
 static inline int cx_read(int fd, CXBatch *batch, int include_files, int logical_fallback, dev_t device) {
