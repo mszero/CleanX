@@ -48,11 +48,11 @@ struct RootView: View {
         .background(Color(nsColor: .windowBackgroundColor))
         .onAppear { refreshAccess() }
         .onChange(of: model.report?.sessionId) {
-            guard model.report?.scope == model.scope else { return }
+            guard model.scanMatchesConfiguration else { return }
             permissions.record(model.report?.access)
         }
         .onChange(of: model.scope) { refreshAccess(changedScope: true) }
-        .onChange(of: model.settings?.scanRoots) { refreshAccess(changedScope: true) }
+        .onChange(of: model.settings?.scanRoots ?? []) { refreshAccess(changedScope: true) }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             refreshAccess()
             if model.route == .integrations && !model.doctorReport.isEmpty {
@@ -460,8 +460,8 @@ struct StatusBar: View {
             Circle()
                 .fill(model.isScanning || model.isCleaning ? Theme.warn : Theme.safe)
                 .frame(width: 6, height: 6)
-            Text(model.report != nil && model.report?.scope != model.scope && !model.isScanning
-                 ? L("扫描范围已改变，请重新扫描") : model.statusLine)
+            Text(model.report != nil && !model.scanMatchesConfiguration && !model.isScanning
+                 ? L("扫描范围或设置已改变，请重新扫描") : model.statusLine)
                 .font(.system(size: 10.5))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)

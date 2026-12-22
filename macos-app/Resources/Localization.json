@@ -787,9 +787,9 @@
     "en": "Results changed. Scan again and confirm.",
     "zh-Hans": "扫描结果已变化，请重新扫描后确认。"
   },
-  "扫描范围已改变，请重新扫描": {
-    "en": "Scope changed. Scan again to update the results.",
-    "zh-Hans": "扫描范围已改变，请重新扫描"
+  "扫描范围或设置已改变，请重新扫描": {
+    "en": "Scope or settings changed. Scan again to update the results.",
+    "zh-Hans": "扫描范围或设置已改变，请重新扫描"
   },
   "扫描重复": {
     "en": "Scan duplicates",

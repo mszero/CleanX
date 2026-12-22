@@ -319,7 +319,7 @@ struct CategoryPolicy: Codable, Hashable {
     }
 }
 
-struct AppSettings: Codable {
+struct AppSettings: Codable, Equatable {
     var version: UInt32
     var scanRoots: [String]
     var devTools: CategoryPolicy

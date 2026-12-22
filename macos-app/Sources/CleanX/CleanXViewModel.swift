@@ -39,9 +39,14 @@ final class CleanXViewModel {
     private(set) var isPreparing = true
     private(set) var engineReady: Bool?
     private(set) var scanProgress: ScanProgress?
-    var canStartScan: Bool { !isPreparing && !isScanning && !isCleaning && !autoRunning && !dedupRunning }
+    var canStartScan: Bool { !isPreparing && !settingsSaving && !isScanning && !isCleaning && !autoRunning && !dedupRunning }
+    private var settingsGeneration = 0
+    private var reportGeneration: Int?
+    var scanMatchesConfiguration: Bool {
+        report?.scope == scope && reportGeneration == settingsGeneration
+    }
     var canUseScan: Bool {
-        canStartScan && hasSession && smartTime?.state == .complete && report?.scope == scope
+        canStartScan && hasSession && smartTime?.state == .complete && scanMatchesConfiguration
     }
     private(set) var isCancelling = false
 
@@ -102,7 +107,14 @@ final class CleanXViewModel {
     }()
     var auditEntries: [AuditEntry] = []
     var doctorReport = ""
-    var settings: AppSettings?
+    var settings: AppSettings? {
+        didSet {
+            // Roots, volume access and policies affect the results or default selection.
+            guard settings != oldValue else { return }
+            settingsGeneration += 1
+            autoPreview = nil
+        }
+    }
     var settingsError: String?
     var settingsSaving = false
     var autoPreview: AutoCleanPayload?
@@ -226,7 +238,7 @@ final class CleanXViewModel {
     }
 
     func scanNow() async {
-        guard !isScanning, !isCleaning, !Task.isCancelled else { return }
+        guard !isScanning, !isCleaning, !settingsSaving, !Task.isCancelled else { return }
         tasks.cancel(.diff)
         let timing = ScanTime()
         smartTime = timing
@@ -234,6 +246,7 @@ final class CleanXViewModel {
         scanProgress = nil
         errorMessage = nil
         statusLine = L("正在扫描…")
+        let generation = settingsGeneration
         let roots = settings?.scanRoots ?? []
         let scanScope = scope
         let task = Task { [weak self] in
@@ -261,6 +274,12 @@ final class CleanXViewModel {
             }
             try Task.checkCancellation()
             guard !task.isCancelled else { throw CancellationError() }
+            guard generation == settingsGeneration, scanScope == scope, result.scope == scanScope else {
+                timing.finish(.cancelled)
+                statusLine = L("扫描范围或设置已改变，请重新扫描")
+                return
+            }
+            reportGeneration = generation
             report = result
             scanDiff = nil
             selectedIds = Set(result.items.lazy.filter(\.defaultSelected).map(\.id))
@@ -468,9 +487,10 @@ final class CleanXViewModel {
         errorMessage = nil
         autoPreview = nil
         let revision = settingsRevision
+        let generation = settingsGeneration
         do {
             let preview = try await EngineBridge.runAutoClean()
-            if revision == settingsRevision {
+            if revision == settingsRevision, generation == settingsGeneration {
                 autoPreview = preview
             }
         } catch {
