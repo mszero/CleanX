@@ -1061,22 +1061,44 @@ extension VolumeScan.Entry {
     }
 }
 
+// Main-actor snapshots: publishing new totals replaces all previous details.
+// Each report already limits its visible entries to 400.
+struct UsageDetailCache {
+    private struct Snapshot {
+        let report: UsageReport
+        let time = ContinuousClock.now
+    }
+    private var snapshots: [String: Snapshot] = [:]
+
+    mutating func replace(with roots: [String: UsageReport]) {
+        snapshots = roots.mapValues { Snapshot(report: $0) }
+    }
+
+    subscript(path: String) -> UsageReport? {
+        get {
+            guard let snapshot = snapshots[path],
+                  snapshot.time.duration(to: .now) < .seconds(15) else { return nil }
+            return snapshot.report
+        }
+        set {
+            snapshots[path] = newValue.map { Snapshot(report: $0) }
+            // Seven category roots and up to five further drill-downs.
+            if snapshots.count > 12, let oldest = snapshots.min(by: { $0.value.time < $1.value.time }) {
+                snapshots[oldest.key] = nil
+            }
+        }
+    }
+}
+
 // Reuse the same read-only walk for category totals and the first drill-down.
 // Paths below a known root are walked with openat and O_NOFOLLOW.
 actor StorageAnalyzer {
     let home: String
     let applications: String
-    private var details: [String: UsageReport] = [:]
-    private var finished: ContinuousClock.Instant?
 
     init(home: String, applications: String) {
         self.home = home
         self.applications = applications
-    }
-
-    func invalidate() {
-        details.removeAll()
-        finished = nil
     }
 
     private func location(_ path: String) throws -> (String, [String]) {
@@ -1088,14 +1110,11 @@ actor StorageAnalyzer {
 
     func detail(_ path: String, preview: Bool) async throws -> UsageReport {
         try Task.checkCancellation()
-        if let finished, finished.duration(to: .now) < .seconds(15), let cached = details[path] {
-            return cached
-        }
         let (root, parts) = try location(path)
         return try await VolumeScan.readParallel(root: root, components: parts, mode: preview ? .preview : .summary).detail(path: path)
     }
 
-    func analyze(update: @MainActor (UsageReport) -> Void) async throws {
+    func analyze(update: @MainActor (UsageReport) -> Void) async throws -> [String: UsageReport] {
         enum RootResult {
             case scanned(VolumeScan)
             case absent
@@ -1201,8 +1220,7 @@ actor StorageAnalyzer {
             }
         }
         try Task.checkCancellation()
-        details = snapshots
-        finished = .now
+        return snapshots
     }
 }
 

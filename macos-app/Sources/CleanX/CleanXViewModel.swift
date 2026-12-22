@@ -136,6 +136,8 @@ final class CleanXViewModel {
     @ObservationIgnored private var lastAnalysisRequest: UUID?
     @ObservationIgnored private var usageFinished: ContinuousClock.Instant?
     @ObservationIgnored private var completedUsage: UsageReport?
+    @ObservationIgnored private var detailCache = UsageDetailCache()
+    private(set) var detailRevision = UUID()
     var appsReport: AppScanReport?
     var storageLoading: Bool { diskMonitor.loading }
     var usageLoading = false
@@ -342,7 +344,7 @@ final class CleanXViewModel {
             if !movedIds.isEmpty {
                 self.report = SelectionLogic.report(report, removing: movedIds)
                 selectedIds.subtract(movedIds)
-                await invalidateStorage()
+                invalidateStorage()
             }
             statusLine = result.summary
             await refreshAudit()
@@ -370,7 +372,7 @@ final class CleanXViewModel {
                     self.report = SelectionLogic.report(report, removing: ids)
                     selectedIds.subtract(ids)
                 }
-                await invalidateStorage()
+                invalidateStorage()
                 await refreshAudit()
             }
         } catch {
@@ -378,16 +380,15 @@ final class CleanXViewModel {
         }
     }
 
-    private func invalidateStorage() async {
+    private func invalidateStorage() {
         tasks.cancel(.usage)
         analysisID = nil
         usageLoading = false
         usageFinished = nil
         completedUsage = nil
         usage = nil
-        usagePath = nil
-        if detailPath == Self.personalFolders { selectDetail(nil) }
-        await analyzer.invalidate()
+        detailCache = UsageDetailCache()
+        updateOpenDetail()
         storageRevision = UUID()
         diskMonitor.refresh()
     }
@@ -521,7 +522,7 @@ final class CleanXViewModel {
                 self.report = SelectionLogic.report(report, removing: moved)
                 selectedIds.subtract(moved)
             }
-            if !trash.moved.isEmpty { await invalidateStorage() }
+            if !trash.moved.isEmpty { invalidateStorage() }
             statusLine = trash.summary
             await refreshAudit()
             await scanNow()
@@ -623,7 +624,7 @@ final class CleanXViewModel {
         let previous = completedUsage
         defer { if analysisID == id { usageLoading = false } }
         do {
-            try await analyzer.analyze { partial in
+            let snapshots = try await analyzer.analyze { partial in
                 if self.analysisID == id && !Task.isCancelled { self.usage = partial }
             }
             try Task.checkCancellation()
@@ -631,6 +632,8 @@ final class CleanXViewModel {
                 completedUsage = usage
                 lastAnalysisRequest = request
                 usageFinished = .now
+                detailCache.replace(with: snapshots)
+                updateOpenDetail()
             }
         } catch is CancellationError {
             timing.finish(.cancelled)
@@ -686,7 +689,7 @@ final class CleanXViewModel {
             )
             removalReport = report
             if report.removed.contains(app.path) {
-                await invalidateStorage()
+                invalidateStorage()
                 statusLine = report.failed.isEmpty && (report.warnings ?? []).isEmpty
                     ? L("已卸载 %@，移入废纸篓 %@", app.name, report.reclaimedLabel)
                     : L("%@ 已移入废纸篓，仍有项目需要检查", app.name)
@@ -765,8 +768,45 @@ final class CleanXViewModel {
         usageDetailLoading = path != nil
     }
 
+    private func updateOpenDetail() {
+        guard let path = detailPath else { return }
+        if path == Self.personalFolders {
+            if let category = usage?.categories.first(where: { $0.category == "user_files" }) {
+                showPersonalFolders(category)
+            } else {
+                selectDetail(nil)
+            }
+        } else if let cached = detailCache[path] {
+            showCachedDetail(cached)
+        } else {
+            refreshDetail()
+        }
+    }
+
+    func refreshDetail() {
+        guard let path = detailPath, path != Self.personalFolders else { return }
+        detailCache[path] = nil
+        detailTime = nil
+        usagePath = nil
+        usageDetailLoading = true
+        // Restart only the selected directory's cancellable SwiftUI task.
+        detailRevision = UUID()
+    }
+
+    private func showCachedDetail(_ report: UsageReport) {
+        let timing = ScanTime()
+        timing.finish(.cached)
+        detailTime = timing
+        usagePath = report
+        usageDetailLoading = false
+    }
+
     func loadUsageDetail(path: String) async {
-        guard path == detailPath else { return }
+        guard !Task.isCancelled, path == detailPath, path != Self.personalFolders else { return }
+        if let cached = detailCache[path] {
+            showCachedDetail(cached)
+            return
+        }
         let timing = ScanTime()
         detailTime = timing
         defer { timing.finish() }
@@ -782,6 +822,7 @@ final class CleanXViewModel {
                 let value = try await analyzer.detail(path, preview: preview)
                 guard !Task.isCancelled, detailTime === timing, path == detailPath else { return }
                 usagePath = value
+                if !preview && value.notes.isEmpty { detailCache[path] = value }
             }
         } catch {
             timing.finish(error is CancellationError ? .cancelled : .failed)
@@ -856,7 +897,7 @@ final class CleanXViewModel {
             guard apply else { return }
             dedupRecovery.insert(contentsOf: result.recovery ?? [], at: 0)
             saveDedupRecovery()
-            await invalidateStorage()
+            invalidateStorage()
             await refreshAudit()
         } catch is CancellationError {
             timing.finish(.cancelled)

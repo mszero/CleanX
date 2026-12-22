@@ -587,7 +587,6 @@ struct UsageRankSection: View {
 struct UsageDetailSection: View {
     @Environment(CleanXViewModel.self) private var model
 
-    @State private var refresh = UUID()
     private var detail: UsageReport? { model.usagePath }
 
     var body: some View {
@@ -609,10 +608,7 @@ struct UsageDetailSection: View {
                     Spacer()
                     if let path = model.detailPath, path != CleanXViewModel.personalFolders {
                         Button {
-                            Task {
-                                await model.analyzer.invalidate()
-                                if model.detailPath == path { refresh = UUID() }
-                            }
+                            model.refreshDetail()
                         } label: {
                             TimedButtonLabel(L("刷新"), systemImage: "arrow.clockwise", time: model.detailTime)
                         }
@@ -655,7 +651,7 @@ struct UsageDetailSection: View {
                 }
             }
         }
-        .task(id: [model.detailPath, model.storageRevision.uuidString, refresh.uuidString]) {
+        .task(id: [model.detailPath, model.detailRevision.uuidString]) {
             if let path = model.detailPath, path != CleanXViewModel.personalFolders { await model.loadUsageDetail(path: path) }
         }
     }
@@ -779,7 +775,8 @@ struct UsagePathRow: View {
             .foregroundStyle(.secondary)
             .opacity(hovering ? 1 : 0)
             if model.detailPath != CleanXViewModel.personalFolders {
-                StorageTrashButton(entry: entry, pending: model.usageDetailLoading || model.detailTime?.state != .complete)
+                StorageTrashButton(entry: entry, pending: model.usageDetailLoading ||
+                    (model.detailTime?.state != .complete && model.detailTime?.state != .cached))
             }
         }
         .padding(.horizontal, 8)
