@@ -1096,6 +1096,11 @@ actor StorageAnalyzer {
     }
 
     func analyze(update: @MainActor (UsageReport) -> Void) async throws {
+        enum RootResult {
+            case scanned(VolumeScan)
+            case absent
+            case unreadable
+        }
         let personal = ["Documents", "Desktop", "Downloads", "Movies", "Pictures"].map { home + "/" + $0 }
         let library = home + "/Library"
         let developer = library + "/Developer"
@@ -1109,7 +1114,7 @@ actor StorageAnalyzer {
         let extra = OSAllocatedUnfairLock(initialState: 4)
         // Bound concurrency to avoid flooding the filesystem. Each worker keeps
         // the same no-follow and same-device checks as directory browsing.
-        try await withThrowingTaskGroup(of: (String, VolumeScan?).self) { group in
+        try await withThrowingTaskGroup(of: (String, RootResult).self) { group in
             var next = 0
             func enqueue(_ path: String) throws {
                 let (root, parts) = try location(path)
@@ -1118,11 +1123,17 @@ actor StorageAnalyzer {
                         // At most three roots are in flight. Share a bounded
                         // budget across the two usually dominant trees.
                         let workers = path == library || path == roots[0] ? 3 : 1
-                        return (path, try await VolumeScan.readParallel(
-                            root: root, components: parts, mode: .summary, workers: workers, summarySlots: extra))
+                        let scan = try await VolumeScan.readParallel(
+                            root: root, components: parts, mode: .summary, workers: workers, summarySlots: extra)
+                        return (path, .scanned(scan))
+                    } catch is CancellationError {
+                        throw CancellationError()
+                    } catch let error as POSIXError where error.code == .ENOENT && personal.contains(path) {
+                        // An optional standard folder may never have been created.
+                        return (path, .absent)
+                    } catch {
+                        return (path, .unreadable)
                     }
-                    catch is CancellationError { throw CancellationError() }
-                    catch { return (path, nil) }
                 }
             }
             while next < min(3, roots.count) {
@@ -1135,7 +1146,8 @@ actor StorageAnalyzer {
                     try enqueue(roots[next])
                     next += 1
                 }
-                if let scan = result {
+                switch result {
+                case .scanned(let scan):
                     snapshots[path] = scan.detail(path: path)
                     incomplete = incomplete || scan.skipped > 0
                     if path == applications || path == library {
@@ -1155,8 +1167,10 @@ actor StorageAnalyzer {
                     } else {
                         folders.append(VolumeScan.Entry(path: path, directory: true, bytes: scan.bytes).usageEntry)
                     }
-                } else {
+                case .unreadable:
                     incomplete = true
+                case .absent:
+                    break
                 }
                 // Keep the loading state until there is something to show.
                 // Empty roots still belong in the final report and details.
