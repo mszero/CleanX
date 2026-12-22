@@ -25,6 +25,14 @@ fn main() -> ExitCode {
 
 fn run(raw: Vec<String>) -> Result<()> {
     match args::parse(&raw)? {
+        Command::Scan(scan) if scan.access_only => {
+            let access = commands::scan_access(scan.scope, &scan.roots)?;
+            if scan.json {
+                println!("{}", serde_json::to_string(&access)?);
+            } else {
+                print!("{}", commands::format_access(&access));
+            }
+        }
         Command::Scan(scan) => {
             let report = commands::scan(scan.scope, &scan.roots)?;
             if scan.json {

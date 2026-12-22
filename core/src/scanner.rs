@@ -180,6 +180,7 @@ pub fn scan_with_progress(
     }
 
     ctx.phase("finalizing");
+    ctx.report.access = scan_access(&ctx.ruleset, home, scope, extra_roots);
     let mut report = ctx.report;
     report.session_id = Uuid::new_v4().to_string();
     report.scanned_at = now_rfc3339();
@@ -313,32 +314,96 @@ fn read_children(path: &Path) -> Vec<PathBuf> {
     children.into_iter().map(|(_, path)| path).collect()
 }
 
+// Keep the diagnostic and the project walker on the same configured roots.
+fn project_candidates(
+    purge: &ProjectPurgeRules,
+    home: &Path,
+    extra_roots: &[PathBuf],
+) -> Vec<PathBuf> {
+    let mut paths: Vec<_> = purge
+        .default_scan_roots
+        .iter()
+        .filter_map(|raw| expand_home(raw, home).ok())
+        .collect();
+    for extra in extra_roots {
+        let resolved = if extra.is_absolute() {
+            extra.clone()
+        } else {
+            expand_home(&extra.to_string_lossy(), home).unwrap_or_else(|_| home.join(extra))
+        };
+        paths.push(resolved);
+    }
+    paths
+}
+
+// Report the effective access to scan targets, never infer the system-wide
+// Full Disk Access switch from unrelated data vaults. No content is read.
+fn check_target(path: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let meta = fs::symlink_metadata(path)?;
+    if !meta.is_dir() && !meta.is_file() {
+        return Err(std::io::ErrorKind::Unsupported.into());
+    }
+    if meta.is_dir() {
+        fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW_ANY | libc::O_DIRECTORY | libc::O_NONBLOCK)
+            .open(path)?;
+    }
+    Ok(())
+}
+
+pub fn scan_access(
+    ruleset: &Ruleset,
+    home: &Path,
+    scope: Scope,
+    extra_roots: &[PathBuf],
+) -> crate::model::ScanAccess {
+    let mut targets = Vec::new();
+    if scope.includes_global() {
+        targets.extend(
+            ruleset
+                .rules
+                .iter()
+                .flat_map(|rule| &rule.paths)
+                .filter_map(|raw| expand_home(raw, home).ok()),
+        );
+    }
+    if scope.includes_projects() {
+        targets.extend(project_candidates(
+            &ruleset.project_purge_rules,
+            home,
+            extra_roots,
+        ));
+    }
+    targets.sort_unstable();
+    targets.dedup();
+    let mut access = crate::model::ScanAccess::default();
+    for path in targets {
+        match check_target(&path) {
+            Ok(()) => access.checked += 1,
+            Err(error) => match error.kind() {
+                std::io::ErrorKind::PermissionDenied => {
+                    access.denied.push(path.display().to_string())
+                }
+                std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory => {}
+                _ => access.unknown += 1,
+            },
+        }
+    }
+    access
+}
+
 fn collect_scan_roots(
     purge: &ProjectPurgeRules,
     home: &Path,
     extra_roots: &[PathBuf],
 ) -> Vec<PathBuf> {
-    let mut roots: Vec<PathBuf> = Vec::new();
-    for raw in &purge.default_scan_roots {
-        if let Ok(path) = expand_home(raw, home) {
-            if path.is_dir() {
-                roots.push(normalize_lexical(&path));
-            }
-        }
-    }
-    for extra in extra_roots {
-        let raw = extra.display().to_string();
-        let resolved = if extra.is_absolute() {
-            extra.clone()
-        } else if let Ok(expanded) = expand_home(&raw, home) {
-            expanded
-        } else {
-            home.join(extra)
-        };
-        if resolved.is_dir() {
-            roots.push(normalize_lexical(&resolved));
-        }
-    }
+    let mut roots: Vec<_> = project_candidates(purge, home, extra_roots)
+        .into_iter()
+        .filter(|path| path.is_dir())
+        .map(|path| normalize_lexical(&path))
+        .collect();
     roots.sort_by_key(|path| path.components().count());
     let mut unique: Vec<PathBuf> = Vec::new();
     for root in roots {

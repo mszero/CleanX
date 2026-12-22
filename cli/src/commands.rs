@@ -7,14 +7,35 @@ use cleanx_core::{
 
 use crate::args::SettingsAction;
 
-pub fn scan(scope: cleanx_core::Scope, roots: &[std::path::PathBuf]) -> Result<ScanReport> {
-    let home = paths::home_dir()?;
+fn effective_roots(
+    home: &std::path::Path,
+    roots: &[std::path::PathBuf],
+) -> Vec<std::path::PathBuf> {
     let mut effective: Vec<std::path::PathBuf> = roots.to_vec();
     if effective.is_empty() {
-        if let Ok(settings) = Settings::load(&home) {
+        if let Ok(settings) = Settings::load(home) {
             effective.extend(settings.scan_roots.iter().map(std::path::PathBuf::from));
         }
     }
+    effective
+}
+
+pub fn scan_access(
+    scope: Scope,
+    roots: &[std::path::PathBuf],
+) -> Result<cleanx_core::model::ScanAccess> {
+    let home = paths::home_dir()?;
+    Ok(cleanx_core::scanner::scan_access(
+        &Ruleset::embedded()?,
+        &home,
+        scope,
+        &effective_roots(&home, roots),
+    ))
+}
+
+pub fn scan(scope: Scope, roots: &[std::path::PathBuf]) -> Result<ScanReport> {
+    let home = paths::home_dir()?;
+    let effective = effective_roots(&home, roots);
     // The bundled GUI opts in. stdout stays a single, backwards-compatible report.
     let progress = std::env::var("CLEANX_SCAN_PROGRESS").as_deref() == Ok("1");
     cleanx_core::scanner::scan_with_progress(
@@ -93,6 +114,9 @@ pub fn format_scan(report: &ScanReport) -> String {
                 item.id
             ));
         }
+    }
+    if !report.access.denied.is_empty() {
+        out.push_str(&format_access(&report.access));
     }
     for warning in &report.warnings {
         out.push_str(&format!("\n提示: {warning}\n"));
@@ -727,21 +751,22 @@ pub fn doctor() -> Result<String> {
         "审计目录可写: {}\n",
         if writable { "是" } else { "否" }
     ));
-    out.push_str(&format!(
-        "完全磁盘访问权限: {}\n",
-        if full_disk_access(&home) {
-            "已授权"
-        } else {
-            "未授权，部分目录将被跳过"
-        }
-    ));
     out.push_str(&format!("删除路径: {}\n", deletion_path(&home)));
     match Ruleset::embedded() {
-        Ok(ruleset) => out.push_str(&format!(
-            "内置规则: 正常（{} 条，{} 个项目目标）\n",
-            ruleset.rules.len(),
-            ruleset.project_purge_rules.targets.len()
-        )),
+        Ok(ruleset) => {
+            let access = cleanx_core::scanner::scan_access(
+                &ruleset,
+                &home,
+                Scope::All,
+                &effective_roots(&home, &[]),
+            );
+            out.push_str(&format_access(&access));
+            out.push_str(&format!(
+                "内置规则: 正常（{} 条，{} 个项目目标）\n",
+                ruleset.rules.len(),
+                ruleset.project_purge_rules.targets.len()
+            ));
+        }
         Err(error) => out.push_str(&format!("内置规则: 损坏 ({error})\n")),
     }
     Ok(out)
@@ -756,13 +781,17 @@ pub fn deletion_path(home: &std::path::Path) -> &'static str {
     }
 }
 
-pub fn full_disk_access(home: &std::path::Path) -> bool {
-    let probes = [
-        home.join("Library/Safari"),
-        home.join("Library/Mail"),
-        std::path::PathBuf::from("/Library/Application Support/com.apple.TCC"),
-    ];
-    probes.iter().any(|path| std::fs::read_dir(path).is_ok())
+pub fn format_access(access: &cleanx_core::model::ScanAccess) -> String {
+    let mut out = format!(
+        "扫描路径检查：通过 {}，拒绝访问 {}，无法确认 {}。完全磁盘访问权限以系统设置为准。\n",
+        access.checked,
+        access.denied.len(),
+        access.unknown
+    );
+    for path in &access.denied {
+        out.push_str(&format!("  拒绝访问：{path}\n"));
+    }
+    out
 }
 
 /// Keeps the size index warm by watching project roots with FSEvents.

@@ -87,8 +87,17 @@ pub struct CleanableItem {
     pub copy_state: Option<String>,
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ScanAccess {
+    pub checked: usize,
+    pub denied: Vec<String>,
+    pub unknown: usize,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ScanReport {
+    #[serde(default)]
+    pub access: ScanAccess,
     pub session_id: String,
     pub scanned_at: String,
     pub scope: Scope,
@@ -109,6 +118,7 @@ pub struct ScanReport {
 impl ScanReport {
     pub fn empty(scope: Scope) -> Self {
         ScanReport {
+            access: ScanAccess::default(),
             session_id: String::new(),
             scanned_at: String::new(),
             scope,

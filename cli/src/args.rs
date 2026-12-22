@@ -33,6 +33,7 @@ pub struct ScanArgs {
     pub roots: Vec<PathBuf>,
     pub json: bool,
     pub diff: bool,
+    pub access_only: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -165,7 +166,7 @@ pub fn usage() -> String {
         "cleanx {} — 开源 macOS 开发环境清理工具
 
 用法:
-  cleanx scan [--scope all|global|projects] [--root <路径>]... [--diff] [--json]
+  cleanx scan [--scope all|global|projects] [--root <路径>]... [--diff | --access-only] [--json]
   cleanx diff [--json]               对比最近两次扫描的变化
   cleanx trash --session <会话ID> --ids <ID,ID,...> [--json]
   cleanx dedup --dirs <目录,目录,...> [--min-mb 500] [--apply] [--json]
@@ -246,6 +247,7 @@ fn parse_scan(args: &[String]) -> Result<ScanArgs> {
     let mut roots = Vec::new();
     let mut json = false;
     let mut diff = false;
+    let mut access_only = false;
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         match arg.as_str() {
@@ -257,10 +259,15 @@ fn parse_scan(args: &[String]) -> Result<ScanArgs> {
             "--root" => roots.push(PathBuf::from(next_value(&mut iter, "--root")?)),
             "--json" => json = true,
             "--diff" => diff = true,
+            "--access-only" => access_only = true,
             other => bail!("scan 不支持参数: {other}"),
         }
     }
+    if access_only && diff {
+        bail!("--access-only 不能与 --diff 同时使用");
+    }
     Ok(ScanArgs {
+        access_only,
         scope,
         roots,
         json,
