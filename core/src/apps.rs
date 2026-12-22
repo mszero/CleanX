@@ -238,7 +238,7 @@ fn read_plist(path: PathBuf) -> Option<plist::Value> {
 fn receipt_index() -> std::collections::HashMap<String, Vec<String>> {
     let mut index: std::collections::HashMap<String, Vec<String>> =
         std::collections::HashMap::new();
-    let Ok(output) = Command::new("pkgutil").args(["--pkgs"]).output() else {
+    let Some(output) = run_with_timeout("/usr/sbin/pkgutil", &["--pkgs"], 12) else {
         return index;
     };
     if !output.status.success() {
@@ -257,7 +257,7 @@ fn receipt_index() -> std::collections::HashMap<String, Vec<String>> {
     // Indexed collection preserves pkgutil order without a barrier every 12 IDs.
     use rayon::prelude::*;
     let query = |package: &String| {
-        let info = run_with_timeout("pkgutil", &["--pkg-info", package], 6)?;
+        let info = run_with_timeout("/usr/sbin/pkgutil", &["--pkg-info", package], 6)?;
         if !info.status.success() {
             return None;
         }
@@ -291,41 +291,65 @@ fn run_with_timeout(program: &str, args: &[&str], seconds: u64) -> Option<std::p
         .stderr(std::process::Stdio::null())
         .spawn()
         .ok()?;
-    // A long login list or launchctl report may exceed the pipe capacity.
-    // Drain it concurrently, with a hard cap on untrusted output.
-    let reader = {
-        use std::io::Read;
-        let stdout = child.stdout.take()?;
-        std::thread::spawn(move || {
-            let mut data = Vec::new();
-            stdout.take(1024 * 1024 + 1).read_to_end(&mut data).ok()?;
-            (data.len() <= 1024 * 1024).then_some(data)
-        })
-    };
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(seconds);
-    let mut delay_ms = 1;
+    let output = collect_output(&mut child, deadline);
+    if output.is_none() {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+    output
+}
+
+// A descendant can keep stdout open after the command exits. Poll the only
+// reader under the same deadline as the child, without a blocking thread join.
+fn collect_output(
+    child: &mut std::process::Child,
+    deadline: std::time::Instant,
+) -> Option<std::process::Output> {
+    use std::io::{Error, ErrorKind, Read};
+    use std::os::fd::AsRawFd;
+    use std::time::{Duration, Instant};
+
+    const LIMIT: usize = 1024 * 1024;
+    let mut stdout = child.stdout.take()?;
+    let mut pipe = libc::pollfd {
+        fd: stdout.as_raw_fd(),
+        events: libc::POLLIN,
+        revents: 0,
+    };
+    let mut bytes = Vec::new();
+    let mut buffer = [0; 16 * 1024];
     loop {
-        match child.try_wait() {
-            Ok(Some(_)) => {
-                let mut output = child.wait_with_output().ok()?;
-                output.stdout = reader.join().ok()??;
-                return Some(output);
-            }
-            Ok(None) => {
-                if std::time::Instant::now() > deadline {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    return None;
-                }
-                std::thread::sleep(std::time::Duration::from_millis(delay_ms));
-                delay_ms = (delay_ms * 2).min(20);
-            }
-            Err(_) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return None;
-            }
+        let remaining = deadline.checked_duration_since(Instant::now())?;
+        let timeout = remaining.as_millis().clamp(1, i32::MAX as u128) as i32;
+        // SAFETY: stdout owns this descriptor and pipe is a single valid pollfd.
+        match unsafe { libc::poll(&mut pipe, 1, timeout) } {
+            -1 if Error::last_os_error().kind() == ErrorKind::Interrupted => continue,
+            -1 => return None,
+            0 => continue,
+            _ => {}
         }
+        match stdout.read(&mut buffer) {
+            Ok(0) => break,
+            Ok(n) if n <= LIMIT - bytes.len() => bytes.extend_from_slice(&buffer[..n]),
+            Err(error) if error.kind() == ErrorKind::Interrupted => continue,
+            _ => return None,
+        }
+    }
+
+    // EOF may also come first, for example when a command closes stdout early.
+    let mut delay = Duration::from_millis(1);
+    loop {
+        if let Some(status) = child.try_wait().ok()? {
+            return Some(std::process::Output {
+                status,
+                stdout: bytes,
+                stderr: Vec::new(),
+            });
+        }
+        let remaining = deadline.checked_duration_since(Instant::now())?;
+        std::thread::sleep(delay.min(remaining));
+        delay = (delay * 2).min(Duration::from_millis(20));
     }
 }
 
