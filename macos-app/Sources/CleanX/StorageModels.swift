@@ -464,8 +464,9 @@ actor VolumeReader {
         } else if let hit = cached(target: target, components: components) {
             return hit
         }
-        let scan = try await VolumeScan.readParallel(root: target.root, components: components, rows: rows, progress: progress)
+        var scan = try await VolumeScan.readParallel(root: target.root, components: components, rows: rows, progress: progress)
         try Task.checkCancellation()
+        scan.rankFileTypes()
         if scan.entries.count <= 2000 && scan.fileTypes.count <= 1000 {
             recent.insert(Snapshot(target: target, components: components, time: .now, scan: scan), at: 0)
             recent = Array(recent.prefix(4))
@@ -558,6 +559,7 @@ struct VolumeScan: Sendable {
     var entries: [Entry] = []
     var largest: [Entry] = []
     var fileTypes: [String: UInt64] = [:]
+    private(set) var leadingTypes: [(key: String, value: UInt64)] = []
     private var shortTypes: [UInt64: UInt64] = [:]
     var files: UInt64 = 0
     var directories: UInt64 = 0
@@ -1042,6 +1044,43 @@ struct VolumeScan: Sendable {
 }
 
 extension VolumeScan {
+    // Compute once on the reader actor. Keep only six ranking slots even for
+    // generated names with thousands of distinct extensions.
+    mutating func rankFileTypes() {
+        leadingTypes.removeAll(keepingCapacity: true)
+        for type in fileTypes {
+            if leadingTypes.count == 6, type.value < leadingTypes[5].value { continue }
+            let index = leadingTypes.firstIndex {
+                type.value == $0.value ? type.key < $0.key : type.value > $0.value
+            } ?? leadingTypes.endIndex
+            guard index < 6 else { continue }
+            leadingTypes.insert(type, at: index)
+            if leadingTypes.count > 6 { leadingTypes.removeLast() }
+        }
+    }
+
+    struct Page: Sendable {
+        let entries: ArraySlice<Entry>
+        let hasMore: Bool
+    }
+
+    // Stop at the first match beyond the visible page, preserving scan order.
+    static func page(_ source: [Entry], matching query: String, limit: Int) -> Page {
+        guard !query.isEmpty else { return Page(entries: source.prefix(limit), hasMore: source.count > limit) }
+        var matches: [Entry] = []
+        for (index, entry) in source.enumerated() {
+            if index.isMultiple(of: 128), Task.isCancelled { break }
+            guard entry.name.localizedCaseInsensitiveContains(query) else { continue }
+            if matches.count == limit { return Page(entries: matches[...], hasMore: true) }
+            matches.append(entry)
+        }
+        return Page(entries: matches[...], hasMore: false)
+    }
+
+    static func search(_ source: [Entry], matching query: String, limit: Int) async -> Page {
+        page(source, matching: query, limit: limit)
+    }
+
     func detail(path: String) -> UsageReport {
         let rows = entries.prefix(400).map(\.usageEntry)
         var notes = skipped == 0 ? [] : [L("部分条目无法读取，统计不完整。")]

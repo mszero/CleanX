@@ -808,6 +808,12 @@ private struct VolumeExplorer: View {
     @State private var timing: ScanTime?
     @State private var refresh = UUID()
     @State private var query = ""
+    private struct SearchKey: Equatable {
+        let refresh: UUID
+        let query: String
+        let limit: Int
+    }
+    @State private var searchResult: (key: SearchKey, page: VolumeScan.Page)?
 
     private var path: String {
         components.reduce(target.root) { ($0 as NSString).appendingPathComponent($1) }
@@ -858,10 +864,10 @@ private struct VolumeExplorer: View {
                     if result.skipped > 0 {
                         Text(L("部分条目无法读取，统计不完整。")).foregroundStyle(Theme.warn)
                     }
-                    if !result.fileTypes.isEmpty {
+                    if !result.leadingTypes.isEmpty {
                         Text(L("按文件类型统计")).font(.caption.bold())
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 135))], alignment: .leading) {
-                            ForEach(result.fileTypes.sorted { $0.value > $1.value }.prefix(6), id: \.key) { type in
+                            ForEach(result.leadingTypes, id: \.key) { type in
                                 HStack {
                                     Text(type.key.isEmpty ? L("其他") : "." + type.key)
                                         .lineLimit(1).foregroundStyle(Theme.project)
@@ -920,7 +926,8 @@ private struct VolumeExplorer: View {
 
     @ViewBuilder private func listing(_ scan: VolumeScan, pending: Bool = false) -> some View {
         let source = largest ? scan.largest : scan.entries
-        let entries = query.isEmpty ? source : source.filter { $0.name.localizedCaseInsensitiveContains(query) }
+        let key = !query.isEmpty && source.count > 1000
+            ? SearchKey(refresh: refresh, query: query, limit: limit) : nil
         HStack {
             SegmentedChoice(options: [(L("目录与文件"), false), (L("最大文件"), true)], selection: $largest)
                 .disabled(pending)
@@ -928,9 +935,27 @@ private struct VolumeExplorer: View {
             TextField(L("搜索文件名"), text: $query).frame(width: 150)
         }
         .onChange(of: query) { limit = 60 }
-        if entries.isEmpty { Text(L("暂无匹配项。")).foregroundStyle(.secondary) }
+        .task(id: key) {
+            guard let key else { searchResult = nil; return }
+            let page = await VolumeScan.search(source, matching: key.query, limit: key.limit)
+            guard !Task.isCancelled else { return }
+            searchResult = (key, page)
+        }
+        if let key {
+            if let searchResult, searchResult.key == key {
+                rows(searchResult.page, total: scan.bytes, pending: pending)
+            } else {
+                ProgressView().controlSize(.small)
+            }
+        } else {
+            rows(VolumeScan.page(source, matching: query, limit: limit), total: scan.bytes, pending: pending)
+        }
+    }
+
+    @ViewBuilder private func rows(_ page: VolumeScan.Page, total: UInt64, pending: Bool) -> some View {
+        if page.entries.isEmpty { Text(L("暂无匹配项。")).foregroundStyle(.secondary) }
         LazyVStack(spacing: 10) {
-            ForEach(entries.prefix(limit)) { entry in
+            ForEach(page.entries) { entry in
                 HStack {
                     Button {
                         if entry.directory {
@@ -946,7 +971,7 @@ private struct VolumeExplorer: View {
                             Text(largest ? entry.path : entry.name).lineLimit(1).truncationMode(.middle)
                             Spacer()
                             if !pending {
-                                ProgressView(value: min(1, Double(entry.bytes) / Double(max(1, scan.bytes))))
+                                ProgressView(value: min(1, Double(entry.bytes) / Double(max(1, total))))
                                     .frame(width: 84).tint(Theme.project)
                             }
                             Text(displaySize(entry, pending: pending))
@@ -966,7 +991,7 @@ private struct VolumeExplorer: View {
                 }
             }
         }
-        if entries.count > limit {
+        if page.hasMore {
             Button(L("显示更多")) { limit += 60 }.cleanXButtonStyle(GhostButtonStyle())
         }
     }
@@ -984,6 +1009,7 @@ private struct VolumeExplorer: View {
         defer { if request == token { request = nil } }
         result = nil
         preview = nil
+        searchResult = nil
         failure = nil
         limit = 60
         visited = 0
