@@ -394,6 +394,7 @@ struct EngineBridge {
     struct StartupReport: Decodable {
         let startup: [StartItem]
         let background: [StartItem]
+        var loginUnavailable: Bool? = nil
     }
 
     static func startups() async throws -> StartupReport {

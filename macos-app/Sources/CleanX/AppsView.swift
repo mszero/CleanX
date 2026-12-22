@@ -50,7 +50,7 @@ struct AppsView: View {
                                 && (model.appsLoading || model.appsTime == nil), rows: 6) {
                     appList
                     if let notes = model.appsReport?.notes, !notes.isEmpty {
-                        Text(notes.joined(separator: "；"))
+                        Text(notes.map { L($0) }.joined(separator: "；"))
                             .font(.caption2)
                             .foregroundStyle(.tertiary)
                     }
@@ -100,7 +100,10 @@ struct AppsView: View {
             )
             MetricCard(
                 label: L("启动项"),
-                value: model.appsReport.map { String($0.startupItems.count) } ?? "—",
+                value: model.appsReport.map {
+                    if $0.loginUnavailable == true && $0.startupItems.isEmpty { return "—" }
+                    return ($0.loginUnavailable == true ? "≥ " : "") + String($0.startupItems.count)
+                } ?? "—",
                 detail: nil,
                 symbol: "play.circle.fill",
                 tint: Theme.ai

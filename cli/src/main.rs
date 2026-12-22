@@ -255,13 +255,15 @@ fn run(raw: Vec<String>) -> Result<()> {
                 }
             }
             args::AppsAction::Startups { json } => {
-                let (startup, background) =
-                    cleanx_core::apps::start_items(&cleanx_core::paths::home_dir()?)?;
+                let snapshot =
+                    cleanx_core::apps::read_start_items(&cleanx_core::paths::home_dir()?)?;
                 if *json {
-                    let payload = serde_json::json!({"startup": startup, "background": background});
-                    println!("{}", serde_json::to_string_pretty(&payload)?);
+                    println!("{}", serde_json::to_string_pretty(&snapshot)?);
                 } else {
-                    for item in startup.iter().chain(&background) {
+                    if snapshot.login_unavailable {
+                        eprintln!("登录项读取不完整，请检查系统设置中的自动化权限");
+                    }
+                    for item in snapshot.startup.iter().chain(&snapshot.background) {
                         println!(
                             "[{}] {:<10} {}  {}",
                             if item.enabled { "启用" } else { "禁用" },

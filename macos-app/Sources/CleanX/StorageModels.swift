@@ -351,6 +351,7 @@ struct RegistrationChange: Codable {
 
 struct AppScanReport: Codable {
     let registrations: [String: RegistrationPlan]?
+    var loginUnavailable: Bool? = nil
     let sessionId: String
     let scannedAt: String
     let apps: [AppItem]

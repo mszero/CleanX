@@ -622,9 +622,14 @@ struct StartupSection: View {
                     .disabled(model.startupLoading || model.uninstalling)
                 }
                 let startupItems = model.filteredStartupItems
+                let incomplete = model.startupReport?.loginUnavailable == true
+                if incomplete {
+                    Label(L("登录项读取不完整，请检查系统设置中的自动化权限"), systemImage: "exclamationmark.triangle")
+                        .font(.caption).foregroundStyle(Theme.warn)
+                }
                 if model.startupLoading && model.startupReport == nil {
                     SkeletonView(rows: 2)
-                } else if startupItems.isEmpty {
+                } else if startupItems.isEmpty && !incomplete && model.startupActionable {
                     Text(L("暂无匹配项。"))
                         .font(.caption)
                         .foregroundStyle(.secondary)

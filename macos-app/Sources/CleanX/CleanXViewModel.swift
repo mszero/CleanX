@@ -706,7 +706,8 @@ final class CleanXViewModel {
         uninstalling = false
         await loadApps(force: true)
         if let appsReport, !startupLoading {
-            startupReport = .init(startup: appsReport.startupItems, background: appsReport.backgroundItems)
+            startupReport = .init(startup: appsReport.startupItems, background: appsReport.backgroundItems,
+                                  loginUnavailable: appsReport.loginUnavailable)
             startupsLoadedAt = .now
             let timing = ScanTime()
             timing.finish(.cached)

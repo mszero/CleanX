@@ -482,14 +482,16 @@ pub fn start_items(home: &Path) -> Result<(Vec<StartItem>, Vec<StartItem>)> {
     Ok((snapshot.startup, snapshot.background))
 }
 
-struct StartupSnapshot {
-    startup: Vec<StartItem>,
-    background: Vec<StartItem>,
-    login_unavailable: bool,
+#[derive(Serialize)]
+pub struct StartupSnapshot {
+    pub startup: Vec<StartItem>,
+    pub background: Vec<StartItem>,
+    pub login_unavailable: bool,
+    #[serde(skip)]
     files: Vec<registrations::LaunchFile>,
 }
 
-fn read_start_items(home: &Path) -> Result<StartupSnapshot> {
+pub fn read_start_items(home: &Path) -> Result<StartupSnapshot> {
     let mut files = Vec::new();
     let mut startup = Vec::new();
     let mut background = Vec::new();

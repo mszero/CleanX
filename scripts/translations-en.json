@@ -235,6 +235,7 @@
   "疑似重复组": "Duplicate groups",
   "登录项": "Login Items",
   "登录项与扩展": "Login Items & Extensions",
+  "登录项读取不完整，请检查系统设置中的自动化权限": "Some login items could not be read. Check Automation permissions in System Settings.",
   "目录": "Directories",
   "目录详情": "Directory Details",
   "确认卸载": "Uninstall",

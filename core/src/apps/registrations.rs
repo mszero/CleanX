@@ -20,6 +20,7 @@ pub struct UninstallOptions {
 pub struct AppListing {
     #[serde(flatten)]
     pub scan: AppScanReport,
+    pub login_unavailable: bool,
     pub registrations: HashMap<String, RegistrationPlan>,
 }
 
@@ -267,6 +268,7 @@ pub(super) fn listing(
     }
     Ok(AppListing {
         scan,
+        login_unavailable,
         registrations,
     })
 }

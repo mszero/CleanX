@@ -1227,6 +1227,10 @@
     "en": "Login Items & Extensions",
     "zh-Hans": "登录项与扩展"
   },
+  "登录项读取不完整，请检查系统设置中的自动化权限": {
+    "en": "Some login items could not be read. Check Automation permissions in System Settings.",
+    "zh-Hans": "登录项读取不完整，请检查系统设置中的自动化权限"
+  },
   "目录": {
     "en": "Directories",
     "zh-Hans": "目录"
