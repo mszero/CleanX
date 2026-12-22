@@ -187,7 +187,7 @@ struct CategorySection: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(category.title)
                             .font(.system(size: 14, weight: .semibold))
-                        Text(L("\(items.count) 项 · \(ByteFormat.string(bytes))"))
+                        Text(L("%ld 项 · %@", items.count, ByteFormat.string(bytes)))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
@@ -362,7 +362,7 @@ struct ItemRow: View {
                             .font(.system(size: 13, weight: .semibold, design: .rounded))
                             .monospacedDigit()
                             .contentTransition(.numericText())
-                        Text(L("重建 \(item.rebuildLabel)"))
+                        Text(L("重建 %@", item.rebuildLabel))
                             .font(.system(size: 9.5))
                             .foregroundStyle(.tertiary)
                     }
@@ -571,7 +571,7 @@ struct ScanDiffCard: View {
                     }
                 }
                 if deltas.count > 6 {
-                    Text(L("…还有 \(deltas.count - 6) 项"))
+                    Text(L("…还有 %ld 项", deltas.count - 6))
                         .font(.system(size: 10))
                         .foregroundStyle(.tertiary)
                 }

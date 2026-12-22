@@ -119,7 +119,7 @@ struct AutomationView: View {
                     } else {
                         Divider()
                         HStack {
-                            Text(L("命中 \(candidates.count) 项"))
+                            Text(L("命中 %ld 项", candidates.count))
                                 .font(.caption.weight(.medium))
                             Spacer()
                             Text(L("合计 %@", ByteFormat.string(model.autoCandidateBytes)))
@@ -137,7 +137,7 @@ struct AutomationView: View {
                                     .truncationMode(.middle)
                                 Spacer()
                                 if let age = candidate.ageDays {
-                                    Text(L("\(age) 天"))
+                                    Text(L("%ld 天", Int(age)))
                                         .font(.system(size: 10))
                                         .foregroundStyle(.tertiary)
                                 }

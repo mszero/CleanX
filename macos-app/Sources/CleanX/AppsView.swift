@@ -243,7 +243,7 @@ struct AppRow: View {
                     Button {
                         expanded.toggle()
                     } label: {
-                        Text(L("残留 \(app.leftoversLabel)"))
+                        Text(L("残留 %@", app.leftoversLabel))
                             .font(.system(size: 9.5, weight: .medium))
                             .foregroundStyle(Theme.warn)
                     }

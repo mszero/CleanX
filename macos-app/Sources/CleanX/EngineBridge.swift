@@ -14,7 +14,7 @@ enum EngineError: LocalizedError {
         case .binaryMissing:
             return L("未找到清理引擎，请重新构建应用")
         case .launchFailed(let message):
-            return L("无法启动清理引擎：\(message)")
+            return L("无法启动清理引擎：%@", message)
         case .commandFailed(let message):
             return message.trimmingCharacters(in: .whitespacesAndNewlines)
         case .timedOut:
@@ -22,7 +22,7 @@ enum EngineError: LocalizedError {
         case .outputLimitExceeded:
             return L("清理引擎输出超出大小限制")
         case .decoding(let message):
-            return L("无法解析引擎输出：\(message)")
+            return L("无法解析引擎输出：%@", message)
         }
     }
 }
@@ -277,7 +277,7 @@ struct EngineBridge {
                 .filter { !$0.hasPrefix("CLEANX_PROGRESS ") }
                 .joined(separator: "\n")
             throw EngineError.commandFailed(
-                message.isEmpty ? L("清理引擎退出码 \(process.terminationStatus)") : message
+                message.isEmpty ? L("清理引擎退出码 %d", process.terminationStatus) : message
             )
         }
         return buffers[0]

@@ -11,6 +11,46 @@
     "en": "%@ moved to the Trash. Some items need review.",
     "zh-Hans": "%@ 已移入废纸篓，仍有项目需要检查"
   },
+  "%@ 未配置": {
+    "en": "%@ is not configured",
+    "zh-Hans": "%@ 未配置"
+  },
+  "%@ 配置写入失败：%@": {
+    "en": "%@ config write failed: %@",
+    "zh-Hans": "%@ 配置写入失败：%@"
+  },
+  "%@ 配置移除失败：%@": {
+    "en": "%@ config removal failed: %@",
+    "zh-Hans": "%@ 配置移除失败：%@"
+  },
+  "%ld 个 pkg 收据": {
+    "en": "%ld pkg receipts",
+    "zh-Hans": "%ld 个 pkg 收据"
+  },
+  "%ld 个产物": {
+    "en": "%ld artifacts",
+    "zh-Hans": "%ld 个产物"
+  },
+  "%ld 个容器": {
+    "en": "%ld containers",
+    "zh-Hans": "%ld 个容器"
+  },
+  "%ld 个月未动": {
+    "en": "idle %ld months",
+    "zh-Hans": "%ld 个月未动"
+  },
+  "%ld 天": {
+    "en": "%ld days",
+    "zh-Hans": "%ld 天"
+  },
+  "%ld 天未动": {
+    "en": "idle %ld days",
+    "zh-Hans": "%ld 天未动"
+  },
+  "%ld 年未动": {
+    "en": "idle %ld years",
+    "zh-Hans": "%ld 年未动"
+  },
   "%ld 项": {
     "en": "%ld items",
     "zh-Hans": "%ld 项"
@@ -18,6 +58,14 @@
   "%ld 项 · %@": {
     "en": "%ld items · %@",
     "zh-Hans": "%ld 项 · %@"
+  },
+  "%llu 分钟": {
+    "en": "%llu min",
+    "zh-Hans": "%llu 分钟"
+  },
+  "%llu 秒": {
+    "en": "%llu s",
+    "zh-Hans": "%llu 秒"
   },
   "AI 模型与残留": {
     "en": "AI Models & Leftovers",
@@ -59,54 +107,6 @@
     "en": "CleanX: low disk space",
     "zh-Hans": "CleanX 磁盘空间偏低"
   },
-  "\\(age) 天": {
-    "en": "\\(age) days",
-    "zh-Hans": "\\(age) 天"
-  },
-  "\\(ageDays / 30) 个月未动": {
-    "en": "idle \\(ageDays / 30) months",
-    "zh-Hans": "\\(ageDays / 30) 个月未动"
-  },
-  "\\(ageDays / 365) 年未动": {
-    "en": "idle \\(ageDays / 365) years",
-    "zh-Hans": "\\(ageDays / 365) 年未动"
-  },
-  "\\(ageDays) 天未动": {
-    "en": "idle \\(ageDays) days",
-    "zh-Hans": "\\(ageDays) 天未动"
-  },
-  "\\(app.leftovers.count) 项 · \\(app.leftoversLabel)": {
-    "en": "\\(app.leftovers.count) items · \\(app.leftoversLabel)",
-    "zh-Hans": "\\(app.leftovers.count) 项 · \\(app.leftoversLabel)"
-  },
-  "\\(app.receiptIds.count) 个 pkg 收据": {
-    "en": "\\(app.receiptIds.count) pkg receipts",
-    "zh-Hans": "\\(app.receiptIds.count) 个 pkg 收据"
-  },
-  "\\(group.items.count) 个产物": {
-    "en": "\\(group.items.count) artifacts",
-    "zh-Hans": "\\(group.items.count) 个产物"
-  },
-  "\\(group.newestAge) 天未动": {
-    "en": "idle \\(group.newestAge) days",
-    "zh-Hans": "\\(group.newestAge) 天未动"
-  },
-  "\\(items.count) 项 · \\(ByteFormat.string(bytes))": {
-    "en": "\\(items.count) items · \\(ByteFormat.string(bytes))",
-    "zh-Hans": "\\(items.count) 项 · \\(ByteFormat.string(bytes))"
-  },
-  "\\(kind.name) 未配置": {
-    "en": "\\(kind.name) is not configured",
-    "zh-Hans": "\\(kind.name) 未配置"
-  },
-  "\\(kind.name) 配置写入失败：\\(error.localizedDescription)": {
-    "en": "\\(kind.name) config write failed: \\(error.localizedDescription)",
-    "zh-Hans": "\\(kind.name) 配置写入失败：\\(error.localizedDescription)"
-  },
-  "\\(kind.name) 配置移除失败：\\(error.localizedDescription)": {
-    "en": "\\(kind.name) config removal failed: \\(error.localizedDescription)",
-    "zh-Hans": "\\(kind.name) 配置移除失败：\\(error.localizedDescription)"
-  },
   "\\(model.items.count) 项": {
     "en": "\\(model.items.count) items",
     "zh-Hans": "\\(model.items.count) 项"
@@ -114,18 +114,6 @@
   "\\(model.selectedItems.count) 项": {
     "en": "\\(model.selectedItems.count) items",
     "zh-Hans": "\\(model.selectedItems.count) 项"
-  },
-  "\\(overview.containers.count) 个容器": {
-    "en": "\\(overview.containers.count) containers",
-    "zh-Hans": "\\(overview.containers.count) 个容器"
-  },
-  "\\(seconds / 60) 分钟": {
-    "en": "\\(seconds / 60) min",
-    "zh-Hans": "\\(seconds / 60) 分钟"
-  },
-  "\\(seconds) 秒": {
-    "en": "\\(seconds) s",
-    "zh-Hans": "\\(seconds) 秒"
   },
   "iSC 预启动": {
     "en": "iSC Preboot",
@@ -143,9 +131,9 @@
     "en": "~/.cleanx/audit.jsonl records every action from the UI, CLI and AI agents",
     "zh-Hans": "~/.cleanx/audit.jsonl，记录界面、CLI 与 AI Agent 的每次操作"
   },
-  "…还有 \\(deltas.count - 6) 项": {
-    "en": "…and \\(deltas.count - 6) more",
-    "zh-Hans": "…还有 \\(deltas.count - 6) 项"
+  "…还有 %ld 项": {
+    "en": "…and %ld more",
+    "zh-Hans": "…还有 %ld 项"
   },
   "⌘R 扫描": {
     "en": "⌘R to scan",
@@ -295,9 +283,9 @@
     "en": "Refresh disk info",
     "zh-Hans": "刷新磁盘信息"
   },
-  "前 \\(min(usage.largestFiles.count, 12)) 项": {
-    "en": "Top \\(min(usage.largestFiles.count, 12))",
-    "zh-Hans": "前 \\(min(usage.largestFiles.count, 12)) 项"
+  "前 %ld 项": {
+    "en": "Top %ld",
+    "zh-Hans": "前 %ld 项"
   },
   "前往设置": {
     "en": "Open Settings",
@@ -399,17 +387,17 @@
     "en": "Free",
     "zh-Hans": "可用"
   },
-  "可用 (\\(Int((freeFraction * 100).rounded()))%)": {
-    "en": "\\(Int((freeFraction * 100).rounded()))% free",
-    "zh-Hans": "可用 (\\(Int((freeFraction * 100).rounded()))%)"
+  "可用 %@": {
+    "en": "%@ free",
+    "zh-Hans": "可用 %@"
+  },
+  "可用 (%ld%%)": {
+    "en": "%ld%% free",
+    "zh-Hans": "可用 (%ld%%)"
   },
   "可用 (\\(Int(freeFraction * 100))%)": {
     "en": "\\(Int(freeFraction * 100))% free",
     "zh-Hans": "可用 (\\(Int(freeFraction * 100))%)"
-  },
-  "可用 \\(container.freeLabel)": {
-    "en": "\\(container.freeLabel) free",
-    "zh-Hans": "可用 \\(container.freeLabel)"
   },
   "可用空间 %@": {
     "en": "Available %@",
@@ -455,9 +443,9 @@
     "en": "Startup Items",
     "zh-Hans": "启动项"
   },
-  "命中 \\(candidates.count) 项": {
-    "en": "\\(candidates.count) matched",
-    "zh-Hans": "命中 \\(candidates.count) 项"
+  "命中 %ld 项": {
+    "en": "%ld matched",
+    "zh-Hans": "命中 %ld 项"
   },
   "在 Finder 中打开废纸篓": {
     "en": "Open Trash in Finder",
@@ -479,9 +467,9 @@
     "en": "Show Backup in Finder",
     "zh-Hans": "在访达中显示备份"
   },
-  "备份配置文件失败，已停止写入：\\(path)（\\(reason)）": {
-    "en": "Failed to back up the config; write aborted: \\(path) (\\(reason))",
-    "zh-Hans": "备份配置文件失败，已停止写入：\\(path)（\\(reason)）"
+  "备份配置文件失败，已停止写入：%@（%@）": {
+    "en": "Failed to back up the config. Write stopped for %@ (%@)",
+    "zh-Hans": "备份配置文件失败，已停止写入：%@（%@）"
   },
   "复制 CLI": {
     "en": "Copy CLI",
@@ -555,9 +543,9 @@
     "en": "\\(Int(usedFraction * 100))% used · \\(ByteFormat.string(total)) total",
     "zh-Hans": "已使用 \\(Int(usedFraction * 100))% · 共 \\(ByteFormat.string(total))"
   },
-  "已写入 \\(kind.name) 配置，重启应用后生效": {
-    "en": "Wrote \\(kind.name) config; restart the app to apply",
-    "zh-Hans": "已写入 \\(kind.name) 配置，重启应用后生效"
+  "已写入 %@ 配置，重启应用后生效": {
+    "en": "Wrote %@ config. Restart the app to apply",
+    "zh-Hans": "已写入 %@ 配置，重启应用后生效"
   },
   "已勾选": {
     "en": "Selected",
@@ -623,25 +611,25 @@
     "en": "\\(result.moved.count) items moved to the Trash · \\(result.reclaimedLabel) (freed when the Trash is emptied)",
     "zh-Hans": "已移入废纸篓 \\(result.moved.count) 项 · \\(result.reclaimedLabel)（清空废纸篓后释放）"
   },
-  "已移除 \\(kind.name) 配置": {
-    "en": "Removed \\(kind.name) config",
-    "zh-Hans": "已移除 \\(kind.name) 配置"
+  "已移除 %@ 配置": {
+    "en": "Removed %@ config",
+    "zh-Hans": "已移除 %@ 配置"
   },
-  "已移除 \\(report.removed.count) 个 pkg 收据": {
-    "en": "Forgot \\(report.removed.count) pkg receipt(s)",
-    "zh-Hans": "已移除 \\(report.removed.count) 个 pkg 收据"
+  "已移除 %ld 个 pkg 收据": {
+    "en": "Forgot %ld pkg receipt(s)",
+    "zh-Hans": "已移除 %ld 个 pkg 收据"
   },
   "已读取缓存": {
     "en": "Cached",
     "zh-Hans": "已读取缓存"
   },
+  "已选 %@": {
+    "en": "%@ selected",
+    "zh-Hans": "已选 %@"
+  },
   "已选 %ld 项 · %@": {
     "en": "%ld selected · %@",
     "zh-Hans": "已选 %ld 项 · %@"
-  },
-  "已选 \\(ByteFormat.string(selectedBytes))": {
-    "en": "\\(ByteFormat.string(selectedBytes)) selected",
-    "zh-Hans": "已选 \\(ByteFormat.string(selectedBytes))"
   },
   "已选 \\(model.selectedLabel)": {
     "en": "\\(model.selectedLabel) selected",
@@ -803,9 +791,9 @@
     "en": "Find the projects eating your disk",
     "zh-Hans": "找出吃硬盘的僵尸项目"
   },
-  "技能包安装失败：\\(error.localizedDescription)": {
-    "en": "Skill install failed: \\(error.localizedDescription)",
-    "zh-Hans": "技能包安装失败：\\(error.localizedDescription)"
+  "技能包安装失败：%@": {
+    "en": "Skill install failed: %@",
+    "zh-Hans": "技能包安装失败：%@"
   },
   "把 CleanX 的 MCP Server 接入主流 AI 编程助手，之后用自然语言清理磁盘": {
     "en": "Connect CleanX's MCP server to your AI assistants and clean up in natural language",
@@ -883,9 +871,9 @@
     "en": "Lossless dedup",
     "zh-Hans": "无损去重"
   },
-  "无法启动清理引擎：\\(message)": {
-    "en": "Could not start the engine: \\(message)",
-    "zh-Hans": "无法启动清理引擎：\\(message)"
+  "无法启动清理引擎：%@": {
+    "en": "Could not start the engine: %@",
+    "zh-Hans": "无法启动清理引擎：%@"
   },
   "无法打开废纸篓，请从程序坞打开。": {
     "en": "Could not open Trash. Try opening it from the Dock.",
@@ -895,9 +883,9 @@
     "en": "No eligible unique app identifier. Review permissions in System Settings.",
     "zh-Hans": "无法确认唯一的应用标识，请在系统设置中检查隐私权限。"
   },
-  "无法解析引擎输出：\\(message)": {
-    "en": "Could not parse engine output: \\(message)",
-    "zh-Hans": "无法解析引擎输出：\\(message)"
+  "无法解析引擎输出：%@": {
+    "en": "Could not parse engine output: %@",
+    "zh-Hans": "无法解析引擎输出：%@"
   },
   "显示更多": {
     "en": "Show more",
@@ -1119,9 +1107,9 @@
     "en": "Reading engine status…",
     "zh-Hans": "正在读取引擎状态…"
   },
-  "残留 \\(app.leftoversLabel)": {
-    "en": "Leftovers \\(app.leftoversLabel)",
-    "zh-Hans": "残留 \\(app.leftoversLabel)"
+  "残留 %@": {
+    "en": "Leftovers %@",
+    "zh-Hans": "残留 %@"
   },
   "没有匹配的应用。": {
     "en": "No matching apps.",
@@ -1163,9 +1151,9 @@
     "en": "The cleanup engine timed out",
     "zh-Hans": "清理引擎运行超时"
   },
-  "清理引擎退出码 \\(process.terminationStatus)": {
-    "en": "Engine exited with code \\(process.terminationStatus)",
-    "zh-Hans": "清理引擎退出码 \\(process.terminationStatus)"
+  "清理引擎退出码 %d": {
+    "en": "Engine exited with code %d",
+    "zh-Hans": "清理引擎退出码 %d"
   },
   "清理所选": {
     "en": "Clean Selected",
@@ -1211,9 +1199,9 @@
     "en": "Version %@",
     "zh-Hans": "版本 %@"
   },
-  "物理容量 \\(overview.physicalLabel) · 已用 \\(overview.usedLabel)": {
-    "en": "Capacity \\(overview.physicalLabel) · used \\(overview.usedLabel)",
-    "zh-Hans": "物理容量 \\(overview.physicalLabel) · 已用 \\(overview.usedLabel)"
+  "物理容量 %@ · 已用 %@": {
+    "en": "Capacity %@ · used %@",
+    "zh-Hans": "物理容量 %@ · 已用 %@"
   },
   "理论可省": {
     "en": "Theoretical saving",
@@ -1483,17 +1471,17 @@
     "en": "Some items were inaccessible. Totals are partial.",
     "zh-Hans": "部分条目无法读取，统计不完整。"
   },
-  "配置文件格式异常，已停止写入：\\(path)": {
-    "en": "Malformed config, write aborted: \\(path)",
-    "zh-Hans": "配置文件格式异常，已停止写入：\\(path)"
+  "配置文件格式异常，已停止写入：%@": {
+    "en": "Malformed config, write aborted: %@",
+    "zh-Hans": "配置文件格式异常，已停止写入：%@"
   },
   "释放 \\(result.reclaimedLabel) · \\(result.moved.count) 项已移入废纸篓": {
     "en": "\\(result.reclaimedLabel) reclaimed · \\(result.moved.count) item(s) moved to the Trash",
     "zh-Hans": "释放 \\(result.reclaimedLabel) · \\(result.moved.count) 项已移入废纸篓"
   },
-  "重建 \\(item.rebuildLabel)": {
-    "en": "Rebuild \\(item.rebuildLabel)",
-    "zh-Hans": "重建 \\(item.rebuildLabel)"
+  "重建 %@": {
+    "en": "Rebuild %@",
+    "zh-Hans": "重建 %@"
   },
   "重新写入": {
     "en": "Rewrite",

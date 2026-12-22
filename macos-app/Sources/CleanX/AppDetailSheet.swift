@@ -40,7 +40,7 @@ struct AppDetailSheet: View {
                                 .foregroundStyle(Theme.warn)
                         }
                         if !app.receiptIds.isEmpty {
-                            Text(L("\(app.receiptIds.count) 个 pkg 收据"))
+                            Text(L("%ld 个 pkg 收据", app.receiptIds.count))
                                 .font(.system(size: 9, weight: .medium))
                                 .foregroundStyle(Theme.ai)
                         }
@@ -87,7 +87,7 @@ struct AppDetailSheet: View {
                     Text(L("关联文件与残留"))
                         .font(.system(size: 11.5, weight: .semibold))
                     Spacer()
-                    Text(L("\(app.leftovers.count) 项 · \(app.leftoversLabel)"))
+                    Text(L("%ld 项 · %@", app.leftovers.count, app.leftoversLabel))
                         .font(.system(size: 10.5, design: .rounded))
                         .foregroundStyle(.secondary)
                 }

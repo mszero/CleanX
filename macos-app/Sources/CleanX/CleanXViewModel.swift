@@ -719,7 +719,7 @@ final class CleanXViewModel {
             removalReport = report
             statusLine = report.removed.isEmpty
                 ? L("未能移除 pkg 收据")
-                : L("已移除 \(report.removed.count) 个 pkg 收据")
+                : L("已移除 %ld 个 pkg 收据", report.removed.count)
             appsReport = nil
             await loadApps(force: true)
             await refreshAudit()

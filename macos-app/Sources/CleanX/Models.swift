@@ -90,15 +90,15 @@ struct CleanableItem: Codable, Identifiable, Hashable {
     var ageLabel: String? {
         guard let ageDays else { return nil }
         if ageDays == 0 { return L("今天更新") }
-        if ageDays < 30 { return L("\(ageDays) 天未动") }
-        if ageDays < 365 { return L("\(ageDays / 30) 个月未动") }
-        return L("\(ageDays / 365) 年未动")
+        if ageDays < 30 { return L("%ld 天未动", Int(ageDays)) }
+        if ageDays < 365 { return L("%ld 个月未动", Int(ageDays / 30)) }
+        return L("%ld 年未动", Int(ageDays / 365))
     }
 
     var rebuildLabel: String {
         let seconds = estimatedSeconds
-        if seconds < 60 { return L("\(seconds) 秒") }
-        if seconds < 3600 { return L("\(seconds / 60) 分钟") }
+        if seconds < 60 { return L("%llu 秒", seconds) }
+        if seconds < 3600 { return L("%llu 分钟", seconds / 60) }
         return String(format: L("%.1f 小时"), Double(seconds) / 3600)
     }
 

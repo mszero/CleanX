@@ -109,7 +109,7 @@ struct DiskOverviewCard: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(L("全部磁盘"))
                             .font(.system(size: 13, weight: .semibold))
-                        Text(L("物理容量 \(overview.physicalLabel) · 已用 \(overview.usedLabel)"))
+                        Text(L("物理容量 %@ · 已用 %@", overview.physicalLabel, overview.usedLabel))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -119,7 +119,7 @@ struct DiskOverviewCard: View {
                             .font(.system(size: 24, weight: .bold, design: .rounded))
                             .animatedMetric(overview.freeBytes)
                             .foregroundStyle(freeFraction < 0.1 ? Theme.warn : Theme.safe)
-                        Text(L("可用 (\(Int((freeFraction * 100).rounded()))%)"))
+                        Text(L("可用 (%ld%%)", Int((freeFraction * 100).rounded())))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
@@ -332,7 +332,7 @@ struct ContainerSection: View {
                     Text(L("APFS 容器与分区"))
                         .font(.system(size: 13, weight: .semibold))
                     Spacer()
-                    Text(L("\(overview.containers.count) 个容器"))
+                    Text(L("%ld 个容器", overview.containers.count))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
@@ -365,7 +365,7 @@ struct ContainerRow: View {
                     .font(.system(size: 10.5, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
-                Text(L("可用 \(container.freeLabel)"))
+                Text(L("可用 %@", container.freeLabel))
                     .font(.system(size: 9.5))
                     .foregroundStyle(.tertiary)
             }
@@ -536,7 +536,7 @@ struct UsageRankSection: View {
                         Text(L("占用排行"))
                             .font(.system(size: 13, weight: .semibold))
                         Spacer()
-                        Text(L("前 \(min(usage.largestFiles.count, 12)) 项"))
+                        Text(L("前 %ld 项", min(usage.largestFiles.count, 12)))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }

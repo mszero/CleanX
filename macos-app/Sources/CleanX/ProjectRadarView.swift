@@ -94,7 +94,7 @@ struct ProjectCard: View {
                     Text(group.bytesLabel)
                         .font(.system(size: 18, weight: .bold, design: .rounded))
                         .monospacedDigit()
-                    Text(selectedBytes > 0 ? L("已选 \(ByteFormat.string(selectedBytes))") : L("未选择"))
+                    Text(selectedBytes > 0 ? L("已选 %@", ByteFormat.string(selectedBytes)) : L("未选择"))
                         .font(.system(size: 10))
                         .foregroundStyle(selectedBytes > 0 ? Theme.safe : .secondary)
                 }
@@ -104,11 +104,11 @@ struct ProjectCard: View {
                 Image(systemName: stale ? "moon.zzz.fill" : "bolt.fill")
                     .font(.system(size: 9))
                     .foregroundStyle(stale ? Theme.warn : Theme.safe)
-                Text(stale ? L("\(group.newestAge) 天未动") : L("近期仍在使用"))
+                Text(stale ? L("%ld 天未动", Int(group.newestAge)) : L("近期仍在使用"))
                     .font(.system(size: 10.5))
                     .foregroundStyle(.secondary)
                 Spacer()
-                Text(L("\(group.items.count) 个产物"))
+                Text(L("%ld 个产物", group.items.count))
                     .font(.system(size: 10))
                     .foregroundStyle(.tertiary)
             }

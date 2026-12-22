@@ -38,6 +38,8 @@ def main() -> int:
                     continue
                 if not WRAPPED.search(line[: match.start()]):
                     unwrapped.append(f"{path.name}:{number} {value!r}")
+                elif r"\(" in value:
+                    missing.append(f"{path.name}:{number} use format arguments instead of interpolation: {value!r}")
                 if value not in table:
                     missing.append(f"{path.name}:{number} {value!r}")
                 elif table[value]["en"] == value:
