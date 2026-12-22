@@ -358,6 +358,10 @@ struct AppScanReport: Codable {
     let startupItems: [StartItem]
     let backgroundItems: [StartItem]
     let notes: [String]
+
+    var services: EngineBridge.StartupReport {
+        .init(startup: startupItems, background: backgroundItems, loginUnavailable: loginUnavailable)
+    }
 }
 
 struct RemovalReport: Codable {

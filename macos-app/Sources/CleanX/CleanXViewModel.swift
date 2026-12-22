@@ -143,7 +143,7 @@ final class CleanXViewModel {
     var usageLoading = false
     var appsLoading = false
     private(set) var uninstalling = false
-    var appsActionable: Bool { appsReport != nil && !uninstalling && !appsLoading && appsTime?.state == .complete }
+    var appsActionable: Bool { appsReport != nil && !uninstalling && !changingStartup && !appsLoading && appsTime?.state == .complete }
     var appPreview: [AppPreview] = []
     private var appsLoadedAt: ContinuousClock.Instant?
     var appQuery = ""
@@ -543,9 +543,11 @@ final class CleanXViewModel {
 
     var startupReport: EngineBridge.StartupReport?
     var startupLoading = false
+    private(set) var changingStartup = false
 
     var startupActionable: Bool {
-        !uninstalling && !startupLoading && (startupTime?.state == .complete || startupTime?.state == .cached)
+        startupReport != nil && !uninstalling && !startupLoading && !changingStartup &&
+            (startupTime?.state == .complete || startupTime?.state == .cached)
     }
 
     private var startupRevision = 0
@@ -553,7 +555,8 @@ final class CleanXViewModel {
 
     func loadStartups(force: Bool = true) async {
         if !force, startupActionable, let startupsLoadedAt, startupsLoadedAt.duration(to: .now) < .seconds(15) { return }
-        guard !startupLoading, !uninstalling else { return }
+        guard !startupLoading, !uninstalling, !changingStartup else { return }
+        startupRevision += 1
         let revision = startupRevision
         let timing = ScanTime()
         startupTime = timing
@@ -650,6 +653,8 @@ final class CleanXViewModel {
     func loadApps(force: Bool = false) async {
         guard !appsLoading, !uninstalling else { return }
         if !force, appsActionable, let appsLoadedAt, appsLoadedAt.duration(to: .now) < .seconds(15) { return }
+        let revision = startupRevision
+        let started = ContinuousClock.now
         let timing = ScanTime()
         appsTime = timing
         defer { timing.finish() }
@@ -665,6 +670,15 @@ final class CleanXViewModel {
             try Task.checkCancellation()
             appsReport = value
             appsLoadedAt = .now
+            // The full app listing already includes the same service query.
+            // A later refresh or toggle always wins over this slower request.
+            if revision == startupRevision, !startupLoading, !changingStartup, started.duration(to: .now) < .seconds(15) {
+                startupReport = value.services
+                startupsLoadedAt = started
+                let cached = ScanTime()
+                cached.finish(.cached)
+                startupTime = cached
+            }
         } catch is CancellationError {
             timing.finish(.cancelled)
             return
@@ -705,14 +719,6 @@ final class CleanXViewModel {
         startupsLoadedAt = nil
         uninstalling = false
         await loadApps(force: true)
-        if let appsReport, !startupLoading {
-            startupReport = .init(startup: appsReport.startupItems, background: appsReport.backgroundItems,
-                                  loginUnavailable: appsReport.loginUnavailable)
-            startupsLoadedAt = .now
-            let timing = ScanTime()
-            timing.finish(.cached)
-            startupTime = timing
-        }
         await refreshAudit()
     }
 
@@ -733,14 +739,18 @@ final class CleanXViewModel {
     }
 
     func toggleStartup(_ item: StartItem) async {
-        guard !uninstalling else { return }
+        guard startupActionable, item.kind != "login_item", let startupReport,
+              startupReport.startup.contains(item) || startupReport.background.contains(item) else { return }
+        changingStartup = true
+        startupRevision += 1
         do {
             let message = try await EngineBridge.toggleStartup(id: item.id, enabled: !item.enabled)
             statusLine = message.trimmingCharacters(in: .whitespacesAndNewlines)
-            await loadStartups()
         } catch {
             errorMessage = error.localizedDescription
         }
+        changingStartup = false
+        await loadStartups()
     }
 
     static let personalFolders = "cleanx:personal-folders"

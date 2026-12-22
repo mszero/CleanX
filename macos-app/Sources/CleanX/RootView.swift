@@ -619,7 +619,7 @@ struct StartupSection: View {
                     }
                     .cleanXButtonStyle(GhostButtonStyle(tint: Theme.warn))
                     .help(L("重新读取"))
-                    .disabled(model.startupLoading || model.uninstalling)
+                    .disabled(model.startupLoading || model.uninstalling || model.changingStartup)
                 }
                 let startupItems = model.filteredStartupItems
                 let incomplete = model.startupReport?.loginUnavailable == true

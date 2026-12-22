@@ -30,7 +30,7 @@ struct AppsView: View {
                         TimedButtonLabel(L("重新扫描"), systemImage: "arrow.clockwise", time: model.appsTime)
                     }
                     .cleanXButtonStyle(GhostButtonStyle())
-                    .disabled(model.appsLoading || model.uninstalling)
+                    .disabled(model.appsLoading || model.uninstalling || model.changingStartup)
                 }
 
                 if model.uninstalling {
@@ -83,7 +83,8 @@ struct AppsView: View {
     }
 
     private var appStats: some View {
-        HStack(spacing: 12) {
+        let services = model.startupReport ?? model.appsReport?.services
+        return HStack(spacing: 12) {
             MetricCard(
                 label: L("已安装应用"),
                 value: model.appsReport.map { String($0.apps.count) } ?? "—",
@@ -100,9 +101,9 @@ struct AppsView: View {
             )
             MetricCard(
                 label: L("启动项"),
-                value: model.appsReport.map {
-                    if $0.loginUnavailable == true && $0.startupItems.isEmpty { return "—" }
-                    return ($0.loginUnavailable == true ? "≥ " : "") + String($0.startupItems.count)
+                value: services.map {
+                    if $0.loginUnavailable == true && $0.startup.isEmpty { return "—" }
+                    return ($0.loginUnavailable == true ? "≥ " : "") + String($0.startup.count)
                 } ?? "—",
                 detail: nil,
                 symbol: "play.circle.fill",
@@ -110,7 +111,7 @@ struct AppsView: View {
             )
             MetricCard(
                 label: L("后台服务"),
-                value: model.appsReport.map { String($0.backgroundItems.count) } ?? "—",
+                value: services.map { String($0.background.count) } ?? "—",
                 detail: nil,
                 symbol: "gearshape.2.fill",
                 tint: Theme.warn
