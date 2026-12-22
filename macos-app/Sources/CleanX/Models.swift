@@ -129,7 +129,14 @@ enum ScanScope: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+struct ScanAccess: Codable, Sendable {
+    let checked: Int
+    let denied: [String]
+    let unknown: Int
+}
+
 struct ScanReport: Codable {
+    var access: ScanAccess? = nil
     let sessionId: String
     let scannedAt: String
     let scope: ScanScope

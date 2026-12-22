@@ -46,6 +46,7 @@ enum SelectionLogic {
         let total = remaining.byteTotal
         let projects = remaining.lazy.filter { $0.category == .projects }.byteTotal
         return ScanReport(
+            access: report.access,
             sessionId: report.sessionId,
             scannedAt: report.scannedAt,
             scope: report.scope,

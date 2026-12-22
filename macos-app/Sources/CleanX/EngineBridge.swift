@@ -111,6 +111,7 @@ struct EngineBridge {
         let timeout: Duration
         switch arguments.first {
         case "dedup": timeout = .seconds(2 * 60 * 60)
+        case "scan" where arguments.last == "--access-only": timeout = .seconds(12)
         case "scan", "storage", "usage", "browse", "apps", "autoclean", "trash", "storage-trash":
             timeout = .seconds(30 * 60)
         default: timeout = .seconds(120)
@@ -290,13 +291,22 @@ struct EngineBridge {
         }
     }
 
-    static func scan(scope: ScanScope, roots: [String], progress: ProgressHandler? = nil) async throws -> ScanReport {
+    private static func scanArguments(_ scope: ScanScope, _ roots: [String]) -> [String] {
         var arguments = ["scan", "--scope", scope.rawValue, "--json"]
         for root in roots where !root.isEmpty {
             arguments.append("--root")
             arguments.append(root)
         }
-        let data = try await run(arguments, progress: progress)
+        return arguments
+    }
+
+    static func scanAccess(scope: ScanScope, roots: [String]) async throws -> ScanAccess {
+        let data = try await run(scanArguments(scope, roots) + ["--access-only"])
+        return try decode(ScanAccess.self, from: data)
+    }
+
+    static func scan(scope: ScanScope, roots: [String], progress: ProgressHandler? = nil) async throws -> ScanReport {
+        let data = try await run(scanArguments(scope, roots), progress: progress)
         return try decode(ScanReport.self, from: data)
     }
 

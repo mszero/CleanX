@@ -391,6 +391,10 @@
     "en": "Reclaimable space",
     "zh-Hans": "可回收空间"
   },
+  "可按需授权相关目录，返回后自动复查。授权后请重新扫描。": {
+    "en": "Allow access to the folders you need. Access is rechecked on return. Scan again to update results.",
+    "zh-Hans": "可按需授权相关目录，返回后自动复查。授权后请重新扫描。"
+  },
   "可用": {
     "en": "Free",
     "zh-Hans": "可用"
@@ -679,10 +683,6 @@
     "en": "Trash",
     "zh-Hans": "废纸篓"
   },
-  "建议开启「完全磁盘访问权限」": {
-    "en": "Consider granting Full Disk Access",
-    "zh-Hans": "建议开启「完全磁盘访问权限」"
-  },
   "开发缓存": {
     "en": "Dev Caches",
     "zh-Hans": "开发缓存"
@@ -915,6 +915,10 @@
     "en": "Smart Scan found %ld items · %@",
     "zh-Hans": "智能扫描发现 %ld 项，合计 %@"
   },
+  "智能扫描有 %ld 个路径被拒绝访问": {
+    "en": "Access denied to %ld Smart Scan paths",
+    "zh-Hans": "智能扫描有 %ld 个路径被拒绝访问"
+  },
   "暂无匹配项。": {
     "en": "No matches.",
     "zh-Hans": "暂无匹配项。"
@@ -963,10 +967,6 @@
     "en": "Cleanup engine not found; rebuild the app or set CLEANX_CLI.",
     "zh-Hans": "未找到清理引擎，请重新构建应用或设置 CLEANX_CLI。"
   },
-  "未授权时部分受保护容器会被跳过。CleanX 纯本地运行、零遥测。": {
-    "en": "Without it some protected containers are skipped. CleanX runs entirely locally with zero telemetry.",
-    "zh-Hans": "未授权时部分受保护容器会被跳过。CleanX 纯本地运行、零遥测。"
-  },
   "未检测": {
     "en": "Not detected",
     "zh-Hans": "未检测"
@@ -974,6 +974,10 @@
   "未检测到客户端，仍要写入配置吗？": {
     "en": "Client not detected. Write the configuration anyway?",
     "zh-Hans": "未检测到客户端，仍要写入配置吗？"
+  },
+  "未能完成路径检查": {
+    "en": "Could not check scan paths",
+    "zh-Hans": "未能完成路径检查"
   },
   "未能完整读取登录项，请检查自动化权限。": {
     "en": "Some login items could not be read. Check Automation permissions.",
@@ -1026,6 +1030,10 @@
   "查看详情": {
     "en": "Details",
     "zh-Hans": "查看详情"
+  },
+  "查看路径": {
+    "en": "View Paths",
+    "zh-Hans": "查看路径"
   },
   "检测": {
     "en": "Check",
@@ -1402,6 +1410,10 @@
   "请检查以下项目": {
     "en": "Review these items",
     "zh-Hans": "请检查以下项目"
+  },
+  "请重试或检查引擎状态。": {
+    "en": "Retry or check the engine status.",
+    "zh-Hans": "请重试或检查引擎状态。"
   },
   "读取中…": {
     "en": "Loading…",

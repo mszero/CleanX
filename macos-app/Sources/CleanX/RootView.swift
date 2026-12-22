@@ -46,6 +46,19 @@ struct RootView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(Color(nsColor: .windowBackgroundColor))
+        .onAppear { refreshAccess() }
+        .onChange(of: model.report?.sessionId) {
+            guard model.report?.scope == model.scope else { return }
+            permissions.record(model.report?.access)
+        }
+        .onChange(of: model.scope) { refreshAccess(changedScope: true) }
+        .onChange(of: model.settings?.scanRoots) { refreshAccess(changedScope: true) }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            refreshAccess()
+            if model.route == .integrations && !model.doctorReport.isEmpty {
+                Task { await model.refreshDoctor() }
+            }
+        }
         .sheet(isPresented: Binding(
             get: { model.showingAbout },
             set: { model.showingAbout = $0 }
@@ -61,6 +74,13 @@ struct RootView: View {
             }
             .id(model.languageEpoch)
         }
+    }
+
+    private func refreshAccess(changedScope: Bool = false) {
+        if changedScope { permissions.record(nil) }
+        guard !model.isPreparing, model.engineReady == true,
+              !model.isScanning || changedScope else { return }
+        permissions.refresh(scope: model.scope, roots: model.settings?.scanRoots ?? [])
     }
 }
 
@@ -78,9 +98,11 @@ struct DetailContent: View {
             if model.engineReady == false {
                 EngineWarning()
             }
-            FDABannerView(manager: permissions)
-                .padding(.horizontal, 22)
-                .padding(.top, 10)
+            if permissions.shouldShowBanner {
+                ScanAccessBanner(manager: permissions)
+                    .padding(.horizontal, 22)
+                    .padding(.top, 10)
+            }
             Group {
                 switch model.route {
                 case .overview:

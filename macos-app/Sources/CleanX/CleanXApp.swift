@@ -21,7 +21,6 @@ struct CleanXApp: App {
                             #if DEBUG
                             TestBridge.start(model: model)
                             #endif
-                            permissions.check()
                         }
                     }
                 }

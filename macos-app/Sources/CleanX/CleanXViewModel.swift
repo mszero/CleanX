@@ -45,10 +45,10 @@ final class CleanXViewModel {
     }
     private(set) var isCancelling = false
 
-    func startOnce(checkPermissions: () -> Void) {
+    func startOnce(onStart: () -> Void) {
         guard !didStart else { return }
         didStart = true
-        checkPermissions()
+        onStart()
         diskMonitor.start()
         Task {
             engineReady = await Task.detached { EngineBridge.isEngineAvailable }.value
