@@ -46,7 +46,8 @@ pub struct StartItem {
     pub kind: String,
     pub path: String,
     pub source: String,
-    pub enabled: bool,
+    /// None means the launchd override query failed or returned an unknown format.
+    pub enabled: Option<bool>,
     pub description: String,
 }
 
@@ -547,11 +548,12 @@ pub fn read_start_items(home: &Path) -> Result<StartupSnapshot> {
                     .to_string()
             };
             let is_daemon = root == Path::new("/Library/LaunchDaemons");
-            let disabled = if is_daemon {
-                disabled_daemons.contains(&label)
+            let overrides = if is_daemon {
+                &disabled_daemons
             } else {
-                disabled_agents.contains(&label)
+                &disabled_agents
             };
+            let enabled = overrides.as_ref().map(|labels| !labels.contains(&label));
             let item = StartItem {
                 id: format!("launch:{}", label),
                 name: label.clone(),
@@ -566,7 +568,7 @@ pub fn read_start_items(home: &Path) -> Result<StartupSnapshot> {
                 } else {
                     "system".to_string()
                 },
-                enabled: !disabled,
+                enabled,
                 description: if is_daemon {
                     "后台系统服务".to_string()
                 } else {
@@ -598,20 +600,39 @@ pub fn read_start_items(home: &Path) -> Result<StartupSnapshot> {
     })
 }
 
-fn disabled_labels(domain: &str) -> HashSet<String> {
-    let Ok(output) = Command::new("/bin/launchctl")
-        .args(["print-disabled", domain])
-        .output()
-    else {
-        return HashSet::new();
-    };
-    String::from_utf8_lossy(&output.stdout)
-        .lines()
-        .filter_map(|line| {
-            let (label, state) = line.trim().split_once("=>")?;
-            (state.trim() == "disabled").then(|| label.trim().trim_matches('"').to_owned())
-        })
-        .collect()
+fn disabled_labels(domain: &str) -> Option<HashSet<String>> {
+    let output = run_with_timeout("/bin/launchctl", &["print-disabled", domain], 5)?;
+    if !output.status.success() {
+        return None;
+    }
+    parse_disabled_labels(std::str::from_utf8(&output.stdout).ok()?)
+}
+
+// Only a complete override table can establish that a label is absent.
+fn parse_disabled_labels(output: &str) -> Option<HashSet<String>> {
+    let (header, table) = output.trim().split_once('{')?;
+    if !header.trim().is_empty() && header.trim() != "disabled services =" {
+        return None;
+    }
+    let mut disabled = HashSet::new();
+    for line in table.strip_suffix('}')?.lines().map(str::trim) {
+        if line.is_empty() {
+            continue;
+        }
+        let (label, state) = line.rsplit_once("=>")?;
+        let label = label.trim().trim_matches('"');
+        if label.is_empty() {
+            return None;
+        }
+        match state.trim().trim_end_matches([',', ';']) {
+            "disabled" | "true" | "1" => {
+                disabled.insert(label.to_owned());
+            }
+            "enabled" | "false" | "0" => {}
+            _ => return None,
+        }
+    }
+    Some(disabled)
 }
 
 fn uid() -> u32 {
@@ -1052,6 +1073,9 @@ pub fn set_startup_enabled(
         .context("未找到该启动项")?;
     if item.kind == "login_item" {
         anyhow::bail!("登录项需要系统权限管理，请在「系统设置 › 通用 › 登录项」中调整");
+    }
+    if item.enabled.is_none() {
+        anyhow::bail!("无法确认启动项状态，请先重新读取");
     }
     if !item.path.starts_with("/Library") && !item.path.starts_with(&home.display().to_string()) {
         anyhow::bail!("启动项路径不在受控范围");

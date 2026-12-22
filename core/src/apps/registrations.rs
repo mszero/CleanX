@@ -74,7 +74,7 @@ pub(super) fn login_items() -> Result<Vec<StartItem>> {
             kind: "login_item".into(),
             path: entry.path,
             source: "user".into(),
-            enabled: true,
+            enabled: Some(true),
             description: "登录项（在系统设置 › 通用 › 登录项中管理）".into(),
         })
         .collect())

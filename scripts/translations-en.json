@@ -229,6 +229,7 @@
   "点击禁用": "Click to disable",
   "点击空间构成或排行中的目录，查看文件数、目录数、隐藏文件与大小": "Click a directory in the breakdown or ranking to see file, directory, hidden and size stats",
   "物理容量 %@ · 已用 %@": "Capacity %@ · used %@",
+  "状态未知，请刷新": "Status unknown. Refresh to retry.",
   "理论可省": "Theoretical saving",
   "用 APFS clonefile 合并重复权重，不删除任何文件": "Merge duplicate weights with APFS clonefile; no files are deleted",
   "用户": "User",

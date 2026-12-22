@@ -582,8 +582,8 @@ final class CleanXViewModel {
         let all = startupReport.startup + startupReport.background
         switch startupFilter {
         case .all: return all
-        case .enabled: return all.filter(\.enabled)
-        case .disabled: return all.filter { !$0.enabled }
+        case .enabled: return all.filter { $0.enabled == true }
+        case .disabled: return all.filter { $0.enabled == false }
         case .background: return startupReport.background
         }
     }
@@ -739,12 +739,12 @@ final class CleanXViewModel {
     }
 
     func toggleStartup(_ item: StartItem) async {
-        guard startupActionable, item.kind != "login_item", let startupReport,
+        guard startupActionable, item.kind != "login_item", let enabled = item.enabled, let startupReport,
               startupReport.startup.contains(item) || startupReport.background.contains(item) else { return }
         changingStartup = true
         startupRevision += 1
         do {
-            let message = try await EngineBridge.toggleStartup(id: item.id, enabled: !item.enabled)
+            let message = try await EngineBridge.toggleStartup(id: item.id, enabled: !enabled)
             statusLine = message.trimmingCharacters(in: .whitespacesAndNewlines)
         } catch {
             errorMessage = error.localizedDescription

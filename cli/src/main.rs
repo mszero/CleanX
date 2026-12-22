@@ -266,7 +266,7 @@ fn run(raw: Vec<String>) -> Result<()> {
                     for item in snapshot.startup.iter().chain(&snapshot.background) {
                         println!(
                             "[{}] {:<10} {}  {}",
-                            if item.enabled { "启用" } else { "禁用" },
+                            commands::startup_state(item.enabled),
                             item.kind,
                             item.name,
                             item.id

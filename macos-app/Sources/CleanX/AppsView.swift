@@ -314,7 +314,7 @@ struct StartupRow: View {
         HStack(spacing: 10) {
             Image(systemName: item.symbol)
                 .font(.system(size: 11))
-                .foregroundStyle(item.enabled ? Theme.safe : .secondary)
+                .foregroundStyle(item.enabled == true ? Theme.safe : .secondary)
                 .frame(width: 22)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 5) {
@@ -342,15 +342,17 @@ struct StartupRow: View {
                 Button(L("系统设置管理")) { SMAppService.openSystemSettingsLoginItems() }
                     .cleanXButtonStyle(GhostButtonStyle())
                     .controlSize(.small)
-            } else {
+            } else if let enabled = item.enabled {
                 Toggle("", isOn: Binding(
-                    get: { item.enabled },
+                    get: { enabled },
                     set: { _ in Task { await model.toggleStartup(item) } }
                 ))
                 .toggleStyle(.switch)
                 .controlSize(.mini)
                 .labelsHidden()
-                .help(item.enabled ? L("点击禁用") : L("点击启用"))
+                .help(enabled ? L("点击禁用") : L("点击启用"))
+            } else {
+                Text(L("状态未知，请刷新")).font(.caption).foregroundStyle(Theme.warn)
             }
         }
         .padding(.vertical, 5)

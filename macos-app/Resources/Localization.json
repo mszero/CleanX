@@ -1203,6 +1203,10 @@
     "en": "Capacity %@ · used %@",
     "zh-Hans": "物理容量 %@ · 已用 %@"
   },
+  "状态未知，请刷新": {
+    "en": "Status unknown. Refresh to retry.",
+    "zh-Hans": "状态未知，请刷新"
+  },
   "理论可省": {
     "en": "Theoretical saving",
     "zh-Hans": "理论可省"

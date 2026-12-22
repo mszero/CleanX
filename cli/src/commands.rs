@@ -459,6 +459,14 @@ pub fn apps_toggle(id: &str, enabled: bool) -> Result<String> {
     cleanx_core::apps::set_startup_enabled(&home, id, enabled, "CLI")
 }
 
+pub fn startup_state(enabled: Option<bool>) -> &'static str {
+    match enabled {
+        Some(true) => "启用",
+        Some(false) => "禁用",
+        None => "状态未知",
+    }
+}
+
 pub fn format_apps(report: &cleanx_core::apps::AppScanReport) -> String {
     let mut out = String::new();
     out.push_str(&format!("已安装应用 {} 个\n\n", report.apps.len()));
@@ -491,7 +499,7 @@ pub fn format_apps(report: &cleanx_core::apps::AppScanReport) -> String {
     {
         out.push_str(&format!(
             "  [{}] {:<10} {}  {}\n",
-            if item.enabled { "启用" } else { "禁用" },
+            startup_state(item.enabled),
             item.kind,
             item.name,
             item.id

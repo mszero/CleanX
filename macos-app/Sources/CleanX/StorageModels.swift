@@ -297,7 +297,7 @@ struct StartItem: Codable, Identifiable, Hashable {
     let kind: String
     let path: String
     let source: String
-    let enabled: Bool
+    let enabled: Bool?
     let description: String
 
     var kindLabel: String {
