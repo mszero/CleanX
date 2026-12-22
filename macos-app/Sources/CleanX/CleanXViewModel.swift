@@ -128,7 +128,8 @@ final class CleanXViewModel {
     var storageLoading: Bool { diskMonitor.loading }
     var usageLoading = false
     var appsLoading = false
-    var appsActionable: Bool { appsReport != nil && !appsLoading && appsTime?.state == .complete }
+    private(set) var uninstalling = false
+    var appsActionable: Bool { appsReport != nil && !uninstalling && !appsLoading && appsTime?.state == .complete }
     var appPreview: [AppPreview] = []
     private var appsLoadedAt: ContinuousClock.Instant?
     var appQuery = ""
@@ -522,18 +523,26 @@ final class CleanXViewModel {
     var startupReport: EngineBridge.StartupReport?
     var startupLoading = false
 
+    var startupActionable: Bool {
+        !uninstalling && !startupLoading && (startupTime?.state == .complete || startupTime?.state == .cached)
+    }
+
+    private var startupRevision = 0
     private var startupsLoadedAt: ContinuousClock.Instant?
 
     func loadStartups(force: Bool = true) async {
-        if !force, startupTime?.state == .complete, let startupsLoadedAt, startupsLoadedAt.duration(to: .now) < .seconds(15) { return }
-        guard !startupLoading else { return }
+        if !force, startupActionable, let startupsLoadedAt, startupsLoadedAt.duration(to: .now) < .seconds(15) { return }
+        guard !startupLoading, !uninstalling else { return }
+        let revision = startupRevision
         let timing = ScanTime()
         startupTime = timing
         defer { timing.finish() }
         startupLoading = true
         defer { startupLoading = false }
         do {
-            startupReport = try await EngineBridge.startups()
+            let snapshot = try await EngineBridge.startups()
+            guard revision == startupRevision else { return }
+            startupReport = snapshot
             startupsLoadedAt = .now
         } catch is CancellationError {
             timing.finish(.cancelled)
@@ -616,7 +625,7 @@ final class CleanXViewModel {
     }
 
     func loadApps(force: Bool = false) async {
-        guard !appsLoading else { return }
+        guard !appsLoading, !uninstalling else { return }
         if !force, appsActionable, let appsLoadedAt, appsLoadedAt.duration(to: .now) < .seconds(15) { return }
         let timing = ScanTime()
         appsTime = timing
@@ -642,29 +651,45 @@ final class CleanXViewModel {
         }
     }
 
-    func uninstall(_ app: AppItem) async {
+    func uninstall(_ app: AppItem, resetPrivacy: Bool, removeStartup: Bool) async {
         guard appsActionable, appsReport?.apps.contains(app) == true, !app.isRunning else { return }
         if let id = app.bundleId, !NSRunningApplication.runningApplications(withBundleIdentifier: id).isEmpty {
             errorMessage = L("请先退出应用")
             return
         }
+        uninstalling = true
+        removalReport = nil
+        startupRevision += 1
         do {
-            let report = try await EngineBridge.uninstallApps(ids: [app.id])
+            let report = try await EngineBridge.uninstallApps(
+                ids: [app.id], resetPrivacy: resetPrivacy, removeStartup: removeStartup
+            )
             removalReport = report
-            let issues = (report.warnings ?? []) + report.failed.map { "\($0.path) · \($0.reason)" }
-            if !issues.isEmpty {
-                errorMessage = issues.joined(separator: "\n")
-            }
-            if !report.removed.isEmpty {
+            if report.removed.contains(app.path) {
                 await invalidateStorage()
-                statusLine = L("已卸载 %@，移入废纸篓 %@", app.name, report.reclaimedLabel)
+                statusLine = report.failed.isEmpty && (report.warnings ?? []).isEmpty
+                    ? L("已卸载 %@，移入废纸篓 %@", app.name, report.reclaimedLabel)
+                    : L("%@ 已移入废纸篓，仍有项目需要检查", app.name)
+            } else {
+                statusLine = L("卸载未完成")
             }
-            appsReport = nil
-            await loadApps(force: true)
-            await refreshAudit()
         } catch {
             errorMessage = error.localizedDescription
         }
+        // The engine may have completed some steps even if the response was interrupted.
+        appsReport = nil
+        startupReport = nil
+        startupsLoadedAt = nil
+        uninstalling = false
+        await loadApps(force: true)
+        if let appsReport, !startupLoading {
+            startupReport = .init(startup: appsReport.startupItems, background: appsReport.backgroundItems)
+            startupsLoadedAt = .now
+            let timing = ScanTime()
+            timing.finish(.cached)
+            startupTime = timing
+        }
+        await refreshAudit()
     }
 
     func forgetReceipts(_ app: AppItem) async {
@@ -684,6 +709,7 @@ final class CleanXViewModel {
     }
 
     func toggleStartup(_ item: StartItem) async {
+        guard !uninstalling else { return }
         do {
             let message = try await EngineBridge.toggleStartup(id: item.id, enabled: !item.enabled)
             statusLine = message.trimmingCharacters(in: .whitespacesAndNewlines)

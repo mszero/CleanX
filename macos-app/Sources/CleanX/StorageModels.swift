@@ -318,7 +318,39 @@ struct StartItem: Codable, Identifiable, Hashable {
     }
 }
 
+struct RegistrationPlan: Codable {
+    struct Agent: Codable {
+        let path: String
+        let label: String
+        let program: String
+    }
+    let privacyId: String?
+    let loginPaths: [String]
+    let agents: [Agent]
+    let review: [String]
+    let loginUnavailable: Bool
+
+    var startupPaths: [String] { loginPaths + agents.map(\.path) }
+}
+
+struct RegistrationChange: Codable {
+    let action: String
+    let target: String
+    let success: Bool
+
+    var title: String {
+        switch action {
+        case "RESET_APP_PRIVACY": return L("重置隐私权限")
+        case "REMOVE_LOGIN_ITEM": return L("移除登录项")
+        case "UNLOAD_USER_AGENT": return L("停止启动代理")
+        case "TRASH_USER_AGENT": return L("启动配置移入废纸篓")
+        default: return action
+        }
+    }
+}
+
 struct AppScanReport: Codable {
+    let registrations: [String: RegistrationPlan]?
     let sessionId: String
     let scannedAt: String
     let apps: [AppItem]
@@ -328,6 +360,7 @@ struct AppScanReport: Codable {
 }
 
 struct RemovalReport: Codable {
+    let registrationChanges: [RegistrationChange]?
     let removed: [String]
     let failed: [RemovalFailure]
     let reclaimedBytes: UInt64

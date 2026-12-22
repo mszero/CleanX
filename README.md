@@ -63,6 +63,15 @@ xcodebuild -project macos-app/CleanX.xcodeproj -scheme CleanX -configuration Rel
 
 The build phase compiles the Rust engine and embeds `cleanx-cli` into `Contents/MacOS`, so the app has no external dependencies.
 
+### Uninstall options
+
+The uninstall sheet preselects available options. Uncheck either one to keep those settings. The CLI leaves both off unless requested. Inspect `registrations` in `cleanx apps --json` before adding either flag to `cleanx apps uninstall --ids <app-id>`. MCP uninstall authorization remains limited to files.
+
+- `--reset-privacy` resets the current user's grants and denials with `tccutil` after verifying the signed identifier and unique installation path. Review system-managed permissions separately.
+- `--remove-startup` matches login items by exact path and removes eligible user launch agents whose programs live inside the app. macOS may request permission to automate System Events. Check shared, system and embedded services in Login Items & Extensions or use the vendor's uninstaller.
+
+Privacy decisions and login items are handled before moving the bundle. If uninstall fails or you restore the app from the Trash, these settings do not automatically revert.
+
 ## AI integration
 
 ```json

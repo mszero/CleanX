@@ -597,7 +597,7 @@ struct StartupSection: View {
                     }
                     .cleanXButtonStyle(GhostButtonStyle(tint: Theme.warn))
                     .help(L("重新读取"))
-                    .disabled(model.startupLoading)
+                    .disabled(model.startupLoading || model.uninstalling)
                 }
                 let startupItems = model.filteredStartupItems
                 if model.startupLoading && model.startupReport == nil {
@@ -608,7 +608,7 @@ struct StartupSection: View {
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(startupItems) { item in
-                        StartupRow(item: item).disabled(model.startupLoading || model.startupTime?.state != .complete)
+                        StartupRow(item: item).disabled(!model.startupActionable)
                         if item.id != startupItems.last?.id {
                             Divider().padding(.leading, 32)
                         }

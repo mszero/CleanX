@@ -396,8 +396,11 @@ struct EngineBridge {
         return try decode(AppScanReport.self, from: data)
     }
 
-    static func uninstallApps(ids: [String]) async throws -> RemovalReport {
-        let data = try await run(["apps", "uninstall", "--ids", ids.joined(separator: ","), "--json"])
+    static func uninstallApps(ids: [String], resetPrivacy: Bool, removeStartup: Bool) async throws -> RemovalReport {
+        var arguments = ["apps", "uninstall", "--ids", ids.joined(separator: ","), "--json"]
+        if resetPrivacy { arguments.append("--reset-privacy") }
+        if removeStartup { arguments.append("--remove-startup") }
+        let data = try await run(arguments)
         return try decode(RemovalReport.self, from: data)
     }
 

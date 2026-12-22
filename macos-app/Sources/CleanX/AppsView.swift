@@ -1,3 +1,4 @@
+import ServiceManagement
 import SwiftUI
 
 struct AppsView: View {
@@ -29,9 +30,17 @@ struct AppsView: View {
                         TimedButtonLabel(L("重新扫描"), systemImage: "arrow.clockwise", time: model.appsTime)
                     }
                     .cleanXButtonStyle(GhostButtonStyle())
-                    .disabled(model.appsLoading)
+                    .disabled(model.appsLoading || model.uninstalling)
                 }
 
+                if model.uninstalling {
+                    HStack {
+                        ProgressView().controlSize(.small)
+                        Text(L("正在卸载并核对所选项目…"))
+                    }
+                } else if let report = model.removalReport {
+                    RemovalSummary(report: report) { model.removalReport = nil }
+                }
                 appStats
                 if model.appsReport != nil && (model.appsLoading || model.appsTime?.state == .failed) {
                     Text(L("正在显示上次结果")).font(.caption).foregroundStyle(.secondary)
@@ -66,38 +75,11 @@ struct AppsView: View {
                 )
                 .id(model.languageEpoch)
             case .remove(let app):
-                removalConfirmation(app)
-            }
-        }
-    }
-
-    private func removalConfirmation(_ app: AppItem) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(L("卸载确认标题"))
-                .font(.headline)
-            Text(L("应用包与 \(app.leftovers.count) 项残留将移入废纸篓（\(app.sizeLabel) + \(app.leftoversLabel)），可在废纸篓恢复。"))
-                .foregroundStyle(.secondary)
-            ScrollView {
-                Text(verbatim: ([app.path] + app.leftovers.map(\.path)).joined(separator: "\n"))
-                    .font(.system(.caption, design: .monospaced))
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .frame(height: 112)
-            HStack {
-                Spacer()
-                Button(L("取消"), role: .cancel) { presentedSheet = nil }
-                    .cleanXButtonStyle(GhostButtonStyle())
-                    .keyboardShortcut(.cancelAction)
-                Button(L("移入废纸篓"), role: .destructive) {
+                RemovalConfirmation(app: app, plan: model.appsReport?.registrations?[app.id]) {
                     presentedSheet = nil
-                    Task { await model.uninstall(app) }
                 }
-                .cleanXButtonStyle(PrimaryButtonStyle(tint: Theme.danger))
             }
         }
-        .padding(22)
-        .frame(width: 480)
     }
 
     private var appStats: some View {
@@ -353,9 +335,9 @@ struct StartupRow: View {
             }
             Spacer()
             if item.kind == "login_item" {
-                Text(L("系统设置管理"))
-                    .font(.system(size: 9.5))
-                    .foregroundStyle(.tertiary)
+                Button(L("系统设置管理")) { SMAppService.openSystemSettingsLoginItems() }
+                    .cleanXButtonStyle(GhostButtonStyle())
+                    .controlSize(.small)
             } else {
                 Toggle("", isOn: Binding(
                     get: { item.enabled },
@@ -415,5 +397,137 @@ struct ApplicationIcon: View {
             if !Task.isCancelled { icon = value }
         }
         .smoothChange(icon != nil)
+    }
+}
+
+private struct RegistrationSettings: View {
+    var body: some View {
+        HStack {
+            Button(L("登录项与扩展")) { SMAppService.openSystemSettingsLoginItems() }
+            Button(L("隐私与安全性")) {
+                if let url = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension") {
+                    NSWorkspace.shared.open(url)
+                }
+            }
+        }
+        .cleanXButtonStyle(GhostButtonStyle())
+        .controlSize(.small)
+    }
+}
+
+private struct RemovalConfirmation: View {
+    @Environment(CleanXViewModel.self) private var model
+    let app: AppItem
+    let plan: RegistrationPlan?
+    let close: () -> Void
+    @State private var resetPrivacy = true
+    @State private var removeStartup = true
+
+    var body: some View {
+        let privacy = resetPrivacy && plan?.privacyId != nil
+        let startup = removeStartup && plan?.startupPaths.isEmpty == false
+        VStack(alignment: .leading, spacing: 13) {
+            Text(L("确认卸载 %@", app.name)).font(.headline).lineLimit(2)
+            Text(L("应用和 %ld 项残留将移入废纸篓，共 %@。", app.leftovers.count,
+                   ByteFormat.string(app.bytes + app.leftoversBytes)))
+                .foregroundStyle(.secondary)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    paths([app.path] + app.leftovers.map(\.path))
+                    Divider()
+                    if let id = plan?.privacyId {
+                        Toggle(L("重置此应用在当前账户下的隐私授权与拒绝记录"), isOn: $resetPrivacy)
+                        Text(verbatim: id).font(.caption.monospaced()).foregroundStyle(.secondary)
+                    } else {
+                        Text(L("无法确认唯一的应用标识，请在系统设置中检查隐私权限。"))
+                            .foregroundStyle(Theme.warn)
+                    }
+                    if let plan {
+                        if !plan.startupPaths.isEmpty {
+                            Toggle(L("移除登录项及用户启动代理（%ld 项）", plan.startupPaths.count), isOn: $removeStartup)
+                            if !plan.loginPaths.isEmpty { paths(plan.loginPaths) }
+                            ForEach(plan.agents, id: \.path) { agent in
+                                Text(verbatim: agent.label).font(.caption.bold())
+                                paths([agent.path, agent.program])
+                            }
+                        } else if !plan.loginUnavailable {
+                            Text(L("未发现可自动移除的登录项或启动代理。")).foregroundStyle(.secondary)
+                        }
+                        if plan.loginUnavailable {
+                            Text(L("未能完整读取登录项，请检查自动化权限。")).foregroundStyle(Theme.warn)
+                        }
+                        if !plan.review.isEmpty {
+                            Text(L("请手动核对系统、共享或内嵌服务的注册状态")).foregroundStyle(Theme.warn)
+                            paths(plan.review)
+                        }
+                    }
+                    RegistrationSettings()
+                }
+                .toggleStyle(.checkbox)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.trailing, 8)
+            }
+            .frame(maxHeight: 300)
+            if privacy || (startup && plan?.loginPaths.isEmpty == false) {
+                Text(L("权限和登录项会先处理。即使随后卸载失败或从废纸篓恢复，也需要重新授权或添加。"))
+                    .font(.caption).foregroundStyle(Theme.warn).fixedSize(horizontal: false, vertical: true)
+            }
+            HStack {
+                Spacer()
+                Button(L("取消"), role: .cancel, action: close)
+                    .cleanXButtonStyle(GhostButtonStyle())
+                    .keyboardShortcut(.cancelAction)
+                Button(L("确认卸载"), role: .destructive) {
+                    close()
+                    Task { await model.uninstall(app, resetPrivacy: privacy, removeStartup: startup) }
+                }
+                .cleanXButtonStyle(PrimaryButtonStyle(tint: Theme.danger))
+                .disabled(!model.appsActionable || model.appsReport?.registrations?[app.id] == nil)
+            }
+        }
+        .padding(22)
+        .frame(width: 530)
+    }
+
+    private func paths(_ paths: [String]) -> some View {
+        Text(verbatim: paths.joined(separator: "\n"))
+            .font(.caption.monospaced()).foregroundStyle(.secondary)
+            .textSelection(.enabled)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+private struct RemovalSummary: View {
+    let report: RemovalReport
+    let close: () -> Void
+
+    var body: some View {
+        let changes = report.registrationChanges ?? []
+        let issues = (report.warnings ?? []) + report.failed.map { [$0.path, $0.reason].filter { !$0.isEmpty }.joined(separator: " · ") }
+        if !changes.isEmpty || !issues.isEmpty {
+            Surface {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text(issues.isEmpty ? L("系统设置变更") : L("请检查以下项目")).font(.headline)
+                        Spacer()
+                        Button(L("关闭"), action: close).cleanXButtonStyle(GhostButtonStyle())
+                    }
+                    ForEach(changes.indices, id: \.self) { i in
+                        let change = changes[i]
+                        HStack {
+                            Image(systemName: change.success ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                                .foregroundStyle(change.success ? Theme.safe : Theme.warn)
+                            Text(change.title)
+                            Text(verbatim: change.target).foregroundStyle(.secondary).textSelection(.enabled)
+                        }
+                    }
+                    if !issues.isEmpty {
+                        Text(verbatim: issues.joined(separator: "\n")).foregroundStyle(Theme.warn).textSelection(.enabled)
+                    }
+                    RegistrationSettings()
+                }
+                .font(.caption)
+            }
+        }
     }
 }

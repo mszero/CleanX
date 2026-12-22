@@ -55,6 +55,16 @@ cargo build --release
 ./target/release/cleanx usage --path ~/Library
 ```
 
+### 卸载时处理权限和启动项
+
+卸载确认框会列出可处理的权限和启动项，默认勾选，可分别取消。打开“登录项与扩展”或“隐私与安全性”可核对需要手动处理的项目。
+
+- 权限重置仅限当前用户。CleanX 会核对应用签名、唯一安装路径和标识，再调用 macOS 的 `tccutil`。重置会清除该应用的允许和拒绝记录，系统管理的权限仍需手动核对。
+- 登录项按完整路径匹配，macOS 可能会请求允许 CleanX 控制“系统事件”。只有指向该应用包内部程序的独立用户启动代理才会自动处理。系统、共享或内嵌服务的注册请在系统设置中检查，必要时使用厂商的卸载器。
+- 权限和登录项先于应用包处理。如果卸载失败或恢复应用，已完成的设置变更不会随文件恢复。
+
+在命令行中，先用 `cleanx apps --json` 查看对应 ID 的 `registrations`。按需为 `cleanx apps uninstall --ids <应用ID>` 添加 `--reset-privacy` 或 `--remove-startup`。默认不执行附加操作，MCP 卸载权限保持不变。
+
 Homebrew：
 
 ```bash

@@ -7,6 +7,10 @@
     "en": "%.1f h",
     "zh-Hans": "%.1f 小时"
   },
+  "%@ 已移入废纸篓，仍有项目需要检查": {
+    "en": "%@ moved to the Trash. Some items need review.",
+    "zh-Hans": "%@ 已移入废纸篓，仍有项目需要检查"
+  },
   "%ld 项": {
     "en": "%ld items",
     "zh-Hans": "%ld 项"
@@ -199,6 +203,10 @@
     "en": "Saving…",
     "zh-Hans": "保存中…"
   },
+  "停止启动代理": {
+    "en": "Stop launch agent",
+    "zh-Hans": "停止启动代理"
+  },
   "允许清理外置卷": {
     "en": "Allow cleaning removable volumes",
     "zh-Hans": "允许清理外置卷"
@@ -319,6 +327,10 @@
     "en": "Uninstall apps and startup items",
     "zh-Hans": "卸载应用与清理启动项"
   },
+  "卸载未完成": {
+    "en": "Uninstall incomplete",
+    "zh-Hans": "卸载未完成"
+  },
   "卸载确认标题": {
     "en": "Confirm uninstall",
     "zh-Hans": "卸载确认标题"
@@ -383,6 +395,10 @@
     "en": "Free",
     "zh-Hans": "可用"
   },
+  "可用 (\\(Int((freeFraction * 100).rounded()))%)": {
+    "en": "\\(Int((freeFraction * 100).rounded()))% free",
+    "zh-Hans": "可用 (\\(Int((freeFraction * 100).rounded()))%)"
+  },
   "可用 (\\(Int(freeFraction * 100))%)": {
     "en": "\\(Int(freeFraction * 100))% free",
     "zh-Hans": "可用 (\\(Int(freeFraction * 100))%)"
@@ -426,6 +442,10 @@
   "启动代理": {
     "en": "Launch Agent",
     "zh-Hans": "启动代理"
+  },
+  "启动配置移入废纸篓": {
+    "en": "Move launch agent to Trash",
+    "zh-Hans": "启动配置移入废纸篓"
   },
   "启动项": {
     "en": "Startup Items",
@@ -651,6 +671,10 @@
     "en": "The bundle and \\(app.leftovers.count) leftover item(s) go to the Trash (\\(app.sizeLabel) + \\(app.leftoversLabel)) and can be restored.",
     "zh-Hans": "应用包与 \\(app.leftovers.count) 项残留将移入废纸篓（\\(app.sizeLabel) + \\(app.leftoversLabel)），可在废纸篓恢复。"
   },
+  "应用和 %ld 项残留将移入废纸篓，共 %@。": {
+    "en": "The app and %ld leftovers will move to the Trash (%@ total).",
+    "zh-Hans": "应用和 %ld 项残留将移入废纸篓，共 %@。"
+  },
   "废纸篓": {
     "en": "Trash",
     "zh-Hans": "废纸篓"
@@ -771,10 +795,6 @@
     "en": "Scan duplicates",
     "zh-Hans": "扫描重复"
   },
-  "文件占用合计 %@": {
-    "en": "File usage total %@",
-    "zh-Hans": "文件占用合计 %@"
-  },
   "扫描项目合计": {
     "en": "Scan total",
     "zh-Hans": "扫描项目合计"
@@ -847,6 +867,10 @@
     "en": "Files",
     "zh-Hans": "文件"
   },
+  "文件占用合计 %@": {
+    "en": "File usage total %@",
+    "zh-Hans": "文件占用合计 %@"
+  },
   "新增": {
     "en": "New",
     "zh-Hans": "新增"
@@ -866,6 +890,10 @@
   "无法打开废纸篓，请从程序坞打开。": {
     "en": "Could not open Trash. Try opening it from the Dock.",
     "zh-Hans": "无法打开废纸篓，请从程序坞打开。"
+  },
+  "无法确认唯一的应用标识，请在系统设置中检查隐私权限。": {
+    "en": "No eligible unique app identifier. Review permissions in System Settings.",
+    "zh-Hans": "无法确认唯一的应用标识，请在系统设置中检查隐私权限。"
   },
   "无法解析引擎输出：\\(message)": {
     "en": "Could not parse engine output: \\(message)",
@@ -911,6 +939,10 @@
     "en": "Projects untouched recently",
     "zh-Hans": "最近没动的项目"
   },
+  "未发现可自动移除的登录项或启动代理。": {
+    "en": "No login items or launch agents eligible for automatic removal.",
+    "zh-Hans": "未发现可自动移除的登录项或启动代理。"
+  },
   "未发现残留文件。": {
     "en": "No leftover files found.",
     "zh-Hans": "未发现残留文件。"
@@ -943,6 +975,10 @@
     "en": "Client not detected. Write the configuration anyway?",
     "zh-Hans": "未检测到客户端，仍要写入配置吗？"
   },
+  "未能完整读取登录项，请检查自动化权限。": {
+    "en": "Some login items could not be read. Check Automation permissions.",
+    "zh-Hans": "未能完整读取登录项，请检查自动化权限。"
+  },
   "未能移除 pkg 收据": {
     "en": "Could not forget the pkg receipt",
     "zh-Hans": "未能移除 pkg 收据"
@@ -962,6 +998,10 @@
   "本次未移动任何项目": {
     "en": "No items were moved",
     "zh-Hans": "本次未移动任何项目"
+  },
+  "权限和登录项会先处理。即使随后卸载失败或从废纸篓恢复，也需要重新授权或添加。": {
+    "en": "Permissions and login items are handled first. If uninstall fails or you restore the app, you may need to grant access or add login items again.",
+    "zh-Hans": "权限和登录项会先处理。即使随后卸载失败或从废纸篓恢复，也需要重新授权或添加。"
   },
   "构建产物": {
     "en": "Build Artifacts",
@@ -1014,6 +1054,10 @@
   "正在分析，统计尚未完成…": {
     "en": "Analysis in progress. Totals are incomplete.",
     "zh-Hans": "正在分析，统计尚未完成…"
+  },
+  "正在卸载并核对所选项目…": {
+    "en": "Uninstalling and checking selected items…",
+    "zh-Hans": "正在卸载并核对所选项目…"
   },
   "正在取消…": {
     "en": "Cancelling…",
@@ -1183,6 +1227,10 @@
     "en": "Login Items",
     "zh-Hans": "登录项"
   },
+  "登录项与扩展": {
+    "en": "Login Items & Extensions",
+    "zh-Hans": "登录项与扩展"
+  },
   "目录": {
     "en": "Directories",
     "zh-Hans": "目录"
@@ -1198,6 +1246,14 @@
   "目录详情": {
     "en": "Directory Details",
     "zh-Hans": "目录详情"
+  },
+  "确认卸载": {
+    "en": "Uninstall",
+    "zh-Hans": "确认卸载"
+  },
+  "确认卸载 %@": {
+    "en": "Uninstall %@?",
+    "zh-Hans": "确认卸载 %@"
   },
   "确认移入废纸篓": {
     "en": "Confirm Move to Trash",
@@ -1247,6 +1303,14 @@
     "en": "Forget pkg receipt",
     "zh-Hans": "移除 pkg 收据"
   },
+  "移除登录项": {
+    "en": "Remove login item",
+    "zh-Hans": "移除登录项"
+  },
+  "移除登录项及用户启动代理（%ld 项）": {
+    "en": "Remove login items and user launch agents (%ld)",
+    "zh-Hans": "移除登录项及用户启动代理（%ld 项）"
+  },
   "空目录": {
     "en": "Empty directory",
     "zh-Hans": "空目录"
@@ -1266,6 +1330,10 @@
   "系统": {
     "en": "System",
     "zh-Hans": "系统"
+  },
+  "系统设置变更": {
+    "en": "Changes to System Settings",
+    "zh-Hans": "系统设置变更"
   },
   "系统设置管理": {
     "en": "Managed in System Settings",
@@ -1323,9 +1391,17 @@
     "en": "Quit the app first",
     "zh-Hans": "请先退出应用"
   },
+  "请手动核对系统、共享或内嵌服务的注册状态": {
+    "en": "Review system, shared or embedded services manually.",
+    "zh-Hans": "请手动核对系统、共享或内嵌服务的注册状态"
+  },
   "请核验备份和目标文件，再手动恢复": {
     "en": "Check the backup and target before restoring manually",
     "zh-Hans": "请核验备份和目标文件，再手动恢复"
+  },
+  "请检查以下项目": {
+    "en": "Review these items",
+    "zh-Hans": "请检查以下项目"
   },
   "读取中…": {
     "en": "Loading…",
@@ -1427,6 +1503,14 @@
     "en": "Reload",
     "zh-Hans": "重新读取"
   },
+  "重置此应用在当前账户下的隐私授权与拒绝记录": {
+    "en": "Reset privacy decisions for this app and user",
+    "zh-Hans": "重置此应用在当前账户下的隐私授权与拒绝记录"
+  },
+  "重置隐私权限": {
+    "en": "Reset privacy permissions",
+    "zh-Hans": "重置隐私权限"
+  },
   "闲置至少 %@ 且不小于 %llu MiB 时提示": {
     "en": "Notify when idle for at least %@ and at least %llu MiB in size",
     "zh-Hans": "闲置至少 %@ 且不小于 %llu MiB 时提示"
@@ -1442,6 +1526,10 @@
   "陈旧项目": {
     "en": "Stale Projects",
     "zh-Hans": "陈旧项目"
+  },
+  "隐私与安全性": {
+    "en": "Privacy & Security",
+    "zh-Hans": "隐私与安全性"
   },
   "隐藏文件": {
     "en": "Hidden files",
