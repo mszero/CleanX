@@ -1,3 +1,6 @@
+mod registrations;
+pub use registrations::{AppListing, RegistrationChange, UninstallOptions};
+
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -57,8 +60,10 @@ pub struct AppScanReport {
     pub notes: Vec<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct RemovalReport {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub registration_changes: Vec<RegistrationChange>,
     pub removed: Vec<String>,
     pub failed: Vec<RemovalFailure>,
     pub reclaimed_bytes: u64,
@@ -76,47 +81,50 @@ pub struct RemovalFailure {
 }
 
 pub fn scan_home(home: &Path) -> Result<AppScanReport> {
+    Ok(scan_for_uninstall(home)?.scan)
+}
+
+pub fn scan_for_uninstall(home: &Path) -> Result<AppListing> {
     use rayon::prelude::*;
 
-    let (mut apps, receipts, (startup_items, background_items)) =
-        std::thread::scope(|scope| -> Result<_> {
-            // These queries are independent of bundle sizing. Keep the filesystem
-            // traversal bounded by the same worker pool as other CleanX scans.
-            let packages = scope.spawn(receipt_index);
-            let services = scope.spawn(|| start_items(home));
-            let bundles = app_roots(home)
-                .into_iter()
-                .filter_map(|root| fs::read_dir(root).ok())
-                .flatten()
-                .flatten()
-                .map(|entry| entry.path())
-                .filter(|path| path.extension().and_then(|ext| ext.to_str()) == Some("app"))
-                .collect::<Vec<_>>();
-            let leftovers = LeftoverIndex::read(home);
-            let apps = crate::pool::rayon_pool().install(|| {
-                bundles
-                    .par_iter()
-                    .filter_map(|path| app_from_bundle(path))
-                    .map(|mut app| -> Result<_> {
-                        app.leftovers = leftover_paths(home, &app, &leftovers)
-                            .into_iter()
-                            .filter_map(|path| probe_leftover(home, &path))
-                            .filter(|item| item.bytes > 0)
-                            .collect();
-                        app.leftovers.sort_unstable_by(|a, b| a.path.cmp(&b.path));
-                        app.id = removal_id(&app)?;
-                        Ok(app)
-                    })
-                    .collect::<Result<Vec<_>>>()
-            })?;
-            let receipts = packages
-                .join()
-                .map_err(|_| anyhow::anyhow!("读取安装收据失败"))?;
-            let services = services
-                .join()
-                .map_err(|_| anyhow::anyhow!("读取启动项失败"))??;
-            Ok((apps, receipts, services))
+    let (mut apps, receipts, services) = std::thread::scope(|scope| -> Result<_> {
+        // These queries are independent of bundle sizing. Keep the filesystem
+        // traversal bounded by the same worker pool as other CleanX scans.
+        let packages = scope.spawn(receipt_index);
+        let services = scope.spawn(|| read_start_items(home));
+        let bundles = app_roots(home)
+            .into_iter()
+            .filter_map(|root| fs::read_dir(root).ok())
+            .flatten()
+            .flatten()
+            .map(|entry| entry.path())
+            .filter(|path| path.extension().and_then(|ext| ext.to_str()) == Some("app"))
+            .collect::<Vec<_>>();
+        let leftovers = LeftoverIndex::read(home);
+        let apps = crate::pool::rayon_pool().install(|| {
+            bundles
+                .par_iter()
+                .filter_map(|path| app_from_bundle(path))
+                .map(|mut app| -> Result<_> {
+                    app.leftovers = leftover_paths(home, &app, &leftovers)
+                        .into_iter()
+                        .filter_map(|path| probe_leftover(home, &path))
+                        .filter(|item| item.bytes > 0)
+                        .collect();
+                    app.leftovers.sort_unstable_by(|a, b| a.path.cmp(&b.path));
+                    app.id = removal_id(&app)?;
+                    Ok(app)
+                })
+                .collect::<Result<Vec<_>>>()
         })?;
+        let receipts = packages
+            .join()
+            .map_err(|_| anyhow::anyhow!("读取安装收据失败"))?;
+        let services = services
+            .join()
+            .map_err(|_| anyhow::anyhow!("读取启动项失败"))??;
+        Ok((apps, receipts, services))
+    })?;
     let mut notes = Vec::new();
     crate::pool::rayon_pool().install(|| {
         apps.par_iter_mut().for_each(|app| {
@@ -131,14 +139,22 @@ pub fn scan_home(home: &Path) -> Result<AppScanReport> {
         notes.push("未读取到 pkg 收据，安装包识别可能不完整".to_string());
     }
     apps.sort_by_key(|app| std::cmp::Reverse(app.bytes));
-    Ok(AppScanReport {
-        session_id: uuid::Uuid::new_v4().to_string(),
-        scanned_at: crate::session::now_rfc3339(),
-        apps,
-        startup_items,
-        background_items,
-        notes,
-    })
+    if services.login_unavailable {
+        notes.push("登录项读取不完整，请检查系统设置中的自动化权限".into());
+    }
+    registrations::listing(
+        home,
+        AppScanReport {
+            session_id: uuid::Uuid::new_v4().to_string(),
+            scanned_at: crate::session::now_rfc3339(),
+            apps,
+            startup_items: services.startup,
+            background_items: services.background,
+            notes,
+        },
+        services.login_unavailable,
+        &services.files,
+    )
 }
 
 fn app_roots(home: &Path) -> Vec<PathBuf> {
@@ -270,15 +286,31 @@ fn receipt_index() -> std::collections::HashMap<String, Vec<String>> {
 fn run_with_timeout(program: &str, args: &[&str], seconds: u64) -> Option<std::process::Output> {
     let mut child = Command::new(program)
         .args(args)
+        .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::null())
         .spawn()
         .ok()?;
+    // A long login list or launchctl report may exceed the pipe capacity.
+    // Drain it concurrently, with a hard cap on untrusted output.
+    let reader = {
+        use std::io::Read;
+        let stdout = child.stdout.take()?;
+        std::thread::spawn(move || {
+            let mut data = Vec::new();
+            stdout.take(1024 * 1024 + 1).read_to_end(&mut data).ok()?;
+            (data.len() <= 1024 * 1024).then_some(data)
+        })
+    };
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(seconds);
     let mut delay_ms = 1;
     loop {
         match child.try_wait() {
-            Ok(Some(_)) => return child.wait_with_output().ok(),
+            Ok(Some(_)) => {
+                let mut output = child.wait_with_output().ok()?;
+                output.stdout = reader.join().ok()??;
+                return Some(output);
+            }
             Ok(None) => {
                 if std::time::Instant::now() > deadline {
                     let _ = child.kill();
@@ -288,7 +320,11 @@ fn run_with_timeout(program: &str, args: &[&str], seconds: u64) -> Option<std::p
                 std::thread::sleep(std::time::Duration::from_millis(delay_ms));
                 delay_ms = (delay_ms * 2).min(20);
             }
-            Err(_) => return None,
+            Err(_) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
         }
     }
 }
@@ -442,6 +478,19 @@ fn is_running(name: &str) -> bool {
 }
 
 pub fn start_items(home: &Path) -> Result<(Vec<StartItem>, Vec<StartItem>)> {
+    let snapshot = read_start_items(home)?;
+    Ok((snapshot.startup, snapshot.background))
+}
+
+struct StartupSnapshot {
+    startup: Vec<StartItem>,
+    background: Vec<StartItem>,
+    login_unavailable: bool,
+    files: Vec<registrations::LaunchFile>,
+}
+
+fn read_start_items(home: &Path) -> Result<StartupSnapshot> {
+    let mut files = Vec::new();
     let mut startup = Vec::new();
     let mut background = Vec::new();
     let disabled_agents = disabled_labels(&format!("gui/{}", uid()));
@@ -461,12 +510,16 @@ pub fn start_items(home: &Path) -> Result<(Vec<StartItem>, Vec<StartItem>)> {
             if path.extension().and_then(|ext| ext.to_str()) != Some("plist") {
                 continue;
             }
-            let label = plist_label(&path).unwrap_or_else(|| {
+            let label = if let Ok(file) = registrations::LaunchFile::read(&path) {
+                let label = file.label.clone();
+                files.push(file);
+                label
+            } else {
                 path.file_stem()
                     .and_then(|name| name.to_str())
                     .unwrap_or("LaunchAgent")
                     .to_string()
-            });
+            };
             let is_daemon = root == Path::new("/Library/LaunchDaemons");
             let disabled = if is_daemon {
                 disabled_daemons.contains(&label)
@@ -502,46 +555,21 @@ pub fn start_items(home: &Path) -> Result<(Vec<StartItem>, Vec<StartItem>)> {
         }
     }
 
-    if let Ok(entries) = Command::new("osascript")
-        .args([
-            "-e",
-            "tell application \"System Events\" to get the name of every login item",
-        ])
-        .output()
-    {
-        if entries.status.success() {
-            let text = String::from_utf8_lossy(&entries.stdout);
-            for name in text
-                .split(',')
-                .map(|item| item.trim())
-                .filter(|item| !item.is_empty())
-            {
-                startup.push(StartItem {
-                    id: format!("login:{name}"),
-                    name: name.to_string(),
-                    kind: "login_item".to_string(),
-                    path: String::new(),
-                    source: "user".to_string(),
-                    enabled: true,
-                    description: "登录项（在系统设置 › 通用 › 登录项中管理）".to_string(),
-                });
-            }
-        }
-    }
+    let login = registrations::login_items();
+    let login_unavailable = login
+        .as_ref()
+        .map_or(true, |items| items.iter().any(|item| item.path.is_empty()));
+    startup.extend(login.unwrap_or_default());
 
     let mut seen = HashSet::new();
     startup.retain(|item| seen.insert(item.id.clone()));
     background.retain(|item| seen.insert(item.id.clone()));
-    Ok((startup, background))
-}
-
-fn plist_label(path: &Path) -> Option<String> {
-    let data = fs::read(path).ok()?;
-    let dict = plist::from_bytes::<plist::Value>(&data).ok()?;
-    dict.as_dictionary()?
-        .get("Label")?
-        .as_string()
-        .map(|value| value.to_string())
+    Ok(StartupSnapshot {
+        startup,
+        background,
+        login_unavailable,
+        files,
+    })
 }
 
 fn disabled_labels(domain: &str) -> HashSet<String> {
@@ -570,33 +598,70 @@ pub fn remove_apps(
     ids: &[String],
     source: &str,
 ) -> Result<RemovalReport> {
+    remove_inner(home, session, ids, source, None)
+}
+
+pub fn uninstall(home: &Path, ids: &[String], options: UninstallOptions) -> Result<RemovalReport> {
+    let listing = scan_for_uninstall(home)?;
+    let extra = (options.reset_privacy || options.remove_startup)
+        .then_some((&listing.registrations, options));
+    remove_inner(home, &listing.scan, ids, "CLI", extra)
+}
+
+fn preflight_registrations(home: &Path, bundle: &crate::safe_fs::GuardedTarget) -> Result<()> {
+    use crate::safe_fs;
+    use std::os::fd::RawFd;
+    anyhow::ensure!(
+        uid() != 0 && uid() == unsafe { libc::geteuid() },
+        "附加清理仅支持当前普通用户"
+    );
+    anyhow::ensure!(bundle.real == bundle.lexical, "应用路径不是原始路径");
+    safe_fs::verify_before_removal(bundle)?;
+    let trash = safe_fs::trash_dir_for(&bundle.real, home)?;
+    let parent = safe_fs::ParentDir::open(&bundle.real)?;
+    let dest = safe_fs::ParentDir::open_path(&trash)?;
+    let writable =
+        |fd: RawFd| unsafe { libc::faccessat(fd, c".".as_ptr(), libc::W_OK | libc::X_OK, 0) == 0 };
+    anyhow::ensure!(
+        writable(parent.raw()) && writable(dest.raw()),
+        "应用目录或废纸篓不可写"
+    );
+    Ok(())
+}
+
+fn remove_inner(
+    home: &Path,
+    session: &AppScanReport,
+    ids: &[String],
+    source: &str,
+    extra: Option<(
+        &HashMap<String, registrations::RegistrationPlan>,
+        UninstallOptions,
+    )>,
+) -> Result<RemovalReport> {
     use crate::audit::{AuditLog, PHASE_FAILED, PHASE_PREPARE, PHASE_SUCCESS};
     use crate::safe_fs;
 
     let mut audit = AuditLog::open(home)?;
-    let mut removed = Vec::new();
-    let mut failed = Vec::new();
-    let mut reclaimed = 0u64;
-    let mut warnings = Vec::new();
-    let mut audit_broken = false;
-
-    for id in ids {
-        if audit_broken {
-            failed.push(RemovalFailure {
+    let mut report = RemovalReport::default();
+    let mut seen = HashSet::new();
+    for id in ids.iter().filter(|id| seen.insert(*id)) {
+        if report.audit_broken {
+            report.failed.push(RemovalFailure {
                 path: String::new(),
                 reason: "审计日志不可写，已停止卸载".to_string(),
             });
             continue;
         }
         let Some(app) = session.apps.iter().find(|app| &app.id == id) else {
-            failed.push(RemovalFailure {
+            report.failed.push(RemovalFailure {
                 path: String::new(),
-                reason: "应用不在本次扫描结果中".to_string(),
+                reason: "应用、残留或启动项已变化，请重新扫描后确认".to_string(),
             });
             continue;
         };
         if app.running {
-            failed.push(RemovalFailure {
+            report.failed.push(RemovalFailure {
                 path: app.path.clone(),
                 reason: "应用正在运行，请先退出".to_string(),
             });
@@ -610,7 +675,7 @@ pub fn remove_apps(
         ) {
             Ok(bundle) => bundle,
             Err(error) => {
-                failed.push(RemovalFailure {
+                report.failed.push(RemovalFailure {
                     path: app.path.clone(),
                     reason: error.to_string(),
                 });
@@ -627,13 +692,32 @@ pub fn remove_apps(
             || bundle.lexical.extension().is_none_or(|ext| ext != "app")
             || app.identity.as_ref() != Some(&bundle.identity)
         {
-            failed.push(RemovalFailure {
+            report.failed.push(RemovalFailure {
                 path: app.path.clone(),
                 reason: "应用位置或身份与扫描结果不符，请重新扫描".to_string(),
             });
             continue;
         }
 
+        let plan = extra.and_then(|(plans, options)| plans.get(id).map(|plan| (plan, options)));
+        if let Some((plan, options)) = plan {
+            if let Err(error) = preflight_registrations(home, &bundle) {
+                report.failed.push(RemovalFailure {
+                    path: app.path.clone(),
+                    reason: format!("卸载预检未通过：{error:#}"),
+                });
+                continue;
+            }
+            if let Err(error) = plan.before_move(options, &bundle, &mut audit, source, &mut report)
+            {
+                report.audit_broken = true;
+                report.failed.push(RemovalFailure {
+                    path: app.path.clone(),
+                    reason: format!("附加清理审计失败，卸载已停止：{error:#}"),
+                });
+                continue;
+            }
+        }
         let operation = format!("uninstall:{}", app.path);
         if let Err(error) = audit.transition(
             source,
@@ -643,8 +727,8 @@ pub fn remove_apps(
             Path::new(&app.path),
             app.bytes,
         ) {
-            audit_broken = true;
-            failed.push(RemovalFailure {
+            report.audit_broken = true;
+            report.failed.push(RemovalFailure {
                 path: app.path.clone(),
                 reason: format!("审计写入失败，已熔断: {error}"),
             });
@@ -652,6 +736,11 @@ pub fn remove_apps(
         }
 
         let result = safe_fs::move_guarded_to_trash(&bundle, home);
+        if result.is_err() && plan.is_some() {
+            report.warnings.push(
+                "应用未移入废纸篓。已完成的权限和登录项变更无法自动回滚，请检查系统设置。".into(),
+            );
+        }
         let phase = if result.is_ok() {
             PHASE_SUCCESS
         } else {
@@ -665,22 +754,34 @@ pub fn remove_apps(
             Path::new(&app.path),
             bundle.size_bytes,
         ) {
-            audit_broken = true;
-            warnings.push(format!(
+            report.audit_broken = true;
+            report.warnings.push(format!(
                 "卸载审计写入失败（{phase}），后续操作已停止: {error:#}"
             ));
         }
         if let Err(error) = result {
-            failed.push(RemovalFailure {
+            report.failed.push(RemovalFailure {
                 path: app.path.clone(),
                 reason: format!("{error:#}"),
             });
             continue;
         }
-        removed.push(app.path.clone());
-        reclaimed += bundle.size_bytes;
-        if audit_broken {
+        report.removed.push(app.path.clone());
+        report.reclaimed_bytes += bundle.size_bytes;
+        if report.audit_broken {
             continue;
+        }
+
+        if let Some((plan, options)) = plan {
+            if options.remove_startup {
+                if let Err(error) = plan.after_move(home, &mut audit, source, &mut report) {
+                    report.audit_broken = true;
+                    report
+                        .warnings
+                        .push(format!("启动项审计失败，后续操作已停止：{error:#}"));
+                    continue;
+                }
+            }
         }
 
         for leftover in &app.leftovers {
@@ -694,7 +795,7 @@ pub fn remove_apps(
             }) {
                 Ok(item) => item,
                 Err(error) => {
-                    failed.push(RemovalFailure {
+                    report.failed.push(RemovalFailure {
                         path: leftover.path.clone(),
                         reason: format!("{error:#}"),
                     });
@@ -710,8 +811,10 @@ pub fn remove_apps(
                 path,
                 item.size_bytes,
             ) {
-                audit_broken = true;
-                warnings.push(format!("残留清理审计写入失败，后续操作已停止: {error:#}"));
+                report.audit_broken = true;
+                report
+                    .warnings
+                    .push(format!("残留清理审计写入失败，后续操作已停止: {error:#}"));
                 break;
             }
             let result = safe_fs::move_guarded_to_trash(&item, home);
@@ -728,34 +831,28 @@ pub fn remove_apps(
                 path,
                 item.size_bytes,
             ) {
-                audit_broken = true;
-                warnings.push(format!(
+                report.audit_broken = true;
+                report.warnings.push(format!(
                     "残留清理审计写入失败（{phase}），后续操作已停止: {error:#}"
                 ));
             }
             match result {
                 Ok(()) => {
-                    removed.push(leftover.path.clone());
-                    reclaimed += item.size_bytes;
+                    report.removed.push(leftover.path.clone());
+                    report.reclaimed_bytes += item.size_bytes;
                 }
-                Err(error) => failed.push(RemovalFailure {
+                Err(error) => report.failed.push(RemovalFailure {
                     path: leftover.path.clone(),
                     reason: format!("{error:#}"),
                 }),
             }
-            if audit_broken {
+            if report.audit_broken {
                 break;
             }
         }
     }
-    Ok(RemovalReport {
-        removed,
-        failed,
-        reclaimed_bytes: reclaimed,
-        reclaimed_mb: bytes_to_mb(reclaimed),
-        audit_broken,
-        warnings,
-    })
+    report.reclaimed_mb = bytes_to_mb(report.reclaimed_bytes);
+    Ok(report)
 }
 
 pub fn forget_packages(packages: &[String], home: &Path, source: &str) -> Result<RemovalReport> {
@@ -816,6 +913,7 @@ pub fn forget_packages(packages: &[String], home: &Path, source: &str) -> Result
         }
     }
     Ok(RemovalReport {
+        registration_changes: Vec::new(),
         removed,
         failed,
         reclaimed_bytes: 0,
@@ -895,6 +993,7 @@ pub fn remove_pkg(
         }
     }
     Ok(RemovalReport {
+        registration_changes: Vec::new(),
         removed,
         failed,
         reclaimed_bytes: reclaimed,

@@ -131,11 +131,25 @@ pub struct AppsArgs {
 
 #[derive(Debug, Clone)]
 pub enum AppsAction {
-    List { json: bool },
-    Uninstall { ids: Vec<String>, json: bool },
-    Forget { packages: Vec<String>, json: bool },
-    Startups { json: bool },
-    Toggle { id: String, enabled: bool },
+    List {
+        json: bool,
+    },
+    Uninstall {
+        ids: Vec<String>,
+        json: bool,
+        options: cleanx_core::apps::UninstallOptions,
+    },
+    Forget {
+        packages: Vec<String>,
+        json: bool,
+    },
+    Startups {
+        json: bool,
+    },
+    Toggle {
+        id: String,
+        enabled: bool,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -168,7 +182,7 @@ pub fn usage() -> String {
   cleanx approve --list [--json]
   cleanx watch [--root <目录>]...   常驻监听并维护体积索引
   cleanx apps [--json]
-  cleanx apps uninstall --ids <ID,ID,...> [--json]
+  cleanx apps uninstall --ids <ID,ID,...> [--reset-privacy] [--remove-startup] [--json]
   cleanx apps forget --pkg <收据ID,收据ID> [--json]
   cleanx apps startups [--json]
   cleanx apps toggle --id <启动项> --enable|--disable
@@ -536,6 +550,7 @@ fn parse_apps(args: &[String]) -> Result<AppsArgs> {
         None | Some("list") => AppsAction::List { json },
         Some("uninstall") | Some("remove") => {
             let mut ids = Vec::new();
+            let mut options = cleanx_core::apps::UninstallOptions::default();
             let mut iter = filtered[1..].iter().copied();
             while let Some(arg) = iter.next() {
                 match arg {
@@ -547,13 +562,15 @@ fn parse_apps(args: &[String]) -> Result<AppsArgs> {
                                 .filter(|value| !value.is_empty()),
                         );
                     }
+                    "--reset-privacy" => options.reset_privacy = true,
+                    "--remove-startup" => options.remove_startup = true,
                     other => bail!("apps uninstall 不支持参数: {other}"),
                 }
             }
             if ids.is_empty() {
                 bail!("必须通过 --ids 指定扫描返回的应用 ID");
             }
-            AppsAction::Uninstall { ids, json }
+            AppsAction::Uninstall { ids, json, options }
         }
         Some("forget") => {
             let mut packages = Vec::new();

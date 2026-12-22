@@ -412,15 +412,17 @@ pub fn format_usage(report: &cleanx_core::UsageReport) -> String {
     out
 }
 
-pub fn apps_scan() -> Result<cleanx_core::apps::AppScanReport> {
+pub fn apps_scan() -> Result<cleanx_core::apps::AppListing> {
     let home = paths::home_dir()?;
-    cleanx_core::apps::scan_home(&home)
+    cleanx_core::apps::scan_for_uninstall(&home)
 }
 
-pub fn apps_uninstall(ids: &[String]) -> Result<cleanx_core::apps::RemovalReport> {
+pub fn apps_uninstall(
+    ids: &[String],
+    options: cleanx_core::apps::UninstallOptions,
+) -> Result<cleanx_core::apps::RemovalReport> {
     let home = paths::home_dir()?;
-    let session = cleanx_core::apps::scan_home(&home)?;
-    cleanx_core::apps::remove_apps(&home, &session, ids, "CLI")
+    cleanx_core::apps::uninstall(&home, ids, options)
 }
 
 pub fn apps_forget(packages: &[String]) -> Result<cleanx_core::apps::RemovalReport> {

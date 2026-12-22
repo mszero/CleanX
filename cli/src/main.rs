@@ -206,19 +206,27 @@ fn run(raw: Vec<String>) -> Result<()> {
                 if *json {
                     println!("{}", serde_json::to_string_pretty(&report)?);
                 } else {
-                    print!("{}", commands::format_apps(&report));
+                    print!("{}", commands::format_apps(&report.scan));
                 }
             }
-            args::AppsAction::Uninstall { ids, json } => {
-                let report = commands::apps_uninstall(ids)?;
+            args::AppsAction::Uninstall { ids, json, options } => {
+                let report = commands::apps_uninstall(ids, *options)?;
                 if *json {
                     println!("{}", serde_json::to_string_pretty(&report)?);
                 } else {
                     println!(
-                        "已卸载 {} 项，释放 {}",
+                        "移入废纸篓 {} 项，共 {}",
                         report.removed.len(),
                         commands::human_bytes(report.reclaimed_bytes)
                     );
+                    for entry in &report.registration_changes {
+                        println!(
+                            "  {} {} · {}",
+                            entry.action,
+                            entry.target,
+                            if entry.success { "完成" } else { "需检查" }
+                        );
+                    }
                     for failure in &report.failed {
                         println!("  跳过 {}: {}", failure.path, failure.reason);
                     }
