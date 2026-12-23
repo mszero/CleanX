@@ -1547,6 +1547,14 @@
     "en": "Open Privacy & Security Settings",
     "zh-Hans": "打开隐私与安全性设置"
   },
+  "需要废纸篓访问权限": {
+    "en": "Trash Access Required",
+    "zh-Hans": "需要废纸篓访问权限"
+  },
+  "macOS 拒绝 CleanX 访问上方列出的废纸篓目录，因此卸载已停止。请在系统设置的“隐私与安全性”中检查 CleanX 的“文件与文件夹”或“完全磁盘访问”，然后返回 CleanX 重试。": {
+    "en": "macOS denied CleanX access to the Trash folder listed above, so uninstall stopped. In System Settings > Privacy & Security, check CleanX under Files & Folders or Full Disk Access, then return to CleanX and try again.",
+    "zh-Hans": "macOS 拒绝 CleanX 访问上方列出的废纸篓目录，因此卸载已停止。请在系统设置的“隐私与安全性”中检查 CleanX 的“文件与文件夹”或“完全磁盘访问”，然后返回 CleanX 重试。"
+  },
   "隐藏文件": {
     "en": "Hidden files",
     "zh-Hans": "隐藏文件"

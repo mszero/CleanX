@@ -507,6 +507,7 @@ private struct RemovalConfirmation: View {
 private struct RemovalSummary: View {
     let report: RemovalReport
     let close: () -> Void
+    @State private var showingTrashAccessGuide = false
 
     var body: some View {
         let changes = report.registrationChanges ?? []
@@ -550,6 +551,19 @@ private struct RemovalSummary: View {
                     RegistrationSettings()
                 }
                 .font(.caption)
+            }
+            .onAppear {
+                if trashAccessDenied { showingTrashAccessGuide = true }
+            }
+            .alert(L("需要废纸篓访问权限"), isPresented: $showingTrashAccessGuide) {
+                Button(L("前往设置")) {
+                    if let url = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension") {
+                        NSWorkspace.shared.open(url)
+                    }
+                }
+                Button(L("取消"), role: .cancel) {}
+            } message: {
+                Text(L("macOS 拒绝 CleanX 访问上方列出的废纸篓目录，因此卸载已停止。请在系统设置的“隐私与安全性”中检查 CleanX 的“文件与文件夹”或“完全磁盘访问”，然后返回 CleanX 重试。"))
             }
         }
     }
