@@ -1539,6 +1539,14 @@
     "en": "Privacy & Security",
     "zh-Hans": "隐私与安全性"
   },
+  "macOS 27.3 及更新版本可将访问权限限制到指定文件夹。请为 CleanX 授权上方列出的废纸篓目录，再重试。": {
+    "en": "macOS 27.3 and later can limit access to selected folders. Allow CleanX to access the Trash folder listed above, then try again.",
+    "zh-Hans": "macOS 27.3 及更新版本可将访问权限限制到指定文件夹。请为 CleanX 授权上方列出的废纸篓目录，再重试。"
+  },
+  "打开隐私与安全性设置": {
+    "en": "Open Privacy & Security Settings",
+    "zh-Hans": "打开隐私与安全性设置"
+  },
   "隐藏文件": {
     "en": "Hidden files",
     "zh-Hans": "隐藏文件"

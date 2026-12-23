@@ -666,7 +666,7 @@ fn preflight_registrations(home: &Path, bundle: &crate::safe_fs::GuardedTarget) 
     safe_fs::verify_before_removal(bundle)?;
     let trash = safe_fs::trash_dir_for(&bundle.real, home)?;
     let parent = safe_fs::ParentDir::open(&bundle.real)?;
-    let dest = safe_fs::ParentDir::open_path(&trash)?;
+    let dest = safe_fs::ParentDir::open_trash(&trash)?;
     let writable =
         |fd: RawFd| unsafe { libc::faccessat(fd, c".".as_ptr(), libc::W_OK | libc::X_OK, 0) == 0 };
     anyhow::ensure!(

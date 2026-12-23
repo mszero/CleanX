@@ -231,11 +231,11 @@ impl ParentDir {
             )
         };
         if fd < 0 {
-            return Err(anyhow::anyhow!(
-                "无法以不跟随符号链接的方式打开上级目录 {}: {}",
-                parent.display(),
-                std::io::Error::last_os_error()
-            ));
+            let source = std::io::Error::last_os_error();
+            return Err(anyhow::Error::new(source).context(format!(
+                "无法以不跟随符号链接的方式打开上级目录 {}",
+                parent.display()
+            )));
         }
         Ok(ParentDir {
             fd: unsafe { std::os::fd::OwnedFd::from_raw_fd(fd) },
@@ -245,6 +245,27 @@ impl ParentDir {
 
     pub fn raw(&self) -> std::os::fd::RawFd {
         std::os::fd::AsRawFd::as_raw_fd(&self.fd)
+    }
+
+    /// Opens a Trash directory and retains the OS error so callers can explain
+    /// macOS privacy denials without weakening the no-symlink path checks.
+    pub fn open_trash(path: &Path) -> Result<Self> {
+        Self::open_path(path).map_err(|error| {
+            let denied_by_system = error.chain().any(|cause| {
+                cause
+                    .downcast_ref::<std::io::Error>()
+                    .and_then(std::io::Error::raw_os_error)
+                    .is_some_and(|code| code == libc::EPERM || code == libc::EACCES)
+            });
+            if denied_by_system {
+                error.context(format!(
+                    "无法访问废纸篓目录 {}。请在“系统设置 > 隐私与安全性 > 文件与文件夹/完全磁盘访问”检查 CleanX 权限；若系统提供按文件夹授权，请允许访问此废纸篓",
+                    path.display()
+                ))
+            } else {
+                error
+            }
+        })
     }
 
     pub fn file_name(target: &Path) -> Result<String> {
@@ -273,7 +294,7 @@ fn rename_verified_into_trash(
 ) -> Result<()> {
     use std::ffi::CString;
 
-    let trash = ParentDir::open_path(trash_dir)?;
+    let trash = ParentDir::open_trash(trash_dir)?;
     let c_name = CString::new(name)?;
     let mut attempt = 0u32;
 

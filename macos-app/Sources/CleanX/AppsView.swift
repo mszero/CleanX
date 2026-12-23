@@ -1,3 +1,4 @@
+import AppKit
 import ServiceManagement
 import SwiftUI
 
@@ -510,6 +511,12 @@ private struct RemovalSummary: View {
     var body: some View {
         let changes = report.registrationChanges ?? []
         let issues = (report.warnings ?? []) + report.failed.map { [$0.path, $0.reason].filter { !$0.isEmpty }.joined(separator: " · ") }
+        let trashAccessDenied = report.failed.contains { failure in
+            let details = failure.reason.lowercased()
+            let isTrashPath = details.contains("/.trash") || details.contains("/.trashes/")
+            let isPermissionError = details.contains("os error 1)") || details.contains("os error 13)")
+            return isTrashPath && isPermissionError
+        }
         if !changes.isEmpty || !issues.isEmpty {
             Surface {
                 VStack(alignment: .leading, spacing: 8) {
@@ -529,6 +536,16 @@ private struct RemovalSummary: View {
                     }
                     if !issues.isEmpty {
                         Text(verbatim: issues.joined(separator: "\n")).foregroundStyle(Theme.warn).textSelection(.enabled)
+                    }
+                    if trashAccessDenied {
+                        Text(L("macOS 27.3 及更新版本可将访问权限限制到指定文件夹。请为 CleanX 授权上方列出的废纸篓目录，再重试。"))
+                            .foregroundStyle(.secondary)
+                        Button(L("打开隐私与安全性设置")) {
+                            if let url = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension") {
+                                NSWorkspace.shared.open(url)
+                            }
+                        }
+                        .cleanXButtonStyle(GhostButtonStyle())
                     }
                     RegistrationSettings()
                 }
