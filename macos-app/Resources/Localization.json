@@ -1115,6 +1115,10 @@
     "en": "Reading engine status…",
     "zh-Hans": "正在读取引擎状态…"
   },
+  "残留": {
+    "en": "Leftovers",
+    "zh-Hans": "残留"
+  },
   "残留 %@": {
     "en": "Leftovers %@",
     "zh-Hans": "残留 %@"

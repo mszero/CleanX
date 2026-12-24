@@ -140,6 +140,7 @@ struct AppsView: View {
                     Image(systemName: "magazine.fill")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(Theme.accent)
+                        .frame(width: RowLayout.iconColumn)
                     Text(L("应用"))
                         .font(.system(size: 13, weight: .semibold))
                     Spacer()
@@ -160,6 +161,18 @@ struct AppsView: View {
                     .background(Color.primary.opacity(0.05), in: Capsule())
                 }
                 let apps = model.filteredApps
+                HStack(spacing: 10) {
+                    Text(L("名称"))
+                    Spacer(minLength: 10)
+                    Text(L("残留"))
+                        .frame(width: RowLayout.residualColumn, alignment: .trailing)
+                    Text(L("大小"))
+                        .frame(width: RowLayout.appSizeColumn, alignment: .leading)
+                    Color.clear.frame(width: RowLayout.actionColumn)
+                }
+                .font(.system(size: 9.5, weight: .medium))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 4)
                 LazyVStack(spacing: 10) {
                     if model.appsReport == nil {
                         let query = model.appQuery.trimmingCharacters(in: .whitespaces)

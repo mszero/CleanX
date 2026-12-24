@@ -330,12 +330,16 @@ struct ContainerSection: View {
                     Image(systemName: "square.stack.3d.up.fill")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(Theme.accent)
+                        .frame(width: RowLayout.iconColumn)
                     Text(L("APFS 容器与分区"))
                         .font(.system(size: 13, weight: .semibold))
                     Spacer()
                     Text(L("%ld 个容器", overview.containers.count))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                        .frame(width: 124, alignment: .leading)
+                    Color.clear.frame(width: 86)
                 }
                 VStack(spacing: 10) {
                     ForEach(overview.containers) { container in
@@ -534,7 +538,7 @@ struct UsageRankSection: View {
         if let usage = model.usage, !usage.largestFiles.isEmpty {
             Surface {
                 VStack(alignment: .leading, spacing: 10) {
-                    HStack(spacing: 8) {
+                    HStack(spacing: 10) {
                         Image(systemName: "list.number")
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(Theme.warn)
@@ -546,6 +550,7 @@ struct UsageRankSection: View {
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                             .monospacedDigit()
+                            .frame(width: RowLayout.sizeColumn, alignment: .leading)
                     }
                     ForEach(Array(usage.largestFiles.prefix(12).enumerated()), id: \.element.id) { index, entry in
                         HStack(spacing: 10) {
