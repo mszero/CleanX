@@ -209,6 +209,42 @@ impl ParentDir {
     }
 
     pub fn open_path(parent: &Path) -> Result<Self> {
+        Self::open_with_flags(
+            parent,
+            libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW_ANY | libc::O_CLOEXEC,
+        )
+    }
+
+    /// Opens a directory with search permission only.
+    ///
+    /// macOS protects `~/.Trash` with TCC, which denies `O_RDONLY` with `EPERM`
+    /// even though the owner may still rename entries into it. `O_SEARCH` keeps
+    /// the descriptor usable for `fstatat`, `faccessat` and `renameatx_np`
+    /// without requiring Full Disk Access or reading Trash contents.
+    pub fn open_trash(path: &Path) -> Result<Self> {
+        Self::open_with_flags(
+            path,
+            libc::O_SEARCH | libc::O_DIRECTORY | libc::O_NOFOLLOW_ANY | libc::O_CLOEXEC,
+        )
+        .map_err(|error| {
+            let denied_by_system = error.chain().any(|cause| {
+                cause
+                    .downcast_ref::<std::io::Error>()
+                    .and_then(std::io::Error::raw_os_error)
+                    .is_some_and(|code| code == libc::EPERM || code == libc::EACCES)
+            });
+            if denied_by_system {
+                error.context(format!(
+                    "无法访问废纸篓目录 {}。请在“系统设置 > 隐私与安全性 > 完全磁盘访问”中允许 CleanX，再重试",
+                    path.display()
+                ))
+            } else {
+                error
+            }
+        })
+    }
+
+    fn open_with_flags(parent: &Path, flags: libc::c_int) -> Result<Self> {
         use std::ffi::CString;
         use std::os::unix::ffi::OsStrExt;
         use std::os::unix::io::FromRawFd;
@@ -224,12 +260,7 @@ impl ParentDir {
         });
         let absolute = system_path.as_deref().unwrap_or(parent);
         let c_path = CString::new(absolute.as_os_str().as_bytes())?;
-        let fd = unsafe {
-            libc::open(
-                c_path.as_ptr(),
-                libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW_ANY | libc::O_CLOEXEC,
-            )
-        };
+        let fd = unsafe { libc::open(c_path.as_ptr(), flags) };
         if fd < 0 {
             let source = std::io::Error::last_os_error();
             return Err(anyhow::Error::new(source).context(format!(
@@ -245,27 +276,6 @@ impl ParentDir {
 
     pub fn raw(&self) -> std::os::fd::RawFd {
         std::os::fd::AsRawFd::as_raw_fd(&self.fd)
-    }
-
-    /// Opens a Trash directory and retains the OS error so callers can explain
-    /// macOS privacy denials without weakening the no-symlink path checks.
-    pub fn open_trash(path: &Path) -> Result<Self> {
-        Self::open_path(path).map_err(|error| {
-            let denied_by_system = error.chain().any(|cause| {
-                cause
-                    .downcast_ref::<std::io::Error>()
-                    .and_then(std::io::Error::raw_os_error)
-                    .is_some_and(|code| code == libc::EPERM || code == libc::EACCES)
-            });
-            if denied_by_system {
-                error.context(format!(
-                    "无法访问废纸篓目录 {}。请在“系统设置 > 隐私与安全性 > 文件与文件夹/完全磁盘访问”检查 CleanX 权限；若系统提供按文件夹授权，请允许访问此废纸篓",
-                    path.display()
-                ))
-            } else {
-                error
-            }
-        })
     }
 
     pub fn file_name(target: &Path) -> Result<String> {
@@ -931,6 +941,43 @@ mod trash_dir_tests {
     fn trash_dir_requires_the_path_to_exist() {
         let home = tempfile::tempdir().unwrap();
         assert!(trash_dir_for(&home.path().join("missing"), home.path()).is_err());
+    }
+
+    #[test]
+    fn open_trash_uses_search_only_descriptor() {
+        let home = tempfile::tempdir().unwrap();
+        let trash = home.path().join(".Trash");
+        let src = home.path().join("src");
+        fs::create_dir_all(&trash).unwrap();
+        fs::create_dir_all(&src).unwrap();
+        let item = src.join("item.bin");
+        fs::write(&item, b"payload").unwrap();
+        let dir = ParentDir::open_trash(&trash).unwrap();
+
+        // `O_SEARCH` is reported as `O_RDONLY` by F_GETFL on macOS (0 in O_ACCMODE).
+        let flags = unsafe { libc::fcntl(dir.raw(), libc::F_GETFL) };
+        assert!(flags >= 0, "F_GETFL 失败");
+        assert_eq!(flags & libc::O_ACCMODE, libc::O_RDONLY);
+        assert_eq!(
+            unsafe { libc::faccessat(dir.raw(), c".".as_ptr(), libc::W_OK | libc::X_OK, 0) },
+            0,
+            "O_SEARCH 描述符应能检查写入权限"
+        );
+
+        let parent = ParentDir::open(&item).unwrap();
+        rename_into_trash(&parent, "item.bin", &trash).unwrap();
+
+        let mut stat: libc::stat = unsafe { std::mem::zeroed() };
+        let rc = unsafe {
+            libc::fstatat(
+                dir.raw(),
+                c"item.bin".as_ptr(),
+                &mut stat,
+                libc::AT_SYMLINK_NOFOLLOW,
+            )
+        };
+        assert_eq!(rc, 0, "O_SEARCH 描述符应能复核已移入的条目");
+        assert!(!item.exists(), "源条目应已移走");
     }
 }
 

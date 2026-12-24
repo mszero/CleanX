@@ -1201,7 +1201,8 @@ mod tests {
         );
 
         let app = app_with(None, "Code");
-        let leftovers: Vec<String> = leftover_paths(home.path(), &app)
+        let index = LeftoverIndex::read(home.path());
+        let leftovers: Vec<String> = leftover_paths(home.path(), &app, &index)
             .into_iter()
             .map(|path| path.display().to_string())
             .collect();
@@ -1232,7 +1233,8 @@ mod tests {
         );
 
         let app = app_with(Some("com.example.app"), "Example");
-        let leftovers: Vec<String> = leftover_paths(home.path(), &app)
+        let index = LeftoverIndex::read(home.path());
+        let leftovers: Vec<String> = leftover_paths(home.path(), &app, &index)
             .into_iter()
             .map(|path| path.display().to_string())
             .collect();

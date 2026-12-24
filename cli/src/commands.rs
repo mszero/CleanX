@@ -782,7 +782,7 @@ pub fn doctor() -> Result<String> {
 
 /// Reports whether descriptor-based moves can open the home volume's Trash.
 pub fn deletion_path(home: &std::path::Path) -> &'static str {
-    if cleanx_core::safe_fs::ParentDir::open_path(&home.join(".Trash")).is_ok() {
+    if cleanx_core::safe_fs::ParentDir::open_trash(&home.join(".Trash")).is_ok() {
         "通过目录描述符执行 renameatx_np（RENAME_EXCL）"
     } else {
         "无法打开主目录所在卷的废纸篓，同卷清理会停止并保留原文件"

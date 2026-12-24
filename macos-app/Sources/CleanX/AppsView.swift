@@ -412,9 +412,7 @@ private struct RegistrationSettings: View {
         HStack {
             Button(L("登录项与扩展")) { SMAppService.openSystemSettingsLoginItems() }
             Button(L("隐私与安全性")) {
-                if let url = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension") {
-                    NSWorkspace.shared.open(url)
-                }
+                PermissionManager.openPrivacySettings()
             }
         }
         .cleanXButtonStyle(GhostButtonStyle())
@@ -539,12 +537,10 @@ private struct RemovalSummary: View {
                         Text(verbatim: issues.joined(separator: "\n")).foregroundStyle(Theme.warn).textSelection(.enabled)
                     }
                     if trashAccessDenied {
-                        Text(L("macOS 27.3 及更新版本可将访问权限限制到指定文件夹。请为 CleanX 授权上方列出的废纸篓目录，再重试。"))
+                        Text(L("请在“系统设置 > 隐私与安全性 > 完全磁盘访问”中允许 CleanX，再重试。"))
                             .foregroundStyle(.secondary)
                         Button(L("打开隐私与安全性设置")) {
-                            if let url = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension") {
-                                NSWorkspace.shared.open(url)
-                            }
+                            PermissionManager.openPrivacySettings()
                         }
                         .cleanXButtonStyle(GhostButtonStyle())
                     }
@@ -557,13 +553,11 @@ private struct RemovalSummary: View {
             }
             .alert(L("需要废纸篓访问权限"), isPresented: $showingTrashAccessGuide) {
                 Button(L("前往设置")) {
-                    if let url = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension") {
-                        NSWorkspace.shared.open(url)
-                    }
+                    PermissionManager.openPrivacySettings()
                 }
                 Button(L("取消"), role: .cancel) {}
             } message: {
-                Text(L("macOS 拒绝 CleanX 访问上方列出的废纸篓目录，因此卸载已停止。请在系统设置的“隐私与安全性”中检查 CleanX 的“文件与文件夹”或“完全磁盘访问”，然后返回 CleanX 重试。"))
+                Text(L("无法访问废纸篓，卸载已停止。请在“系统设置 > 隐私与安全性 > 完全磁盘访问”中允许 CleanX，再返回重试。"))
             }
         }
     }

@@ -46,11 +46,15 @@ final class PermissionManager {
         }
     }
 
-    func openSystemSettings() {
+    static func openPrivacySettings() {
         for pane in ["com.apple.settings.PrivacySecurity.extension", "com.apple.preference.security"] {
             if let url = URL(string: "x-apple.systempreferences:\(pane)?Privacy_AllFiles"),
                NSWorkspace.shared.open(url) { return }
         }
+    }
+
+    func openSystemSettings() {
+        Self.openPrivacySettings()
     }
 }
 

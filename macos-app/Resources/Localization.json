@@ -735,6 +735,10 @@
     "en": "Open CleanX",
     "zh-Hans": "打开 CleanX"
   },
+  "打开隐私与安全性设置": {
+    "en": "Open Privacy & Security Settings",
+    "zh-Hans": "打开隐私与安全性设置"
+  },
   "执行": {
     "en": "Run",
     "zh-Hans": "执行"
@@ -886,6 +890,10 @@
   "无法解析引擎输出：%@": {
     "en": "Could not parse engine output: %@",
     "zh-Hans": "无法解析引擎输出：%@"
+  },
+  "无法访问废纸篓，卸载已停止。请在“系统设置 > 隐私与安全性 > 完全磁盘访问”中允许 CleanX，再返回重试。": {
+    "en": "Can't access the Trash, so uninstall stopped. Allow CleanX in System Settings > Privacy & Security > Full Disk Access, then return and try again.",
+    "zh-Hans": "无法访问废纸篓，卸载已停止。请在“系统设置 > 隐私与安全性 > 完全磁盘访问”中允许 CleanX，再返回重试。"
   },
   "显示更多": {
     "en": "Show more",
@@ -1395,6 +1403,10 @@
     "en": "Quit the app first",
     "zh-Hans": "请先退出应用"
   },
+  "请在“系统设置 > 隐私与安全性 > 完全磁盘访问”中允许 CleanX，再重试。": {
+    "en": "Allow CleanX in System Settings > Privacy & Security > Full Disk Access, then try again.",
+    "zh-Hans": "请在“系统设置 > 隐私与安全性 > 完全磁盘访问”中允许 CleanX，再重试。"
+  },
   "请手动核对系统、共享或内嵌服务的注册状态": {
     "en": "Review system, shared or embedded services manually.",
     "zh-Hans": "请手动核对系统、共享或内嵌服务的注册状态"
@@ -1539,22 +1551,6 @@
     "en": "Privacy & Security",
     "zh-Hans": "隐私与安全性"
   },
-  "macOS 27.3 及更新版本可将访问权限限制到指定文件夹。请为 CleanX 授权上方列出的废纸篓目录，再重试。": {
-    "en": "macOS 27.3 and later can limit access to selected folders. Allow CleanX to access the Trash folder listed above, then try again.",
-    "zh-Hans": "macOS 27.3 及更新版本可将访问权限限制到指定文件夹。请为 CleanX 授权上方列出的废纸篓目录，再重试。"
-  },
-  "打开隐私与安全性设置": {
-    "en": "Open Privacy & Security Settings",
-    "zh-Hans": "打开隐私与安全性设置"
-  },
-  "需要废纸篓访问权限": {
-    "en": "Trash Access Required",
-    "zh-Hans": "需要废纸篓访问权限"
-  },
-  "macOS 拒绝 CleanX 访问上方列出的废纸篓目录，因此卸载已停止。请在系统设置的“隐私与安全性”中检查 CleanX 的“文件与文件夹”或“完全磁盘访问”，然后返回 CleanX 重试。": {
-    "en": "macOS denied CleanX access to the Trash folder listed above, so uninstall stopped. In System Settings > Privacy & Security, check CleanX under Files & Folders or Full Disk Access, then return to CleanX and try again.",
-    "zh-Hans": "macOS 拒绝 CleanX 访问上方列出的废纸篓目录，因此卸载已停止。请在系统设置的“隐私与安全性”中检查 CleanX 的“文件与文件夹”或“完全磁盘访问”，然后返回 CleanX 重试。"
-  },
   "隐藏文件": {
     "en": "Hidden files",
     "zh-Hans": "隐藏文件"
@@ -1562,6 +1558,10 @@
   "需确认": {
     "en": "Review",
     "zh-Hans": "需确认"
+  },
+  "需要废纸篓访问权限": {
+    "en": "Trash Access Required",
+    "zh-Hans": "需要废纸篓访问权限"
   },
   "项目目录": {
     "en": "Project Directories",

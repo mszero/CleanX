@@ -100,17 +100,26 @@ enum TestBridge {
         case .doctor: await model.refreshDoctor()
         case .settings: await model.loadSettings()
         case .toggleFirst:
-            if let first = model.visibleItems.first { model.toggle(first) }
-        case .selectAll: model.selectAll(in: nil)
+            if let first = visibleItems(model).first { model.toggle(first) }
+        case .selectAll:
+            let eligible = visibleItems(model).filter { $0.riskLevel == .safe }
+            model.selectedIds = SelectionLogic.toggleAll(eligible, in: model.selectedIds)
         case .clearSelection: model.selectedIds.removeAll()
         case .state: break
         }
         return state(model)
     }
 
+    /// Mirrors the items the Overview list renders: the current search filter
+    /// and, when enabled, the “only selected” toggle.
+    @MainActor
+    private static func visibleItems(_ model: CleanXViewModel) -> [CleanableItem] {
+        ItemCategory.allCases.flatMap { model.visibleGroups[$0] ?? [] }
+    }
+
     @MainActor
     private static func state(_ model: CleanXViewModel) -> String {
-        let items = model.visibleItems
+        let items = visibleItems(model)
         return """
         items=\(items.count) selected=\(model.selectedIds.count) \
         scanning=\(model.isScanning) cleaning=\(model.isCleaning) \

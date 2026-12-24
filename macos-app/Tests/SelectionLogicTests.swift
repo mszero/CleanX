@@ -16,7 +16,11 @@ struct CleanableItem: Codable, Identifiable {
     let vendor: String?; let description: String; let rebuildHint: String
     let estimatedSeconds: UInt64; let ageDays: UInt32?; let defaultSelected: Bool; let ecosystem: String?
 }
+struct ScanAccess: Codable {
+    let checked: Int; let denied: [String]; let unknown: Int
+}
 struct ScanReport: Codable {
+    let access: ScanAccess?
     let sessionId: String; let scannedAt: String; let scope: ScanScope; let roots: [String]
     let items: [CleanableItem]; let totalBytes: UInt64; let totalMb: Double
     let globalBytes: UInt64; let projectBytes: UInt64; let defaultSelectedBytes: UInt64
@@ -67,7 +71,7 @@ check("matches vendor", SelectionLogic.filter(items, query: "hugging").map(\.id)
 check("no match", SelectionLogic.filter(items, query: "zzz").isEmpty)
 
 print("report")
-let report = ScanReport(sessionId: "s", scannedAt: "t", scope: .all, roots: [],
+let report = ScanReport(access: nil, sessionId: "s", scannedAt: "t", scope: .all, roots: [],
                          items: [item("1", .ai, 2, sel: true), item("2", .projects, 3),
                                  item("3", .devTools, 4, sel: true)],
                          totalBytes: 9, totalMb: 9, globalBytes: 6, projectBytes: 3,

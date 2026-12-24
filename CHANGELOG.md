@@ -18,6 +18,8 @@
 - MCP 数值参数增加上下界校验。
 - 删除前使用文件描述符固定上级目录并 `fstatat` 复核，缩小目录交换窗口。
 - 同卷删除优先用 `renameat` 原子移入废纸篓，条目名不经路径再解析；不可用时回退系统 API。
+- 废纸篓目录改用 `O_SEARCH` 描述符打开。macOS 27.3 对 `~/.Trash` 的 `O_RDONLY` 会返回 `EPERM`，
+  而所有者仍可通过搜索权限执行 `fstatat`、`faccessat` 与 `renameatx_np(RENAME_EXCL)`，无需完全磁盘访问。
 - `cleanx doctor` 显示当前实际使用的删除路径，便于确认是否已走原子路径。
 - `renameat` 在 APFS 会覆盖同名条目，移动前通过描述符确认名称未被占用。
 - 新增 [THREAT_MODEL.md](THREAT_MODEL.md)，并在 SECURITY.md 列出已知限制。
