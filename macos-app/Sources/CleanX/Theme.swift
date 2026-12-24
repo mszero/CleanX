@@ -40,8 +40,8 @@ enum RowLayout {
     static let sizeColumn: CGFloat = 86
     static let rankColumn: CGFloat = 22
     static let iconColumn: CGFloat = 18
-    static let appSizeColumn: CGFloat = 74
-    static let residualColumn: CGFloat = 96
+    static let appSizeColumn: CGFloat = 96
+    static let residualColumn: CGFloat = 116
 }
 
 struct AlignedSizeColumn: ViewModifier {

@@ -165,7 +165,7 @@ struct AppsView: View {
                     Text(L("名称"))
                     Spacer(minLength: 10)
                     Text(L("残留"))
-                        .frame(width: RowLayout.residualColumn, alignment: .trailing)
+                        .frame(width: RowLayout.residualColumn, alignment: .leading)
                     Text(L("大小"))
                         .frame(width: RowLayout.appSizeColumn, alignment: .leading)
                     Color.clear.frame(width: RowLayout.actionColumn)
@@ -188,6 +188,7 @@ struct AppsView: View {
                                 }
                                 .lineLimit(1).truncationMode(.middle)
                                 Spacer()
+                                Color.clear.frame(width: RowLayout.residualColumn)
                                 Text("…")
                                     .alignedSizeColumn(width: RowLayout.appSizeColumn, font: .system(size: 11.5, weight: .semibold, design: .rounded), color: Color.secondary)
                                 Color.clear.frame(width: RowLayout.actionColumn)
@@ -273,7 +274,7 @@ struct AppRow: View {
                         .help(L("查看残留文件"))
                     }
                 }
-                .frame(width: RowLayout.residualColumn, alignment: .trailing)
+                .frame(width: RowLayout.residualColumn, alignment: .leading)
                 Text(app.sizeLabel)
                     .alignedSizeColumn(width: RowLayout.appSizeColumn, font: .system(size: 11.5, weight: .semibold, design: .rounded), color: .primary)
                 ActionColumn {
@@ -310,6 +311,7 @@ struct AppRow: View {
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                             Spacer()
+                            Color.clear.frame(width: RowLayout.residualColumn)
                             Text(ByteFormat.string(leftover.bytes))
                                 .alignedSizeColumn(width: RowLayout.appSizeColumn, font: .system(size: 9.5, weight: .regular, design: .rounded), color: Color.secondary.opacity(0.7))
                             Color.clear.frame(width: RowLayout.actionColumn)
