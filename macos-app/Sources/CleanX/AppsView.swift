@@ -163,6 +163,7 @@ struct AppsView: View {
                 let apps = model.filteredApps
                 HStack(spacing: 10) {
                     Text(L("名称"))
+                        .padding(.leading, 34)
                     Spacer(minLength: 10)
                     Text(L("残留"))
                         .frame(width: RowLayout.residualColumn, alignment: .leading)
