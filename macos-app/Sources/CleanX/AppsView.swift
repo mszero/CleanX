@@ -176,7 +176,7 @@ struct AppsView: View {
                                 .lineLimit(1).truncationMode(.middle)
                                 Spacer()
                                 Text("…")
-                                    .alignedSizeColumn(width: 74, font: .system(size: 11.5, weight: .semibold, design: .rounded))
+                                    .alignedSizeColumn(width: RowLayout.appSizeColumn, font: .system(size: 11.5, weight: .semibold, design: .rounded), color: Color.secondary)
                                 Color.clear.frame(width: RowLayout.actionColumn)
                             }
                         }
@@ -246,19 +246,23 @@ struct AppRow: View {
                         .truncationMode(.middle)
                 }
                 Spacer()
-                if app.leftoversBytes > 0 {
-                    Button {
-                        expanded.toggle()
-                    } label: {
-                        Text(L("残留 %@", app.leftoversLabel))
-                            .font(.system(size: 9.5, weight: .medium))
-                            .foregroundStyle(Theme.warn)
+                Group {
+                    if app.leftoversBytes > 0 {
+                        Button {
+                            expanded.toggle()
+                        } label: {
+                            Text(L("残留 %@", app.leftoversLabel))
+                                .font(.system(size: 9.5, weight: .medium))
+                                .foregroundStyle(Theme.warn)
+                                .lineLimit(1)
+                        }
+                        .cleanXButtonStyle()
+                        .help(L("查看残留文件"))
                     }
-                    .cleanXButtonStyle()
-                    .help(L("查看残留文件"))
                 }
+                .frame(width: RowLayout.residualColumn, alignment: .trailing)
                 Text(app.sizeLabel)
-                    .alignedSizeColumn(width: 74, font: .system(size: 11.5, weight: .semibold, design: .rounded), color: .primary)
+                    .alignedSizeColumn(width: RowLayout.appSizeColumn, font: .system(size: 11.5, weight: .semibold, design: .rounded), color: .primary)
                 ActionColumn {
                     Menu {
                         Button(L("查看详情")) { onInspect() }
@@ -294,7 +298,7 @@ struct AppRow: View {
                                 .lineLimit(1)
                             Spacer()
                             Text(ByteFormat.string(leftover.bytes))
-                                .alignedSizeColumn(width: 74, font: .system(size: 9.5, weight: .regular, design: .rounded), color: Color.secondary.opacity(0.7))
+                                .alignedSizeColumn(width: RowLayout.appSizeColumn, font: .system(size: 9.5, weight: .regular, design: .rounded), color: Color.secondary.opacity(0.7))
                             Color.clear.frame(width: RowLayout.actionColumn)
                         }
                     }

@@ -365,13 +365,13 @@ struct ContainerRow: View {
                     .font(.system(size: 11.5, weight: .medium))
                 Spacer()
                 Text("\(container.usedLabel) / \(container.capacityLabel)")
-                    .alignedSizeColumn(width: 124, font: .system(size: 10.5, weight: .regular, design: .rounded))
+                    .alignedSizeColumn(width: 124, font: .system(size: 10.5, weight: .regular, design: .rounded), alignment: .leading)
                 Text(L("可用 %@", container.freeLabel))
                     .font(.system(size: 9.5))
                     .monospacedDigit()
                     .foregroundStyle(.tertiary)
                     .lineLimit(1)
-                    .frame(width: 76, alignment: .trailing)
+                    .frame(width: 86, alignment: .leading)
             }
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {
@@ -582,7 +582,7 @@ struct UsageRankSection: View {
                                 .foregroundStyle(.secondary)
                             }
                             Text(entry.sizeLabel)
-                                .alignedSizeColumn()
+                                .alignedSizeColumn(width: 74, alignment: .leading)
                         }
                     }
                 }
@@ -710,7 +710,7 @@ struct UsageDetailSection: View {
                 Text(L("名称"))
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Text(L("大小"))
-                    .frame(width: RowLayout.sizeColumn, alignment: .trailing)
+                    .frame(width: RowLayout.sizeColumn, alignment: .leading)
             }
             .font(.system(size: 9.5, weight: .medium))
             .foregroundStyle(.secondary)

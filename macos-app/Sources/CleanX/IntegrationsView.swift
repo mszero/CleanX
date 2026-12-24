@@ -51,8 +51,8 @@ struct IntegrationsView: View {
                 }
 
                 LazyVGrid(
-                    columns: [GridItem(.adaptive(minimum: 268, maximum: 380), spacing: 14)],
-                    spacing: 14
+                    columns: Array(repeating: GridItem(.flexible(minimum: 190, maximum: 320), spacing: 12), count: 4),
+                    spacing: 12
                 ) {
                     ForEach(agents) { agent in
                         AgentCard(agent: agent) { manualSetup = agent }
@@ -363,66 +363,64 @@ struct AgentCard: View {
     private var detected: Bool { model.integrations.detected.contains(agent) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
                 Image(systemName: agent.symbol)
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(agentTint)
-                Spacer()
-                if model.integrations.statuses[agent] == nil {
-                    Text(L("检测中…")).font(.caption2).foregroundStyle(.secondary)
-                } else if status == .installed {
-                    Label(L("已接入"), systemImage: "checkmark.circle.fill")
+                    .frame(width: 24, height: 24)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(agent.name)
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .lineLimit(1)
+                    Text(agent.vendor)
                         .font(.system(size: 9.5, weight: .medium))
-                        .foregroundStyle(Theme.safe)
-                } else if detected {
-                    Text(L("已检测"))
-                        .font(.system(size: 9.5))
                         .foregroundStyle(.secondary)
-                } else {
-                    Text(L("未检测"))
-                        .font(.system(size: 9.5))
-                        .foregroundStyle(.tertiary)
+                        .lineLimit(1)
                 }
-            }
-            Text(agent.name)
-                .font(.system(size: 14, weight: .semibold))
-            Text(agent.vendor)
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(.secondary)
-            if model.integrations.statuses[agent] == nil {
-                Spacer(minLength: 47)
-            } else {
-                Text(agent.configLabel)
-                    .font(.system(size: 9.5, design: .monospaced))
-                    .foregroundStyle(.tertiary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
                 Spacer(minLength: 4)
-                HStack(spacing: 8) {
-                    Button(status == .installed ? L("重新写入") : (detected ? L("一键接入") : L("手动接入"))) {
-                        if detected { model.installAgent(agent) } else { requestSetup() }
+                statusBadge
+            }
+            HStack(spacing: 8) {
+                Button(status == .installed ? L("重新写入") : (detected ? L("一键接入") : L("手动接入"))) {
+                    if detected { model.installAgent(agent) } else { requestSetup() }
+                }
+                .cleanXButtonStyle(GhostButtonStyle(tint: agentTint))
+                .controlSize(.small)
+                Spacer(minLength: 0)
+                if status == .installed {
+                    Button(L("移除")) {
+                        model.uninstallAgent(agent)
                     }
-                    .cleanXButtonStyle(GhostButtonStyle(tint: agentTint))
-                    .controlSize(.small)
-                    if status == .installed {
-                        Button(L("移除")) {
-                            model.uninstallAgent(agent)
-                        }
-                        .cleanXButtonStyle()
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                    }
+                    .cleanXButtonStyle()
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
                 }
             }
         }
-        .padding(15)
-        .frame(maxWidth: .infinity, minHeight: 170, alignment: .leading)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+        .padding(12)
+        .frame(maxWidth: .infinity, minHeight: 82, alignment: .leading)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 15, style: .continuous)
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .strokeBorder(status == .installed ? Theme.safe.opacity(0.35) : Color.primary.opacity(0.06), lineWidth: 1)
         )
+    }
+
+    @ViewBuilder
+    private var statusBadge: some View {
+        if model.integrations.statuses[agent] == nil {
+            Text(L("检测中…")).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+        } else if status == .installed {
+            Label(L("已接入"), systemImage: "checkmark.circle.fill")
+                .font(.system(size: 9.5, weight: .medium))
+                .foregroundStyle(Theme.safe)
+                .lineLimit(1)
+        } else if detected {
+            Text(L("已检测")).font(.system(size: 9.5)).foregroundStyle(.secondary)
+        } else {
+            Text(L("未检测")).font(.system(size: 9.5)).foregroundStyle(.tertiary)
+        }
     }
 
     private var agentTint: Color {

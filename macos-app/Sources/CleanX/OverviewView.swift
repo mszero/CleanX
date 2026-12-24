@@ -296,7 +296,7 @@ private struct AIResidueFolder: View {
                         .foregroundStyle(.secondary).help(L("已选数量"))
                     Text(ByteFormat.string(items.byteTotal))
                         .fontWeight(.semibold)
-                        .frame(width: RowLayout.sizeColumn, alignment: .trailing)
+                        .frame(width: RowLayout.sizeColumn, alignment: .leading)
                 }
                 .monospacedDigit()
                 .contentShape(Rectangle())
@@ -371,7 +371,7 @@ struct ItemRow: View {
                             .foregroundStyle(.tertiary)
                             .lineLimit(1)
                     }
-                    .frame(width: RowLayout.sizeColumn, alignment: .trailing)
+                    .frame(width: RowLayout.sizeColumn, alignment: .leading)
 
                 }
                 .contentShape(Rectangle())

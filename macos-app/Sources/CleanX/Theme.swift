@@ -40,12 +40,15 @@ enum RowLayout {
     static let sizeColumn: CGFloat = 86
     static let rankColumn: CGFloat = 22
     static let iconColumn: CGFloat = 18
+    static let appSizeColumn: CGFloat = 74
+    static let residualColumn: CGFloat = 96
 }
 
 struct AlignedSizeColumn: ViewModifier {
     var width: CGFloat = RowLayout.sizeColumn
     var font: Font = .system(size: 10.5, weight: .medium, design: .rounded)
     var tint: Color? = nil
+    var alignment: Alignment = .leading
 
     func body(content: Content) -> some View {
         content
@@ -54,13 +57,13 @@ struct AlignedSizeColumn: ViewModifier {
             .foregroundStyle(tint ?? Color.secondary)
             .lineLimit(1)
             .minimumScaleFactor(0.8)
-            .frame(width: width, alignment: .trailing)
+            .frame(width: width, alignment: alignment)
     }
 }
 
 extension View {
-    func alignedSizeColumn(width: CGFloat = RowLayout.sizeColumn, font: Font = .system(size: 10.5, weight: .medium, design: .rounded), color: Color? = nil) -> some View {
-        modifier(AlignedSizeColumn(width: width, font: font, tint: color))
+    func alignedSizeColumn(width: CGFloat = RowLayout.sizeColumn, font: Font = .system(size: 10.5, weight: .medium, design: .rounded), color: Color? = nil, alignment: Alignment = .leading) -> some View {
+        modifier(AlignedSizeColumn(width: width, font: font, tint: color, alignment: alignment))
     }
 }
 
@@ -119,44 +122,35 @@ struct MetricCard: View {
     var progress: Double?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
                 Image(systemName: symbol)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(tint)
-                    .frame(width: 26, height: 26)
-                    .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                Spacer()
+                    .frame(width: 24, height: 24)
+                    .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                Text(label)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
                 if let detail {
                     Text(detail)
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
+                        .lineLimit(1)
                 }
             }
             Text(value)
-                .font(.system(size: 24, weight: .semibold, design: .rounded))
+                .font(.system(size: 22, weight: .semibold, design: .rounded))
                 .lineLimit(1)
                 .minimumScaleFactor(0.65)
                 .animatedMetric(value)
-            Text(label)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            if let progress {
-                Capsule()
-                    .fill(Color.primary.opacity(0.07))
-                    .overlay(alignment: .leading) {
-                        Capsule()
-                            .fill(tint.gradient)
-                            .frame(width: max(4, 200 * progress))
-                    }
-                    .frame(height: 5)
-                    .clipped()
-            }
         }
-        .padding(16)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .padding(14)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .strokeBorder(Color.primary.opacity(0.06), lineWidth: 1)
         )
     }
