@@ -175,7 +175,9 @@ struct AppsView: View {
                                 }
                                 .lineLimit(1).truncationMode(.middle)
                                 Spacer()
-                                Text("…").foregroundStyle(.secondary)
+                                Text("…")
+                                    .alignedSizeColumn(width: 74, font: .system(size: 11.5, weight: .semibold, design: .rounded))
+                                Color.clear.frame(width: RowLayout.actionColumn)
                             }
                         }
                     }
@@ -256,26 +258,27 @@ struct AppRow: View {
                     .help(L("查看残留文件"))
                 }
                 Text(app.sizeLabel)
-                    .font(.system(size: 11.5, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                    .frame(width: 74, alignment: .trailing)
-                Menu {
-                    Button(L("查看详情")) { onInspect() }
-                    Button(L("在 Finder 显示")) {
-                        DisplayPath.reveal(app.path)
+                    .alignedSizeColumn(width: 74, font: .system(size: 11.5, weight: .semibold, design: .rounded), color: .primary)
+                ActionColumn {
+                    Menu {
+                        Button(L("查看详情")) { onInspect() }
+                        Button(L("在 Finder 显示")) {
+                            DisplayPath.reveal(app.path)
+                        }
+                        Button(L("移入废纸篓…"), role: .destructive, action: onRemove)
+                            .disabled(app.isRunning)
+                        if !app.receiptIds.isEmpty {
+                            Button(L("移除 pkg 收据"), action: onForget)
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                            .font(.system(size: 13))
+                            .frame(width: RowLayout.actionSize, height: RowLayout.actionSize)
+                            .contentShape(Rectangle())
                     }
-                    Button(L("移入废纸篓…"), role: .destructive, action: onRemove)
-                        .disabled(app.isRunning)
-                    if !app.receiptIds.isEmpty {
-                        Button(L("移除 pkg 收据"), action: onForget)
-                    }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                        .font(.system(size: 13))
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
                 }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .frame(width: 22)
             }
             if expanded {
                 VStack(alignment: .leading, spacing: 4) {
@@ -284,14 +287,15 @@ struct AppRow: View {
                             Image(systemName: "arrow.turn.down.right")
                                 .font(.system(size: 8))
                                 .foregroundStyle(.tertiary)
+                                .frame(width: RowLayout.iconColumn)
                             Text(DisplayPath.short(leftover.path))
                                 .font(.system(size: 9.5, design: .monospaced))
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                             Spacer()
                             Text(ByteFormat.string(leftover.bytes))
-                                .font(.system(size: 9.5))
-                                .foregroundStyle(.tertiary)
+                                .alignedSizeColumn(width: 74, font: .system(size: 9.5, weight: .regular, design: .rounded), color: Color.secondary.opacity(0.7))
+                            Color.clear.frame(width: RowLayout.actionColumn)
                         }
                     }
                 }
@@ -316,7 +320,7 @@ struct StartupRow: View {
             Image(systemName: item.symbol)
                 .font(.system(size: 11))
                 .foregroundStyle(item.enabled == true ? Theme.safe : .secondary)
-                .frame(width: 22)
+                .frame(width: RowLayout.iconColumn)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 5) {
                     Text(item.name)
@@ -339,22 +343,25 @@ struct StartupRow: View {
                     .truncationMode(.middle)
             }
             Spacer()
-            if item.kind == "login_item" {
-                Button(L("系统设置管理")) { SMAppService.openSystemSettingsLoginItems() }
-                    .cleanXButtonStyle(GhostButtonStyle())
-                    .controlSize(.small)
-            } else if let enabled = item.enabled {
-                Toggle("", isOn: Binding(
-                    get: { enabled },
-                    set: { _ in Task { await model.toggleStartup(item) } }
-                ))
-                .toggleStyle(.switch)
-                .controlSize(.mini)
-                .labelsHidden()
-                .help(enabled ? L("点击禁用") : L("点击启用"))
-            } else {
-                Text(L("状态未知，请刷新")).font(.caption).foregroundStyle(Theme.warn)
+            Group {
+                if item.kind == "login_item" {
+                    Button(L("系统设置管理")) { SMAppService.openSystemSettingsLoginItems() }
+                        .cleanXButtonStyle(GhostButtonStyle())
+                        .controlSize(.small)
+                } else if let enabled = item.enabled {
+                    Toggle("", isOn: Binding(
+                        get: { enabled },
+                        set: { _ in Task { await model.toggleStartup(item) } }
+                    ))
+                    .toggleStyle(.switch)
+                    .controlSize(.mini)
+                    .labelsHidden()
+                    .help(enabled ? L("点击禁用") : L("点击启用"))
+                } else {
+                    Text(L("状态未知，请刷新")).font(.caption).foregroundStyle(Theme.warn)
+                }
             }
+            .frame(minWidth: 92, alignment: .trailing)
         }
         .padding(.vertical, 5)
     }

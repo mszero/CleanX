@@ -131,6 +131,7 @@ struct AutomationView: View {
                                 Image(systemName: "checkmark.circle.fill")
                                     .font(.system(size: 9))
                                     .foregroundStyle(Theme.safe)
+                                    .frame(width: RowLayout.iconColumn)
                                 Text(candidate.path)
                                     .font(.system(size: 10, design: .monospaced))
                                     .lineLimit(1)
@@ -140,10 +141,12 @@ struct AutomationView: View {
                                     Text(L("%ld 天", Int(age)))
                                         .font(.system(size: 10))
                                         .foregroundStyle(.tertiary)
+                                        .monospacedDigit()
+                                        .lineLimit(1)
+                                        .frame(width: 46, alignment: .trailing)
                                 }
                                 Text(ByteFormat.string(candidate.sizeBytes))
-                                    .font(.system(size: 10.5, design: .rounded))
-                                    .foregroundStyle(.secondary)
+                                    .alignedSizeColumn()
                             }
                         }
                     }

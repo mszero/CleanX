@@ -27,14 +27,14 @@ struct CleanXReceiptView: View {
                             Image(systemName: "arrow.right.circle.fill")
                                 .font(.system(size: 10))
                                 .foregroundStyle(Theme.safe)
+                                .frame(width: RowLayout.iconColumn)
                             Text(DisplayPath.short(item.path))
                                 .font(.system(size: 10.5, design: .monospaced))
                                 .lineLimit(1)
                                 .truncationMode(.middle)
                             Spacer()
                             Text(ByteFormat.string(item.sizeBytes))
-                                .font(.system(size: 10.5, design: .rounded))
-                                .foregroundStyle(.secondary)
+                                .alignedSizeColumn()
                         }
                     }
                     if !result.failed.isEmpty {
@@ -44,6 +44,7 @@ struct CleanXReceiptView: View {
                                 Image(systemName: "exclamationmark.triangle.fill")
                                     .font(.system(size: 10))
                                     .foregroundStyle(Theme.warn)
+                                    .frame(width: RowLayout.iconColumn)
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(DisplayPath.short(item.path.isEmpty ? item.id : item.path))
                                         .font(.system(size: 10.5, design: .monospaced))

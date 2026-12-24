@@ -65,19 +65,23 @@ struct AppDetailSheet: View {
                         .font(.system(size: 11.5, weight: .semibold))
                     Spacer()
                     Text(ByteFormat.string(app.bytes))
-                        .font(.system(size: 10.5, design: .rounded))
-                        .foregroundStyle(.secondary)
+                        .alignedSizeColumn(width: 72, font: .system(size: 10.5, weight: .medium, design: .rounded))
                 }
                 HStack(spacing: 6) {
                     Image(systemName: "app.fill")
                         .font(.system(size: 9))
                         .foregroundStyle(Theme.accent)
+                        .frame(width: RowLayout.iconColumn)
                     Text(app.path)
                         .font(.system(size: 10, design: .monospaced))
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Spacer()
-                    revealButton(app.path)
+                    ActionColumn {
+                        revealButton(app.path)
+                    }
+                    Text(ByteFormat.string(app.bytes))
+                        .alignedSizeColumn(width: 72, font: .system(size: 10, weight: .regular, design: .rounded))
                 }
                 .padding(.vertical, 3)
             }
@@ -104,19 +108,18 @@ struct AppDetailSheet: View {
                                     Image(systemName: folderSymbol(item.path))
                                         .font(.system(size: 9))
                                         .foregroundStyle(.secondary)
-                                        .frame(width: 12)
+                                        .frame(width: RowLayout.iconColumn)
                                     Text(DisplayPath.short(item.path))
                                         .font(.system(size: 10, design: .monospaced))
                                         .lineLimit(1)
                                         .truncationMode(.middle)
                                         .help(item.path)
                                     Spacer()
-                                    revealButton(item.path)
+                                    ActionColumn {
+                                        revealButton(item.path)
+                                    }
                                     Text(ByteFormat.string(item.bytes))
-                                        .font(.system(size: 10, design: .rounded))
-                                        .monospacedDigit()
-                                        .foregroundStyle(.secondary)
-                                        .frame(width: 62, alignment: .trailing)
+                                        .alignedSizeColumn(width: 72, font: .system(size: 10, weight: .regular, design: .rounded))
                                 }
                                 .padding(.vertical, 3)
                             }

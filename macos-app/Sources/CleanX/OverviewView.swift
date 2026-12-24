@@ -285,7 +285,9 @@ private struct AIResidueFolder: View {
                 HStack(spacing: 9) {
                     Image(systemName: expanded ? "chevron.down" : "chevron.right")
                         .font(.caption.bold()).frame(width: 12)
-                    Image(systemName: "folder.fill").foregroundStyle(Theme.ai)
+                    Image(systemName: "folder.fill")
+                        .foregroundStyle(Theme.ai)
+                        .frame(width: RowLayout.iconColumn)
                     Text(depth == 0 ? DisplayPath.short(path) : (path as NSString).lastPathComponent)
                         .font(.system(size: 13, weight: .medium))
                         .lineLimit(1).truncationMode(.middle).help(path)
@@ -294,6 +296,7 @@ private struct AIResidueFolder: View {
                         .foregroundStyle(.secondary).help(L("已选数量"))
                     Text(ByteFormat.string(items.byteTotal))
                         .fontWeight(.semibold)
+                        .frame(width: RowLayout.sizeColumn, alignment: .trailing)
                 }
                 .monospacedDigit()
                 .contentShape(Rectangle())
@@ -362,10 +365,13 @@ struct ItemRow: View {
                             .font(.system(size: 13, weight: .semibold, design: .rounded))
                             .monospacedDigit()
                             .contentTransition(.numericText())
+                            .lineLimit(1)
                         Text(L("重建 %@", item.rebuildLabel))
                             .font(.system(size: 9.5))
                             .foregroundStyle(.tertiary)
+                            .lineLimit(1)
                     }
+                    .frame(width: RowLayout.sizeColumn, alignment: .trailing)
 
                 }
                 .contentShape(Rectangle())
@@ -373,7 +379,7 @@ struct ItemRow: View {
             .cleanXButtonStyle()
             .help("\(item.description)\n\(item.rebuildHint)")
 
-            if hovering {
+            ActionColumn {
                 Button {
                     DisplayPath.reveal(item.path)
                 } label: {
@@ -381,13 +387,16 @@ struct ItemRow: View {
                 }
                 .cleanXButtonStyle()
                 .foregroundStyle(.secondary)
+                .opacity(hovering ? 1 : 0)
                 .help(L("在 Finder 中显示"))
             }
             let session = model.report?.sessionId ?? ""
-            SingleTrashButton(path: item.path, detail: item.riskLevel.label + " · " + item.bytesLabel) {
-                await model.cleanOne(item, session: session)
+            ActionColumn {
+                SingleTrashButton(path: item.path, detail: item.riskLevel.label + " · " + item.bytesLabel) {
+                    await model.cleanOne(item, session: session)
+                }
+                .disabled(!model.canUseScan)
             }
-            .disabled(!model.canUseScan)
         }
         .padding(.horizontal, 13)
         .padding(.vertical, 9)

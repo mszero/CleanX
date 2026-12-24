@@ -279,6 +279,7 @@ struct IntegrationsView: View {
                                 Text(entry.actionLabel)
                                     .font(.system(size: 9.5, weight: .medium))
                                     .foregroundStyle(entry.action == "APFS_DEDUP" ? Theme.ai : Theme.safe)
+                                    .lineLimit(1)
                                     .frame(width: 52, alignment: .leading)
                                 Text(DisplayPath.short(entry.targetPath))
                                     .font(.system(size: 10, design: .monospaced))
@@ -288,9 +289,10 @@ struct IntegrationsView: View {
                                 Text(entry.source)
                                     .font(.system(size: 9))
                                     .foregroundStyle(.tertiary)
+                                    .lineLimit(1)
+                                    .frame(width: 58, alignment: .trailing)
                                 Text(entry.reclaimedLabel)
-                                    .font(.system(size: 10, design: .rounded))
-                                    .foregroundStyle(.secondary)
+                                    .alignedSizeColumn()
                             }
                         }
                     }

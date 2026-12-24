@@ -33,6 +33,45 @@ enum Theme {
     }
 }
 
+/// Shared column metrics so every list page lines up its action icons and sizes.
+enum RowLayout {
+    static let actionSize: CGFloat = 26
+    static let actionColumn: CGFloat = 26
+    static let sizeColumn: CGFloat = 86
+    static let rankColumn: CGFloat = 22
+    static let iconColumn: CGFloat = 18
+}
+
+struct AlignedSizeColumn: ViewModifier {
+    var width: CGFloat = RowLayout.sizeColumn
+    var font: Font = .system(size: 10.5, weight: .medium, design: .rounded)
+    var tint: Color? = nil
+
+    func body(content: Content) -> some View {
+        content
+            .font(font)
+            .monospacedDigit()
+            .foregroundStyle(tint ?? Color.secondary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .frame(width: width, alignment: .trailing)
+    }
+}
+
+extension View {
+    func alignedSizeColumn(width: CGFloat = RowLayout.sizeColumn, font: Font = .system(size: 10.5, weight: .medium, design: .rounded), color: Color? = nil) -> some View {
+        modifier(AlignedSizeColumn(width: width, font: font, tint: color))
+    }
+}
+
+struct ActionColumn<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        content.frame(width: RowLayout.actionColumn, height: RowLayout.actionSize)
+    }
+}
+
 struct Surface<Content: View>: View {
     var padding: CGFloat = 16
     var radius: CGFloat = 14
@@ -344,7 +383,7 @@ struct FinderRevealIcon: View {
     var body: some View {
         Image(systemName: "arrow.up.forward.app")
             .font(.system(size: 13, weight: .medium))
-            .frame(width: 26, height: 26)
+            .frame(width: RowLayout.actionSize, height: RowLayout.actionSize)
             .contentShape(Rectangle())
             .accessibilityLabel(L("在 Finder 中显示"))
     }
@@ -430,7 +469,7 @@ struct SingleTrashButton: View {
         } label: {
             Image(systemName: "trash")
                 .font(.system(size: 13, weight: .medium))
-                .frame(width: 26, height: 26)
+                .frame(width: RowLayout.actionSize, height: RowLayout.actionSize)
                 .contentShape(Rectangle())
         }
         .cleanXButtonStyle()

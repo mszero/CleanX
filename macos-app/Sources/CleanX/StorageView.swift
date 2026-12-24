@@ -231,6 +231,7 @@ struct DiskRow: View {
                 Image(systemName: disk.isPhysical ? "internaldrive.fill" : "externaldrive.fill")
                     .font(.system(size: 10))
                     .foregroundStyle(.secondary)
+                    .frame(width: RowLayout.iconColumn)
                 Text(disk.displayName)
                     .font(.system(size: 12, weight: .medium))
                 Text(disk.diskId)
@@ -238,9 +239,7 @@ struct DiskRow: View {
                     .foregroundStyle(.tertiary)
                 Spacer()
                 Text(disk.sizeLabel)
-                    .font(.system(size: 11, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
+                    .alignedSizeColumn(font: .system(size: 11, weight: .regular, design: .rounded))
                 if let target = overview.targets.first(where: { $0.root == disk.mountPoint }) {
                     Button {
                         selected = target
@@ -253,12 +252,14 @@ struct DiskRow: View {
                         }
                         .foregroundStyle(Theme.project)
                         .padding(.horizontal, 8)
-                        .frame(height: 22)
+                        .frame(width: 56, height: 22)
                         .background(Theme.project.opacity(0.12), in: Capsule())
                         .contentShape(Capsule())
                     }
                     .cleanXButtonStyle()
                     .help(L("查看该磁盘的目录详情"))
+                } else {
+                    Color.clear.frame(width: 56, height: 22)
                 }
             }
             PartitionBar(disk: disk, selected: $selected, overview: overview)
@@ -358,16 +359,19 @@ struct ContainerRow: View {
                 Text(container.containerId)
                     .font(.system(size: 10, weight: .medium, design: .monospaced))
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .frame(width: 38, alignment: .leading)
                 Text(container.primaryName)
                     .font(.system(size: 11.5, weight: .medium))
                 Spacer()
                 Text("\(container.usedLabel) / \(container.capacityLabel)")
-                    .font(.system(size: 10.5, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
+                    .alignedSizeColumn(width: 124, font: .system(size: 10.5, weight: .regular, design: .rounded))
                 Text(L("可用 %@", container.freeLabel))
                     .font(.system(size: 9.5))
+                    .monospacedDigit()
                     .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+                    .frame(width: 76, alignment: .trailing)
             }
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {
@@ -491,17 +495,18 @@ struct UsageCategoryRow: View {
                 Image(systemName: category.symbol)
                     .font(.system(size: 10))
                     .foregroundStyle(category.tint)
+                    .frame(width: RowLayout.iconColumn)
                 Text(category.title)
                     .font(.system(size: 11.5, weight: .medium))
                 Spacer()
                 Text(category.sizeLabel)
                     .animatedMetric(category.bytes)
-                    .font(.system(size: 11, weight: .medium, design: .rounded))
-                    .monospacedDigit()
+                    .alignedSizeColumn(font: .system(size: 11, weight: .medium, design: .rounded))
                 Text("\(percentage)%")
                     .font(.system(size: 9.5))
                     .foregroundStyle(.tertiary)
-                    .frame(width: 30, alignment: .trailing)
+                    .monospacedDigit()
+                    .frame(width: 34, alignment: .trailing)
             }
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {
@@ -529,23 +534,26 @@ struct UsageRankSection: View {
         if let usage = model.usage, !usage.largestFiles.isEmpty {
             Surface {
                 VStack(alignment: .leading, spacing: 10) {
-                    HStack {
+                    HStack(spacing: 8) {
                         Image(systemName: "list.number")
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(Theme.warn)
+                            .frame(width: RowLayout.iconColumn)
                         Text(L("占用排行"))
                             .font(.system(size: 13, weight: .semibold))
                         Spacer()
                         Text(L("前 %ld 项", min(usage.largestFiles.count, 12)))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
+                            .monospacedDigit()
                     }
                     ForEach(Array(usage.largestFiles.prefix(12).enumerated()), id: \.element.id) { index, entry in
                         HStack(spacing: 10) {
                             Text("\(index + 1)")
                                 .font(.system(size: 9.5, weight: .semibold, design: .rounded))
                                 .foregroundStyle(.tertiary)
-                                .frame(width: 16, alignment: .trailing)
+                                .monospacedDigit()
+                                .frame(width: RowLayout.rankColumn, alignment: .trailing)
                             Button {
                                 model.openUsageEntry(entry)
                                 if entry.directory == true { showDetail() }
@@ -564,17 +572,17 @@ struct UsageRankSection: View {
                                 .contentShape(Rectangle())
                             }
                             .cleanXButtonStyle()
-                            Button {
-                                DisplayPath.reveal(entry.path)
-                            } label: {
-                                FinderRevealIcon()
-                            }
-                            .cleanXButtonStyle()
-                            .foregroundStyle(.secondary)
-                            Text(entry.sizeLabel)
-                                .font(.system(size: 10.5, weight: .medium, design: .rounded))
-                                .monospacedDigit()
+                            ActionColumn {
+                                Button {
+                                    DisplayPath.reveal(entry.path)
+                                } label: {
+                                    FinderRevealIcon()
+                                }
+                                .cleanXButtonStyle()
                                 .foregroundStyle(.secondary)
+                            }
+                            Text(entry.sizeLabel)
+                                .alignedSizeColumn()
                         }
                     }
                 }
@@ -698,15 +706,15 @@ struct UsageDetailSection: View {
             model.showHiddenFiles || !entry.name.hasPrefix(".")
         }
         return VStack(spacing: 0) {
-            HStack(spacing: 8) {
+            HStack(spacing: 7) {
                 Text(L("名称"))
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Text(L("大小"))
-                    .frame(width: 90, alignment: .trailing)
+                    .frame(width: RowLayout.sizeColumn, alignment: .trailing)
             }
             .font(.system(size: 9.5, weight: .medium))
             .foregroundStyle(.secondary)
-            .padding(.horizontal, 6)
+            .padding(.horizontal, 8)
             .padding(.vertical, 4)
             LazyVStack(spacing: 0) {
                 ForEach(entries) { entry in
@@ -744,7 +752,7 @@ struct UsagePathRow: View {
                     Image(systemName: isDirectory ? "folder.fill" : "doc.fill")
                         .font(.system(size: 9.5))
                         .foregroundStyle(isDirectory ? Theme.project : Color.secondary.opacity(0.6))
-                        .frame(width: 14)
+                        .frame(width: RowLayout.iconColumn)
                     Text(name)
                         .font(.system(size: 11, design: .monospaced))
                         .lineLimit(1)
@@ -758,25 +766,28 @@ struct UsagePathRow: View {
                             .opacity(hovering ? 1 : 0.55)
                     }
                     Text(model.usageDetailLoading && isDirectory ? "…" : entry.sizeLabel)
-                        .font(.system(size: 10.5, weight: .medium, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                        .frame(width: 90, alignment: .trailing)
+                        .alignedSizeColumn()
                 }
                 .contentShape(Rectangle())
             }
             .cleanXButtonStyle()
-            Button {
-                DisplayPath.reveal(entry.path)
-            } label: {
-                FinderRevealIcon()
+            ActionColumn {
+                Button {
+                    DisplayPath.reveal(entry.path)
+                } label: {
+                    FinderRevealIcon()
+                }
+                .cleanXButtonStyle()
+                .foregroundStyle(.secondary)
+                .opacity(hovering ? 1 : 0)
             }
-            .cleanXButtonStyle()
-            .foregroundStyle(.secondary)
-            .opacity(hovering ? 1 : 0)
             if model.detailPath != CleanXViewModel.personalFolders {
-                StorageTrashButton(entry: entry, pending: model.usageDetailLoading ||
-                    (model.detailTime?.state != .complete && model.detailTime?.state != .cached))
+                ActionColumn {
+                    StorageTrashButton(entry: entry, pending: model.usageDetailLoading ||
+                        (model.detailTime?.state != .complete && model.detailTime?.state != .cached))
+                }
+            } else {
+                Color.clear.frame(width: RowLayout.actionColumn, height: RowLayout.actionSize)
             }
         }
         .padding(.horizontal, 8)
@@ -954,9 +965,9 @@ private struct VolumeExplorer: View {
 
     @ViewBuilder private func rows(_ page: VolumeScan.Page, total: UInt64, pending: Bool) -> some View {
         if page.entries.isEmpty { Text(L("暂无匹配项。")).foregroundStyle(.secondary) }
-        LazyVStack(spacing: 10) {
+        LazyVStack(spacing: 4) {
             ForEach(page.entries) { entry in
-                HStack {
+                HStack(spacing: 8) {
                     Button {
                         if entry.directory {
                             if components.isEmpty {
@@ -965,9 +976,10 @@ private struct VolumeExplorer: View {
                             components.append(entry.name)
                         } else { DisplayPath.reveal(entry.path) }
                     } label: {
-                        HStack {
+                        HStack(spacing: 8) {
                             Image(systemName: entry.directory ? "folder.fill" : "doc.fill")
                                 .foregroundStyle(entry.directory ? Theme.project : Theme.accent)
+                                .frame(width: RowLayout.iconColumn)
                             Text(largest ? entry.path : entry.name).lineLimit(1).truncationMode(.middle)
                             Spacer()
                             if !pending {
@@ -975,18 +987,22 @@ private struct VolumeExplorer: View {
                                     .frame(width: 84).tint(Theme.project)
                             }
                             Text(displaySize(entry, pending: pending))
-                                .monospacedDigit().frame(width: 94, alignment: .trailing)
+                                .alignedSizeColumn(width: 94, font: .system(size: 13, weight: .medium, design: .rounded))
                         }
                         .font(.system(size: 13)).contentShape(Rectangle())
                     }.cleanXButtonStyle().help(entry.path)
-                    Button { DisplayPath.reveal(entry.path) } label: { FinderRevealIcon() }
-                        .cleanXButtonStyle().foregroundStyle(.secondary).help(L("在 Finder 中显示"))
+                    ActionColumn {
+                        Button { DisplayPath.reveal(entry.path) } label: { FinderRevealIcon() }
+                            .cleanXButtonStyle().foregroundStyle(.secondary).help(L("在 Finder 中显示"))
+                    }
                     if !largest {
                         ZStack {
                             if components.isEmpty || !protectedDeviceTree {
                                 StorageTrashButton(entry: entry.usageEntry, pending: pending)
                             }
-                        }.frame(width: 26, height: 26)
+                        }.frame(width: RowLayout.actionColumn, height: RowLayout.actionSize)
+                    } else {
+                        Color.clear.frame(width: RowLayout.actionColumn, height: RowLayout.actionSize)
                     }
                 }
             }
@@ -1092,17 +1108,20 @@ struct StorageTrashPanel: View {
                             Text(L("暂无匹配项。")).foregroundStyle(.secondary).padding()
                         }
                         ForEach(entries) { entry in
-                            HStack {
+                            HStack(spacing: 8) {
                                 Image(systemName: entry.directory ? "folder.fill" : "doc.fill")
                                     .foregroundStyle(Theme.project)
+                                    .frame(width: RowLayout.iconColumn)
                                 Text(entry.name).lineLimit(1).truncationMode(.middle).help(entry.path)
                                 Spacer()
                                 Text(!complete && entry.directory ? "…" : ByteFormat.string(entry.bytes))
-                                    .monospacedDigit()
-                                Button {
-                                    DisplayPath.reveal(entry.path)
-                                } label: { FinderRevealIcon() }
-                                .cleanXButtonStyle().help(L("在 Finder 中显示"))
+                                    .alignedSizeColumn()
+                                ActionColumn {
+                                    Button {
+                                        DisplayPath.reveal(entry.path)
+                                    } label: { FinderRevealIcon() }
+                                    .cleanXButtonStyle().help(L("在 Finder 中显示"))
+                                }
                             }
                         }
                     }

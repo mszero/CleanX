@@ -125,6 +125,7 @@ struct ProjectCard: View {
                                 .frame(width: 15, height: 15)
                         }
                         .cleanXButtonStyle()
+                        .frame(width: RowLayout.iconColumn)
                         Text(item.artifactName)
                             .font(.system(size: 11, design: .monospaced))
                             .lineLimit(1)
@@ -135,9 +136,7 @@ struct ProjectCard: View {
                         }
                         Spacer()
                         Text(item.bytesLabel)
-                            .font(.system(size: 10.5, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
+                            .alignedSizeColumn()
                     }
                 }
             }
